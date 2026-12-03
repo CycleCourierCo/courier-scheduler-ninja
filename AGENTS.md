@@ -23,8 +23,8 @@
 - 48px controls come from Layout's FLOOR_SCREEN_PATHS/doorstep shell; add floor routes there.
 - Customer-facing follow-ups after a browser action (e.g. availability confirmation emails, NI ferry booking) are sent by an Edge Function in the background, not chained in the browser — closing the page must not lose them.
 - Admin-editable email settings live in email_templates and are applied inside send-email by template key (update.<stage> / type.<emailType>); a missing or broken template always falls back to the built-in email so customers never get a blank message.
-- Van mileage: src/lib/odometer.ts only — baseline purchase_mileage; odometerAt(day) = last reading + timeslip miles since.
-- Fleet cost/mile, mi/month, mpg and repairs+services list come from loadFleetOverview; services merge for display only.
+- Van mileage: src/lib/odometer.ts — baseline purchase_mileage; odometerAt(day) = last reading + timeslip miles since.
+- Fleet cost/mile, mi/month, mpg, repairs+services: loadFleetOverview (services display-only).
 - Fleet module: vehicles is the only van record; every change to vehicles, vehicle_issues, odometer readings and service logs/schedules is written to fleet_audit_log by the fleet_audit_trigger (read-only to admin/fleet_manager via is_fleet_staff) — history can't be silently edited from the app.
 - Fleet inspections copy checklist items into fleet_inspection_results when started and lock once final (database trigger); corrections are new linked inspections, and defect rules (Red needs evidence + verifier to close) are enforced by a vehicle_issues trigger — so past records can't be rewritten and closure rules hold on every path.
 - Fleet costs come only from fleet_repair_jobs plus vehicle_maintenance_logs without repair_job_id (src/lib/fleet/repairs.ts) — a repair that also rolls a service schedule forward is counted once. Finalising an inspection updates tyre tread, mileage and next_inspection_due in a database trigger so dashboard figures follow real inspections.
@@ -58,6 +58,7 @@
 - Generated timeslips take their van from the driver's saved_route_assignments for that date (_shared/timeslipVehicle.ts) before the profile default, and route-link triggers never reuse a route already on another timeslip — a default van must not grab another driver's route and block the slip.
 - KB driver scoping: RLS kb_viewer_* helpers, mirrored in src/lib/knowledgeAccess.ts.
 - Task scoping: RLS can_see_all_tasks(), mirrored in src/lib/taskAccess.ts.
-- Receiver dates wait for paid receiver-billed repairs: _shared/repairPaymentHold.ts.
-- Business jobs = stops at the business: src/lib/businessJobs.ts.
+- Receiver dates wait on paid buyer repairs: _shared/repairPaymentHold.ts.
+- Business jobs = the business's stop: src/lib/businessJobs.ts.
 - Planner ferry stops: pinFerryStop (niDelivery.ts).
+- Driver fuel shares: lib/fuelAnalytics.ts.
