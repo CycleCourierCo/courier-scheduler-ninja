@@ -1,39 +1,35 @@
-# Fix travel times and mileage in the route planner preview
+# Stop the false "map pin doesn't match the postcode" error on ferry hand-off stops
 
-## What I found
+## Why it happens
 
-The route planner's sums are unchanged. The last two updates (Plan by business, Business jobs on route) did not touch the timing or mileage code.
+Re-optimise compares each stop's map pin with the postcode in its address and refuses the route if they are more than 50 km apart. Ferry stops are always pinned to the hand-off depot (Trafford Park for Northern Ireland, Widnes for Isle of Man), and both pins are correct. The address text sent with the stop can still be the customer's own address:
 
-What is failing is the service that supplies drive times and distances (Geoapify). I tested it from each of your site addresses just now:
+- Stops added before the order was marked as a ferry job, or loaded from a saved route: the planner updates the pin and name to "Ferry hand-off" but leaves the old address text.
+- Customers who gave an alternative (work) address: Re-optimise sends that address even though the driver goes to the hand-off depot.
 
-| Opened from | Result |
-| --- | --- |
-| booking.cyclecourierco.com (your live site) | Works |
-| The Lovable preview (where the screenshot was taken) | Refused: "Not allowed" |
-| courier-scheduler-ninja.lovable.app | Refused: "Not allowed" |
+The check then sees a Manchester or Widnes pin against a Belfast or Isle of Man postcode and blocks the whole route.
 
-Your Geoapify key is locked to booking.cyclecourierco.com, so every drive-time request made from the preview is refused. Your preview recorded 52 refused requests at 18:34 today. When a request is refused, the planner quietly falls back to 15 minutes and 0 miles per leg, which is why you see "Distance: 0.0 mi" and times that are too short. That is also why the "older version" (the live site) works.
+## What will change
 
-Routes planned on the live site are not affected. Any route timed in the preview today has wrong times and should be re-timed before it is sent to customers.
+1. Ferry stops always carry the hand-off depot address, name and pin together, wherever the planner refreshes a stop (when working out timeslots and when re-optimising). A customer's alternative address is never used for a ferry stop.
+2. Re-optimise sends the hand-off address for ferry stops, so the postcode check compares like with like and passes.
+3. The postcode check stays in place for every other stop, so genuinely wrong pins are still caught.
+4. Nothing else about ordering, timings or the Send Timeslots flow changes.
 
-## The fix
+## Checks
 
-1. Fetch drive times through the server instead of straight from the browser, so they work from every address (live, preview, phone app) and the key is no longer visible in the browser for this feature.
-2. Stop the silent fallback. If drive times cannot be fetched, show a clear red warning ("Could not get drive times - times and mileage are not reliable") and block sending timeslots from that result, instead of showing 0.0 mi and made-up 15-minute legs.
-3. Check Get Timeslots in the preview with a real route and confirm distance and times match the live site.
+- A small test for the rule: a ferry stop's address, name and pin always come from the hand-off depot, even when the stop was saved with the customer's address or has an alternative address.
+- Re-optimise a route containing a Northern Ireland and an Isle of Man ferry stop and confirm the route reorders without the error.
 
 ## Technical details
 
-- New Edge Function `travel-times`: accepts a list of legs (from/to coordinates), calls Geoapify routing with the existing `GEOAPIFY_API_KEY` secret using the same settings as today (`mode=light_truck`, `type=short`, `traffic=approximated`), returns `{ minutes, meters }` per leg. Gated with `_shared/staffAuth.ts identifyCaller` for admin and route_planner only, with a cap on legs per call, so it cannot be used as an open quota proxy. CORS headers and no coordinates in logs.
-- `RouteBuilder.tsx` `calculateTravelTime`: call the function (batched per Get Timeslots run) instead of `api.geoapify.com`; rounding and the rest of the timeslot logic stay exactly as they are.
-- Failure handling: a failed leg returns an explicit error state rather than `{ minutes: 15, meters: 0 }`; the summary shows the warning and Send Timeslots is disabled until a recalculation succeeds.
-- Small test for the rule "a failed drive-time lookup is reported, never replaced by a default".
-- Record the decision in AGENTS.md.
+- `src/components/scheduling/RouteBuilder.tsx`
+  - `calculateTimeslots` refresh (around line 3213): also set `address: formatAddress(leg.address)` alongside `lat`/`lon`/`contactName`, as the fresh-order refresh at line 2906 already does.
+  - `handleReoptimise` (line 2954) and the second payload builder (line 3097): build the stop address through one small helper that returns the ferry partner's formatted address when `isFerryLeg(job.orderData, job.type)`, otherwise `altAddressText` only when `addressSource === 'work'`, otherwise `job.address`.
+- Put that helper beside `resolveStopCoords` in `src/utils/niDelivery.ts` so the pin and the address for a stop come from the same rule, with a Vitest test next to it.
+- No change to the `route-optimize` function or the database.
+- Record the rule in AGENTS.md.
 
 ## Not included
 
-- Address search and geocoding also use the same locked key from the browser, so they will also be refused in the preview. They work on the live site. Customers use address search signed out, so it needs a different approach; I have left it out unless you want it.
-
-## Alternative (no code change)
-
-Add the preview address to the allowed list for the key in your Geoapify account. Quicker, but the silent 0.0 mi fallback would remain for any future outage.
+- The 0.0 mi and short times in the preview (drive-time service only accepts the live booking address) are left as they are, as you chose.
