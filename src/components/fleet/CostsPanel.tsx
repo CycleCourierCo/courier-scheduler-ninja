@@ -5,11 +5,11 @@ import { Download } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { listRepairs } from "@/services/fleetRepairService";
-import { fleetCostLines, toCsv, type CostLine } from "@/lib/fleet/repairs";
+import { costPerMile, fleetCostLines, toCsv, type CostLine } from "@/lib/fleet/repairs";
 
 const money = (n: number) => n.toLocaleString("en-GB", { style: "currency", currency: "GBP" });
 
-export default function CostsPanel({ vehicleId, reg }: { vehicleId: string; reg: string }) {
+export default function CostsPanel({ vehicleId, reg, milesAdded }: { vehicleId: string; reg: string; milesAdded?: number | null }) {
   const [lines, setLines] = useState<CostLine[]>([]);
   useEffect(() => {
     Promise.all([listRepairs(vehicleId), (supabase as any).from("vehicle_maintenance_logs").select("service_date, service_type, custom_name, cost, repair_job_id").eq("vehicle_id", vehicleId),
@@ -19,6 +19,7 @@ export default function CostsPanel({ vehicleId, reg }: { vehicleId: string; reg:
   }, [vehicleId]);
 
   const total = lines.reduce((a, l) => a + l.cost, 0);
+  const perMile = costPerMile(lines, milesAdded);
   const year = new Date().getFullYear().toString();
   const ytd = lines.filter((l) => l.date.startsWith(year)).reduce((a, l) => a + l.cost, 0);
 
@@ -33,6 +34,7 @@ export default function CostsPanel({ vehicleId, reg }: { vehicleId: string; reg:
       <div className="flex flex-wrap items-center gap-4">
         <div><div className="text-xs text-muted-foreground">All time</div><div className="text-xl font-bold">{money(total)}</div></div>
         <div><div className="text-xs text-muted-foreground">This year</div><div className="text-xl font-bold">{money(ytd)}</div></div>
+        <div><div className="text-xs text-muted-foreground">Per mile with us</div><div className="text-xl font-bold">{perMile != null ? `${(perMile * 100).toFixed(1)}p` : "—"}</div></div>
         <Button size="sm" variant="outline" className="ml-auto" onClick={exportCsv} disabled={!lines.length}><Download className="h-4 w-4 mr-1" />CSV</Button>
       </div>
       <p className="text-xs text-muted-foreground">From repair jobs, breakdown recovery and service history. A service logged from a repair job is counted once.</p>

@@ -22,4 +22,14 @@ describe("service intervals", () => {
       fleetDefaults: [{ service_type: "oil_filter", position: null, custom_name: null, interval_miles: 5000, interval_months: 6 }] }));
     expect(d.dueMiles).toBe(108000);
   });
+  it("a service logged without a mileage counts down from the van's mileage on that day", () => {
+    const d = oil(computeNextDue([log({ odometer_mi: null })], [], { baselineMileage: 100000, timeslipMileage: 10500, today,
+      mileageAt: () => 100000,
+      fleetDefaults: [{ service_type: "oil_filter", position: null, custom_name: null, interval_miles: 10000, interval_months: 12 }] }));
+    expect(d.lastMiles).toBe(100000);
+    expect(d.lastMilesEstimated).toBe(true);
+    expect(d.dueMiles).toBe(110000);
+    expect(d.milesSince).toBe(10500);
+    expect(d.status).toBe("red"); // 500 mi over the interval
+  });
 });

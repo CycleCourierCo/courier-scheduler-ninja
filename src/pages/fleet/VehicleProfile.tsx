@@ -165,10 +165,10 @@ const VehicleProfile = () => {
 
           <TabsContent value="inspections"><InspectionsPanel vehicleId={id} odometer={summary.odometer} /></TabsContent>
           <TabsContent value="defects"><DefectsPanel vehicleId={id} onChange={load} /></TabsContent>
-          <TabsContent value="repairs"><RepairsPanel vehicleId={id} onChange={load} /></TabsContent>
+          <TabsContent value="repairs"><RepairsPanel vehicleId={id} onChange={load} services={summary.work.filter((w) => w.kind === "Service")} /></TabsContent>
           <TabsContent value="tyres"><TyresPanel vehicleId={id} /></TabsContent>
           <TabsContent value="insurance"><InsuranceTab vehicles={[summary.vehicle]} /></TabsContent>
-          <TabsContent value="costs"><CostsPanel vehicleId={id} reg={v.registration} /></TabsContent>
+          <TabsContent value="costs"><CostsPanel vehicleId={id} reg={v.registration} milesAdded={summary.milesAdded} /></TabsContent>
 
           <TabsContent value="overview" className="grid gap-3 md:grid-cols-3">
             <Card className="p-3 space-y-1">
@@ -181,16 +181,21 @@ const VehicleProfile = () => {
             </Card>
             <Card className="p-3 space-y-1">
               <h2 className="font-semibold mb-1">Mileage & servicing</h2>
-              <div className="flex justify-between text-sm"><span className="text-muted-foreground">Current odometer</span><span className="font-medium">{summary.odometer.toLocaleString("en-GB")} mi</span></div>
+              <div className="flex justify-between text-sm"><span className="text-muted-foreground">Mileage at purchase</span><span>{summary.purchaseMileage ? `${summary.purchaseMileage.toLocaleString("en-GB")} mi` : "—"}</span></div>
+              <div className="flex justify-between text-sm"><span className="text-muted-foreground">Current mileage</span><span className="font-medium">{summary.odometer.toLocaleString("en-GB")} mi</span></div>
+              <div className="flex justify-between text-sm"><span className="text-muted-foreground">Miles with us</span><span>{summary.milesAdded != null ? `${summary.milesAdded.toLocaleString("en-GB")} mi` : "—"}</span></div>
+              <div className="flex justify-between text-sm"><span className="text-muted-foreground">Average per month (last 90 days)</span><span>{summary.milesPerMonth != null ? `${summary.milesPerMonth.toLocaleString("en-GB")} mi` : "—"}</span></div>
+              <div className="flex justify-between text-sm"><span className="text-muted-foreground">Repairs and servicing per mile</span><span>{summary.costPerMile != null ? `${(summary.costPerMile * 100).toFixed(1)}p` : "—"}</span></div>
+              <div className="flex justify-between text-sm border-b pb-2 mb-1"><span className="text-muted-foreground">Miles per gallon (last 90 days)</span><span className={summary.mpgState === "low" || summary.mpgState === "high" ? "font-medium text-status-waiting" : ""}>{summary.mpg != null ? `${summary.mpg}${summary.mpgState === "low" ? " · lower than expected" : summary.mpgState === "high" ? " · higher than expected" : ""}` : "—"}</span></div>
               {summary.due.map((d, i) => {
                 const fmt = (x: string) => new Date(x).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
-                const next = [d.dueDate && fmt(d.dueDate), d.dueMiles != null && `${d.dueMiles.toLocaleString("en-GB")} mi`].filter(Boolean).join(" or ");
+                const next = [d.dueDate && fmt(d.dueDate), d.dueMiles != null && `${d.dueMiles.toLocaleString("en-GB")} mi${d.forecastDate ? ` (about ${fmt(d.forecastDate)})` : ""}`].filter(Boolean).join(" or ");
                 return (
                   <div key={i} className="flex justify-between gap-2 text-sm">
                     <span>
                       {d.label}
                       <span className="block text-xs text-muted-foreground">
-                        {d.neverDone ? "No record yet" : `Done ${fmt(d.lastDate!)}${d.lastMiles != null ? ` at ${d.lastMiles.toLocaleString("en-GB")} mi` : " (no mileage entered)"}${next ? ` · next ${next}` : ""}`}
+                        {d.neverDone ? "No record yet" : `Done ${fmt(d.lastDate!)}${d.lastMiles != null ? ` at ${d.lastMiles.toLocaleString("en-GB")} mi${d.lastMilesEstimated ? " (worked out)" : ""}` : ""}${d.milesSince != null ? ` · ${d.milesSince.toLocaleString("en-GB")} mi ago` : ""}${next ? ` · next ${next}` : ""}`}
                       </span>
                     </span>
                     <Badge variant={d.status === "red" ? "destructive" : d.status === "ok" ? "outline" : "secondary"} className="h-fit shrink-0">
@@ -264,7 +269,7 @@ const VehicleProfile = () => {
 
         <EditVehicleDialog vehicle={summary.vehicle} open={editOpen} onOpenChange={setEditOpen} onSaved={load} />
         {maintOpen && (
-          <VehicleMaintenanceDialog vehicleId={id} vehicleReg={v.registration} baselineMileage={v.odometer_baseline_mi ?? 0} open={maintOpen} onOpenChange={(o) => { setMaintOpen(o); if (!o) load(); }} />
+          <VehicleMaintenanceDialog vehicleId={id} vehicleReg={v.registration} baselineMileage={summary.purchaseMileage} open={maintOpen} onOpenChange={(o) => { setMaintOpen(o); if (!o) load(); }} />
         )}
       </div>
     </Layout>

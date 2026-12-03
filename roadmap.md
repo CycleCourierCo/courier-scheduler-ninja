@@ -107,3 +107,5 @@
 - [x] Tasks on phones: assignee picker works in New/Edit task and the list filter; task list fits the screen and shows who created each task.
 - [x] Route planner: ship-as-is bikes count as inspection done; Repairs Declined / Awaiting Buyer Approval badges
 - [x] Show Box My Bike buyer contact details on the order page
+
+- [ ] Fleet mileage plan (3 Dec): purchase/current/with-us mileage, vehicles filter, miles since service, services on Repairs tab, due-by-miles from day-of-service mileage, fleet-wide Repairs & servicing page, reading drift check, cost per mile, miles per month + forecast, miles per gallon.

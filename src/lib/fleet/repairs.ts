@@ -1,3 +1,5 @@
+import { formatServiceLabel } from "@/constants/vehicleMaintenance";
+
 export const REPAIR_STATUSES = [
   { value: "requested", label: "1. Requested" },
   { value: "quote_requested", label: "2. Quote requested" },
@@ -57,6 +59,40 @@ export function fleetCostLines(
     if (s.cost) lines.push({ date: s.service_date, kind: "Service", description: s.custom_name || s.service_type.replace(/_/g, " "), cost: Number(s.cost) });
   }
   return lines.sort((a, b) => b.date.localeCompare(a.date));
+}
+
+/** Repairs, servicing and recovery cost divided by the miles driven with us. */
+export function costPerMile(lines: { cost: number }[], milesAdded: number | null | undefined): number | null {
+  if (!milesAdded || milesAdded <= 0) return null;
+  return lines.reduce((a, l) => a + l.cost, 0) / milesAdded;
+}
+
+export interface WorkRow {
+  key: string; kind: "Repair" | "Service"; vehicle_id: string; date: string; title: string;
+  odometer_mi: number | null; garage: string | null; cost: number; status: string; open: boolean; repairId: string | null;
+}
+
+/**
+ * One list of repair jobs and services, newest first. A service created by finishing
+ * a repair job (repair_job_id set) is left out so the work shows once, under the repair.
+ */
+export function workRows(
+  repairs: { id: string; vehicle_id: string; title: string; status: string; created_at: string; completed_at?: string | null; booked_for?: string | null; odometer_mi?: number | null; provider_id?: string | null; final_cost?: number | null; labour_cost?: number | null; parts_cost?: number | null; vat?: number | null; quoted_cost?: number | null }[],
+  services: { id: string; vehicle_id: string; service_date: string; service_type: string; position?: string | null; custom_name?: string | null; odometer_mi?: number | null; vendor?: string | null; cost: number | null; repair_job_id?: string | null }[],
+  garageName: (providerId: string) => string | null = () => null,
+): WorkRow[] {
+  const rows: WorkRow[] = [];
+  for (const r of repairs) {
+    rows.push({ key: `r-${r.id}`, kind: "Repair", vehicle_id: r.vehicle_id, date: (r.completed_at ?? r.booked_for ?? r.created_at).slice(0, 10), title: r.title,
+      odometer_mi: r.odometer_mi ?? null, garage: r.provider_id ? garageName(r.provider_id) : null,
+      cost: r.status === "cancelled" ? 0 : repairCost(r), status: repairStatusLabel(r.status), open: isRepairOutstanding(r.status), repairId: r.id });
+  }
+  for (const s of services) {
+    if (s.repair_job_id) continue;
+    rows.push({ key: `s-${s.id}`, kind: "Service", vehicle_id: s.vehicle_id, date: s.service_date, title: formatServiceLabel(s.service_type as never, s.position as never, s.custom_name),
+      odometer_mi: s.odometer_mi ?? null, garage: s.vendor ?? null, cost: Number(s.cost ?? 0), status: "Done", open: false, repairId: null });
+  }
+  return rows.sort((a, b) => b.date.localeCompare(a.date));
 }
 
 export function toCsv(lines: CostLine[], reg: string): string {
