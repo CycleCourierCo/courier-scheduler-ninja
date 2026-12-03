@@ -37,7 +37,7 @@ const FitTo: React.FC<{ points: Pt[] }> = ({ points }) => {
 
 const BusinessJobsOnRouteDialog: React.FC<Props> = ({ open, onOpenChange, orders, routeStops, routeJobKeys, onAdd }) => {
   const [miles, setMiles] = useState(5);
-  const { businessNames, heldOrderIds, isLoading: loadingBusinesses } = useSchedulingBusinessContext();
+  const { businesses, heldOrderIds, isLoading: loadingBusinesses } = useSchedulingBusinessContext();
 
   const stopsKey = routeStops.map((s) => `${s.lat.toFixed(5)},${s.lon.toFixed(5)}`).join("|");
   const road = useQuery({
@@ -51,8 +51,8 @@ const BusinessJobsOnRouteDialog: React.FC<Props> = ({ open, onOpenChange, orders
   const line = useMemo(() => (usingRoads ? road.data! : straightRoute(routeStops)), [usingRoads, road.data, stopsKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const candidates = useMemo(
-    () => viableBusinessJobs(orders, { heldOrderIds }).filter((j) => businessNames.has(j.userId) && !routeJobKeys.has(j.key)),
-    [orders, heldOrderIds, businessNames, routeJobKeys],
+    () => viableBusinessJobs(orders, businesses, { heldOrderIds }).filter((j) => !routeJobKeys.has(j.key)),
+    [orders, heldOrderIds, businesses, routeJobKeys],
   );
   const near = useMemo(() => jobsNearRoute(candidates, line, miles), [candidates, line, miles]);
 
@@ -60,9 +60,9 @@ const BusinessJobsOnRouteDialog: React.FC<Props> = ({ open, onOpenChange, orders
     const by = new Map<string, NearRouteJob[]>();
     near.forEach((n) => { const list = by.get(n.job.userId) || []; list.push(n); by.set(n.job.userId, list); });
     return [...by.entries()]
-      .map(([userId, jobs]) => ({ userId, name: businessNames.get(userId) || "Business", jobs }))
+      .map(([userId, jobs]) => ({ userId, name: businesses.get(userId)?.name || "Business", jobs }))
       .sort((a, b) => b.jobs.length - a.jobs.length || a.name.localeCompare(b.name));
-  }, [near, businessNames]);
+  }, [near, businesses]);
 
   const add = (jobs: NearRouteJob[]) => onAdd(jobs.map((n) => ({ orderId: n.job.orderId, type: n.job.type })));
   const linePositions = useMemo(() => line.map((p) => [p.lat, p.lon] as [number, number]), [line]);
@@ -73,7 +73,7 @@ const BusinessJobsOnRouteDialog: React.FC<Props> = ({ open, onOpenChange, orders
         <DialogHeader>
           <DialogTitle>Business jobs on this route</DialogTitle>
           <DialogDescription>
-            Business collections and deliveries that are ready now and sit close to the roads this route already drives.
+            Stops at a business's own address that are ready now and close to the roads this route already drives: bikes to collect from them and collected bikes to deliver to them.
           </DialogDescription>
         </DialogHeader>
 
@@ -110,7 +110,7 @@ const BusinessJobsOnRouteDialog: React.FC<Props> = ({ open, onOpenChange, orders
                   <Marker key={job.key} position={[job.lat!, job.lon!]} icon={colouredMarkerIcon(job.type === "pickup" ? "green" : "red")}>
                     <Popup>
                       <div className="space-y-1">
-                        <p className="font-semibold">{businessNames.get(job.userId)}</p>
+                        <p className="font-semibold">{businesses.get(job.userId)?.name}</p>
                         <p>{job.type === "pickup" ? "Collection" : "Delivery"} · {job.contactName} · {job.postcode}</p>
                         <p>{off.toFixed(1)} miles off route</p>
                         <Button size="sm" className="h-7 w-full" onClick={() => add([{ job, miles: off }])}>Add to route</Button>

@@ -10,11 +10,11 @@ import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
 import type { OrderData } from "@/pages/JobScheduling";
-import { BusinessJob, rankBusinesses, viableBusinessJobs } from "@/lib/businessJobs";
+import { BusinessJob, BusinessSite, rankBusinesses, viableBusinessJobs } from "@/lib/businessJobs";
 
 interface Props {
   orders: OrderData[];
-  businessNames: Map<string, string>;
+  businesses: Map<string, BusinessSite>;
   heldOrderIds: Set<string>;
   isLoading?: boolean;
   isError?: boolean;
@@ -30,7 +30,7 @@ const shortDates = (dates: string[]) =>
   dates.length ? dates.slice(0, 4).map((d) => format(new Date(d), "d MMM")).join(", ") + (dates.length > 4 ? "…" : "") : "No dates given";
 
 const BusinessPlannerPanel: React.FC<Props> = ({
-  orders, businessNames, heldOrderIds, isLoading, isError, routeDate, routeJobKeys,
+  orders, businesses, heldOrderIds, isLoading, isError, routeDate, routeJobKeys,
   selectedBusinessId, onSelectBusiness, onAddJobs,
 }) => {
   const [search, setSearch] = useState("");
@@ -39,8 +39,8 @@ const BusinessPlannerPanel: React.FC<Props> = ({
 
   const ranked = useMemo(() => {
     const onDate = onlyRouteDate && routeDate ? format(routeDate, "yyyy-MM-dd") : undefined;
-    return rankBusinesses(viableBusinessJobs(orders, { heldOrderIds, onDate }), businessNames);
-  }, [orders, heldOrderIds, businessNames, onlyRouteDate, routeDate]);
+    return rankBusinesses(viableBusinessJobs(orders, businesses, { heldOrderIds, onDate }), businesses);
+  }, [orders, heldOrderIds, businesses, onlyRouteDate, routeDate]);
 
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -127,7 +127,7 @@ const BusinessPlannerPanel: React.FC<Props> = ({
         ) : isError ? (
           <p className="text-destructive">Couldn't load the business list. Refresh the page to try again.</p>
         ) : ranked.length === 0 ? (
-          <p className="text-muted-foreground">No business has jobs ready to collect or deliver{onlyRouteDate ? " on that date" : ""}.</p>
+          <p className="text-muted-foreground">No business has bikes ready to collect from it or deliver to it{onlyRouteDate ? " on that date" : ""}.</p>
         ) : (
           <div className="grid gap-4 lg:grid-cols-2">
             <div className="max-h-[420px] overflow-auto rounded-md border">
@@ -170,7 +170,7 @@ const BusinessPlannerPanel: React.FC<Props> = ({
 
             <div className="min-w-0">
               {!selected ? (
-                <p className="text-muted-foreground">Pick a business to see its jobs, highlight them on the map and add them to the route.</p>
+                <p className="text-muted-foreground">Pick a business to see the stops at its own address, highlight them on the map and add them to the route.</p>
               ) : (
                 <div className="space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -180,8 +180,8 @@ const BusinessPlannerPanel: React.FC<Props> = ({
                     </Button>
                   </div>
                   <div className="max-h-[360px] space-y-3 overflow-auto pr-1">
-                    {jobList("Deliveries ready", selected.jobs.filter((j) => j.type === "delivery"))}
-                    {jobList("Collections ready", selected.jobs.filter((j) => j.type === "pickup"))}
+                    {jobList("Deliveries to them (bike collected)", selected.jobs.filter((j) => j.type === "delivery"))}
+                    {jobList("Collections from them (not yet picked up)", selected.jobs.filter((j) => j.type === "pickup"))}
                   </div>
                 </div>
               )}

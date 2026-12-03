@@ -1,6 +1,9 @@
-// Single source for "which jobs can we do for a business now" and "which of
+// Single source for "which jobs can we do at a business now" and "which of
 // them sit on a route". Used by the Plan-by-business panel and the route
 // planner's Business jobs on route popup so their numbers always agree.
+// A business job is the stop at the business itself: a collection from it that
+// hasn't been picked up, or a delivery to it of a bike we already hold. The
+// customer's stop at the other end of the order is never a business job.
 import { format } from "date-fns";
 import type { OrderData } from "@/pages/JobScheduling";
 import { needsCollectionLeg, needsDeliveryLeg } from "@/components/scheduling/heatJobPoints";
@@ -25,6 +28,25 @@ export interface BusinessJob {
   availableDates: string[];
   ageDays: number;
 }
+
+/** How we recognise a business's own address on an order. */
+export interface BusinessSite {
+  name: string;
+  postcode?: string | null;
+  company?: string | null;
+  contact?: string | null;
+}
+
+const normPostcode = (s: unknown) => (typeof s === "string" ? s.replace(/\s+/g, "").toUpperCase() : "");
+const normName = (s: unknown) => (typeof s === "string" ? s.trim().replace(/\s+/g, " ").toLowerCase() : "");
+
+/** True when this stop is at the business itself: same postcode as its account, or addressed to its name. */
+export const isBusinessStop = (contact: any, site: BusinessSite): boolean => {
+  const sitePostcode = normPostcode(site.postcode);
+  if (sitePostcode && normPostcode(contact?.address?.zipCode) === sitePostcode) return true;
+  const siteNames = [site.company, site.contact].map(normName).filter(Boolean);
+  return [contact?.name, contact?.company].map(normName).some((n) => n && siteNames.includes(n));
+};
 
 export interface ViableOptions {
   /** Orders whose delivery waits on a buyer-paid repair invoice */
@@ -56,15 +78,22 @@ export const canDeliverNow = (order: OrderData, heldOrderIds?: Set<string>): boo
   return true;
 };
 
-export function viableBusinessJobs(orders: OrderData[], opts: ViableOptions = {}): BusinessJob[] {
+export function viableBusinessJobs(
+  orders: OrderData[],
+  businesses: Map<string, BusinessSite>,
+  opts: ViableOptions = {},
+): BusinessJob[] {
   const now = opts.now ?? new Date();
   const jobs: BusinessJob[] = [];
   for (const order of orders) {
+    const site = businesses.get(order.user_id);
+    if (!site) continue; // not a business account
     const legs: RouteLegType[] = [];
     if (canDeliverNow(order, opts.heldOrderIds)) legs.push("delivery");
     if (canCollectNow(order)) legs.push("pickup");
     for (const type of legs) {
       const contact: any = getLegContact(order, type) || {};
+      if (!isBusinessStop(contact, site)) continue; // the other end of the order
       const rawDates = (type === "pickup" ? order.pickup_date : order.delivery_date) || [];
       const availableDates = rawDates.map(dayStr);
       if (opts.onDate && !availableDates.includes(opts.onDate)) continue;
@@ -101,10 +130,10 @@ export interface RankedBusiness {
 }
 
 /** Businesses with viable work, most jobs first (then longest-waiting, then name). */
-export function rankBusinesses(jobs: BusinessJob[], businessNames: Map<string, string>): RankedBusiness[] {
+export function rankBusinesses(jobs: BusinessJob[], businesses: Map<string, BusinessSite>): RankedBusiness[] {
   const byId = new Map<string, RankedBusiness>();
   for (const job of jobs) {
-    const name = businessNames.get(job.userId);
+    const name = businesses.get(job.userId)?.name;
     if (name === undefined) continue; // not a business account
     let row = byId.get(job.userId);
     if (!row) {

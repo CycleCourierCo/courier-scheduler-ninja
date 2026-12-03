@@ -58,4 +58,4 @@
 - KB driver scoping: RLS kb_viewer_* helpers, mirrored in src/lib/knowledgeAccess.ts.
 - Task scoping: RLS can_see_all_tasks(), mirrored in src/lib/taskAccess.ts.
 - Receiver dates wait for paid receiver-billed repairs: _shared/repairPaymentHold.ts.
-- Business-job ready/on-route rules: src/lib/businessJobs.ts only.
+- Business jobs = stops at the business: src/lib/businessJobs.ts.

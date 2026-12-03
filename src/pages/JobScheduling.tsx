@@ -259,10 +259,10 @@ const JobScheduling = () => {
   const highlightJobKeys = useMemo(() => {
     if (!selectedBusinessId || !orders) return undefined;
     return new Set(
-      viableBusinessJobs(orders.filter(o => o.user_id === selectedBusinessId), { heldOrderIds: businessContext.heldOrderIds })
+      viableBusinessJobs(orders.filter(o => o.user_id === selectedBusinessId), businessContext.businesses, { heldOrderIds: businessContext.heldOrderIds })
         .map(j => j.key)
     );
-  }, [selectedBusinessId, orders, businessContext.heldOrderIds]);
+  }, [selectedBusinessId, orders, businessContext.businesses, businessContext.heldOrderIds]);
 
   return (
     <Layout>
@@ -362,7 +362,7 @@ const JobScheduling = () => {
             <div className="mb-4">
               <BusinessPlannerPanel
                 orders={orders || []}
-                businessNames={businessContext.businessNames}
+                businesses={businessContext.businesses}
                 heldOrderIds={businessContext.heldOrderIds}
                 isLoading={businessContext.isLoading}
                 isError={businessContext.isError}
