@@ -81,6 +81,13 @@ Clicking an item in the "Needs attention" card will keep working and will simply
 - Shown on the van row and the van page.
 - Each service that is due by miles will also show a forecast date, e.g. "Oil change due at 290,000 mi, about 14 Jan 2027", and appears in "Coming up" using whichever comes first, the date or the forecast.
 
+### 10. Miles per gallon per van
+
+- You already have fuel records for 11 vans (366 fill-ups matched to a van) and a fuel analysis that works out miles per gallon and flags odd figures. This brings that figure into Fleet so it sits next to each van.
+- Each van row and van page will show miles per gallon for the last 90 days: miles driven in that period (from the mileage rule above) divided by fuel bought for that van.
+- A van below or above the expected range already set in the fuel analysis is marked: low suggests the van is drinking fuel or the card is filling something else; unusually high suggests missing fuel records or over-stated miles.
+- Added as a sort option and as a "Fuel use out of range" choice in the Needs attention filter. Vans with too few fill-ups to judge show a dash.
+
 ## Technical details
 
 - `src/lib/odometer.ts`: add `odometerAt(baseline, timeslips, readings, date)` and `milesSince(...)`; keep `effectiveOdometer` as the "today" case. Add tests in `src/lib/odometer.test.ts` (reading wins over purchase baseline; timeslips on/before vs after the date; typed service mileage wins; miles added = current − purchase).
@@ -94,13 +101,13 @@ Clicking an item in the "Needs attention" card will keep working and will simply
 - `src/lib/odometer.ts`: add `readingDrift(expected, actual)` and `milesPerMonth(...)`/`forecastDate(...)`; tests for each (drift sign and threshold; 90-day average; forecast from remaining miles; no forecast when the average is zero).
 - `src/lib/fleet/repairs.ts`: add `costPerMile(lines, milesAdded)` on top of `fleetCostLines`, with a test that a service linked to a repair is not counted twice. `loadFleetOverview` loads repair, service and recovery costs for all vans to feed it.
 - No database change: drift is computed from existing readings and timeslips when displayed.
+- Miles per gallon reuses `mpg`/`litresToGallons` and `fuel_analysis_settings.expected_mpg_min/max` already used by `fuelInvoiceService.ts`; `loadFleetOverview` reads `fuel_transactions` (vehicle_id, trx_date, quantity_litres) for the window and uses `odometerAt` for miles in the same window. Test: litres and miles in the window give the expected figure; fewer than 3 fill-ups gives none.
 
 ## Optional ideas
 
 - **Mileage reading reminders**: flag vans with no mileage reading in the last 30 days, since 11 vans have never had one.
 - **Reading from the driver's start-of-day check**: ask the driver for the mileage when they start their route, so readings arrive daily without office work.
 - **Fuel receipts as readings**: fuel card transactions already carry a mileage figure; use it as an extra reading when it looks sensible.
-- **Miles per gallon per van**: fuel bought against miles driven, to spot a van that is drinking fuel or a card being misused.
 - **Total running cost per mile**: add fuel, insurance, tax and clean air zone charges to the repairs and servicing figure.
 - **Missing timeslip finder**: days where a van had a route assigned but no approved timeslip, which is the usual cause of drift.
 - **Replace-or-keep flag**: highlight vans whose cost per mile over the last 6 months is well above the fleet average.
