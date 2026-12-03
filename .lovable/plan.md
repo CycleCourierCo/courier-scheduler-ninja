@@ -49,6 +49,20 @@ Clicking an item in the "Needs attention" card will keep working and will simply
 - A service that was created by finishing a repair job is shown once, under that repair, not twice.
 - Services stay read-only here; they are still added and edited from Mileage & servicing. Costs are unchanged, so nothing is counted twice.
 
+### 5. "Due in X miles" warnings use the same mileage
+
+- Service-due warnings will use the van's mileage on the day of the service (worked out as in section 3) whenever no mileage was typed in.
+- Services logged without a mileage will now count down by miles as well as by date.
+- Some vans may turn amber or red straight away once this is live, because 11 of the 12 logged services currently have no mileage to count from.
+
+### 6. Fleet-wide Repairs and servicing page
+
+- A new page under Fleet listing every repair job and every service across all vans, newest first.
+- Columns: date, van, type (Repair or Service), what was done, mileage on the day, miles since, garage, cost, status.
+- Filters: van, type, status, date range, garage; search; totals for what is shown; CSV download.
+- Clicking a row opens that van's page. Repairs are still edited on the van; this page is for seeing everything in one place.
+- Visible to admins and fleet managers only, and added to the staff menu.
+
 ## Technical details
 
 - `src/lib/odometer.ts`: add `odometerAt(baseline, timeslips, readings, date)` and `milesSince(...)`; keep `effectiveOdometer` as the "today" case. Add tests in `src/lib/odometer.test.ts` (reading wins over purchase baseline; timeslips on/before vs after the date; typed service mileage wins; miles added = current − purchase).
@@ -57,8 +71,13 @@ Clicking an item in the "Needs attention" card will keep working and will simply
 - `VehicleProfile.tsx` and `VehicleMaintenanceDialog.tsx`: add "at X mi · Y mi ago" using readings and timeslips already loaded there.
 - `RepairsPanel.tsx`: also load `vehicle_maintenance_logs` where `repair_job_id is null` and merge into the list as read-only "Service" rows. No database change; `fleetCostLines` untouched.
 - Record the baseline rule in `AGENTS.md` (replacing the current odometer line).
+- `computeNextDue` in `vehicleMaintenanceService.ts`: when `last.odometer_mi` is null, use `odometerAt(service_date)`; pass readings and timeslips in from the three callers. Test: a service with no typed mileage becomes due after the interval miles.
+- New `src/pages/fleet/FleetRepairs.tsx` at `/fleet/repairs`, reading `fleet_repair_jobs` and `vehicle_maintenance_logs` (existing fleet-staff access rules, no database change), sharing one merge helper with `RepairsPanel` in `src/lib/fleet/repairs.ts`. Add the route, the permissions entry and the `ADMIN_MENU_SECTIONS` item in `Layout.tsx`.
 
 ## Optional ideas
 
-- Use the same day-of-service mileage for the "due in X miles" warnings, so services logged without a mileage still count down by miles. This may turn some vans amber or red straight away.
-- A fleet-wide Repairs and servicing page across all vans, rather than per van.
+- **Mileage reading reminders**: flag vans with no mileage reading in the last 30 days, since 11 vans have never had one and their figures rely on timeslips alone.
+- **Drift check**: when a new reading is logged, show how far it was from the timeslip-based figure (e.g. AV66UTH was about 7,400 mi out), to spot missing or wrong timeslips.
+- **Cost per mile per van**: repairs and servicing cost divided by miles with us, shown on the vehicles list and the new page.
+- **Miles per month**: average monthly mileage per van, with a forecast date for the next service by miles.
+- **Mileage at sale**: for sold vans, show total miles with us from purchase to sale.
