@@ -63,6 +63,24 @@ Clicking an item in the "Needs attention" card will keep working and will simply
 - Clicking a row opens that van's page. Repairs are still edited on the van; this page is for seeing everything in one place.
 - Visible to admins and fleet managers only, and added to the staff menu.
 
+### 7. Drift check on mileage readings
+
+- When a mileage reading is logged, the van page will show how far it was from the figure worked out from timeslips, e.g. "7,400 mi lower than expected".
+- Shown in the mileage readings history for every reading, and as a warning at the moment of saving when the gap is large (more than 500 mi or 2%).
+- The reading is still saved as entered; this only helps spot missing or wrong timeslips.
+
+### 8. Cost per mile per van
+
+- Repairs, servicing and recovery cost since purchase divided by miles with us.
+- Shown on each van row in the vehicles list, as a sort option, on the van's Costs tab and as a per-van summary on the new Repairs and servicing page.
+- Uses the same cost figures as the Costs tab, so a repair that also logged a service is counted once. Vans with no miles yet show a dash.
+
+### 9. Miles per month and service forecast
+
+- Average miles per month for each van, based on the last 90 days of mileage (or since purchase if the van is newer).
+- Shown on the van row and the van page.
+- Each service that is due by miles will also show a forecast date, e.g. "Oil change due at 290,000 mi, about 14 Jan 2027", and appears in "Coming up" using whichever comes first, the date or the forecast.
+
 ## Technical details
 
 - `src/lib/odometer.ts`: add `odometerAt(baseline, timeslips, readings, date)` and `milesSince(...)`; keep `effectiveOdometer` as the "today" case. Add tests in `src/lib/odometer.test.ts` (reading wins over purchase baseline; timeslips on/before vs after the date; typed service mileage wins; miles added = current − purchase).
@@ -73,11 +91,17 @@ Clicking an item in the "Needs attention" card will keep working and will simply
 - Record the baseline rule in `AGENTS.md` (replacing the current odometer line).
 - `computeNextDue` in `vehicleMaintenanceService.ts`: when `last.odometer_mi` is null, use `odometerAt(service_date)`; pass readings and timeslips in from the three callers. Test: a service with no typed mileage becomes due after the interval miles.
 - New `src/pages/fleet/FleetRepairs.tsx` at `/fleet/repairs`, reading `fleet_repair_jobs` and `vehicle_maintenance_logs` (existing fleet-staff access rules, no database change), sharing one merge helper with `RepairsPanel` in `src/lib/fleet/repairs.ts`. Add the route, the permissions entry and the `ADMIN_MENU_SECTIONS` item in `Layout.tsx`.
+- `src/lib/odometer.ts`: add `readingDrift(expected, actual)` and `milesPerMonth(...)`/`forecastDate(...)`; tests for each (drift sign and threshold; 90-day average; forecast from remaining miles; no forecast when the average is zero).
+- `src/lib/fleet/repairs.ts`: add `costPerMile(lines, milesAdded)` on top of `fleetCostLines`, with a test that a service linked to a repair is not counted twice. `loadFleetOverview` loads repair, service and recovery costs for all vans to feed it.
+- No database change: drift is computed from existing readings and timeslips when displayed.
 
 ## Optional ideas
 
-- **Mileage reading reminders**: flag vans with no mileage reading in the last 30 days, since 11 vans have never had one and their figures rely on timeslips alone.
-- **Drift check**: when a new reading is logged, show how far it was from the timeslip-based figure (e.g. AV66UTH was about 7,400 mi out), to spot missing or wrong timeslips.
-- **Cost per mile per van**: repairs and servicing cost divided by miles with us, shown on the vehicles list and the new page.
-- **Miles per month**: average monthly mileage per van, with a forecast date for the next service by miles.
+- **Mileage reading reminders**: flag vans with no mileage reading in the last 30 days, since 11 vans have never had one.
+- **Reading from the driver's start-of-day check**: ask the driver for the mileage when they start their route, so readings arrive daily without office work.
+- **Fuel receipts as readings**: fuel card transactions already carry a mileage figure; use it as an extra reading when it looks sensible.
+- **Miles per gallon per van**: fuel bought against miles driven, to spot a van that is drinking fuel or a card being misused.
+- **Total running cost per mile**: add fuel, insurance, tax and clean air zone charges to the repairs and servicing figure.
+- **Missing timeslip finder**: days where a van had a route assigned but no approved timeslip, which is the usual cause of drift.
+- **Replace-or-keep flag**: highlight vans whose cost per mile over the last 6 months is well above the fleet average.
 - **Mileage at sale**: for sold vans, show total miles with us from purchase to sale.
