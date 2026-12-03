@@ -3418,15 +3418,60 @@ export type Database = {
         }
         Relationships: []
       }
+      fuel_card_weekly_prices: {
+        Row: {
+          card_id: string
+          created_at: string
+          entered_by: string | null
+          id: string
+          price_per_litre: number
+          updated_at: string
+          week_end: string
+          week_start: string
+        }
+        ComputedFields: never
+        Insert: {
+          card_id: string
+          created_at?: string
+          entered_by?: string | null
+          id?: string
+          price_per_litre: number
+          updated_at?: string
+          week_end: string
+          week_start: string
+        }
+        Update: {
+          card_id?: string
+          created_at?: string
+          entered_by?: string | null
+          id?: string
+          price_per_litre?: number
+          updated_at?: string
+          week_end?: string
+          week_start?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fuel_card_weekly_prices_card_id_fkey"
+            columns: ["card_id"]
+            isOneToOne: false
+            referencedRelation: "fuel_cards"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       fuel_cards: {
         Row: {
           card_name: string
           created_at: string
           id: string
           is_active: boolean
+          needs_weekly_price: boolean
           price_per_litre: number
           updated_at: string
           updated_by: string | null
+          week_end_dow: number
+          week_start_dow: number
         }
         ComputedFields: never
         Insert: {
@@ -3434,18 +3479,24 @@ export type Database = {
           created_at?: string
           id?: string
           is_active?: boolean
+          needs_weekly_price?: boolean
           price_per_litre: number
           updated_at?: string
           updated_by?: string | null
+          week_end_dow?: number
+          week_start_dow?: number
         }
         Update: {
           card_name?: string
           created_at?: string
           id?: string
           is_active?: boolean
+          needs_weekly_price?: boolean
           price_per_litre?: number
           updated_at?: string
           updated_by?: string | null
+          week_end_dow?: number
+          week_start_dow?: number
         }
         Relationships: []
       }
@@ -3501,6 +3552,67 @@ export type Database = {
           updated_at?: string
           uploaded_by?: string | null
           vat_total?: number
+        }
+        Relationships: []
+      }
+      fuel_price_reminder_log: {
+        Row: {
+          card_id: string
+          id: string
+          kind: string
+          sent_at: string
+          week_start: string
+        }
+        ComputedFields: never
+        Insert: {
+          card_id: string
+          id?: string
+          kind: string
+          sent_at?: string
+          week_start: string
+        }
+        Update: {
+          card_id?: string
+          id?: string
+          kind?: string
+          sent_at?: string
+          week_start?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fuel_price_reminder_log_card_id_fkey"
+            columns: ["card_id"]
+            isOneToOne: false
+            referencedRelation: "fuel_cards"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      fuel_price_reminder_settings: {
+        Row: {
+          extra_emails: string[]
+          id: number
+          reminder_dow: number
+          updated_at: string
+          updated_by: string | null
+          whatsapp_numbers: string[]
+        }
+        ComputedFields: never
+        Insert: {
+          extra_emails?: string[]
+          id?: number
+          reminder_dow?: number
+          updated_at?: string
+          updated_by?: string | null
+          whatsapp_numbers?: string[]
+        }
+        Update: {
+          extra_emails?: string[]
+          id?: number
+          reminder_dow?: number
+          updated_at?: string
+          updated_by?: string | null
+          whatsapp_numbers?: string[]
         }
         Relationships: []
       }
@@ -8834,6 +8946,7 @@ export type Database = {
           vehicle_id: string
         }[]
       }
+      fuel_card_roll_prices: { Args: { p_card_id?: string }; Returns: number }
       geometry: { Args: { "": string }; Returns: unknown }
       geometry_above: {
         Args: { geom1: unknown; geom2: unknown }
@@ -9125,6 +9238,10 @@ export type Database = {
         Returns: undefined
       }
       invoke_fuel_finder_refresh: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      invoke_fuel_price_reminder: {
         Args: Record<PropertyKey, never>
         Returns: undefined
       }

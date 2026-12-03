@@ -23,6 +23,8 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { hasRole } from "@/lib/roles";
 import FuelInvoiceAnalysisSection from "@/components/fuel/FuelInvoiceAnalysisSection";
+import FuelCardsManager from "@/components/fuel/FuelCardsManager";
+import { useFuelCardPricing } from "@/components/fuel/useFuelCardPricing";
 
 // Fix Leaflet default icon
 const fixLeafletIcon = () => {
@@ -88,31 +90,10 @@ const FuelFinderPage: React.FC = () => {
   const [sortBy, setSortBy] = useState<"price" | "distance" | "updated">("price");
   const [radiusMiles, setRadiusMiles] = useState(10);
 
-  // New fuel card form state
-  const [newCardName, setNewCardName] = useState("");
-  const [newCardPrice, setNewCardPrice] = useState("");
-  const [editingCard, setEditingCard] = useState<FuelCard | null>(null);
-  const [editCardName, setEditCardName] = useState("");
-  const [editCardPrice, setEditCardPrice] = useState("");
-
-  // Fetch fuel cards
-  const { data: fuelCards = [] } = useQuery({
-    queryKey: ["fuel-cards"],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("fuel_cards" as any)
-        .select("*")
-        .order("card_name", { ascending: true });
-      if (error) throw error;
-      return (data as any[] || []) as FuelCard[];
-    },
-  });
-
-  const activeFuelCards = fuelCards.filter(c => c.is_active);
-  const cheapestCardPrice = activeFuelCards.length > 0
-    ? Math.min(...activeFuelCards.map(c => Number(c.price_per_litre)))
-    : null;
-  const cheapestCard = activeFuelCards.find(c => Number(c.price_per_litre) === cheapestCardPrice);
+  // Cards that can be recommended today, at the price that applies today
+  const { liveCards: activeFuelCards } = useFuelCardPricing();
+  const cheapestCard = activeFuelCards[0];
+  const cheapestCardPrice = cheapestCard ? cheapestCard.price_per_litre : null;
 
   // Independent cache status query
   const { data: cacheStatus, isLoading: cacheStatusLoading } = useQuery({
@@ -134,70 +115,6 @@ const FuelFinderPage: React.FC = () => {
     enabled: !!userProfile,
   });
 
-  // Add fuel card
-  const addFuelCard = useMutation({
-    mutationFn: async ({ name, price }: { name: string; price: number }) => {
-      const { error } = await supabase
-        .from("fuel_cards" as any)
-        .insert({ card_name: name, price_per_litre: price, updated_by: userProfile?.id } as any);
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["fuel-cards"] });
-      setNewCardName("");
-      setNewCardPrice("");
-      toast.success("Fuel card added");
-    },
-    onError: () => toast.error("Failed to add fuel card"),
-  });
-
-  // Update fuel card
-  const updateFuelCard = useMutation({
-    mutationFn: async ({ id, updates }: { id: string; updates: any }) => {
-      const { error } = await supabase
-        .from("fuel_cards" as any)
-        .update({ ...updates, updated_by: userProfile?.id } as any)
-        .eq("id", id);
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["fuel-cards"] });
-      setEditingCard(null);
-      toast.success("Fuel card updated");
-    },
-    onError: () => toast.error("Failed to update fuel card"),
-  });
-
-  // Delete fuel card
-  const deleteFuelCard = useMutation({
-    mutationFn: async (id: string) => {
-      const { error } = await supabase
-        .from("fuel_cards" as any)
-        .delete()
-        .eq("id", id);
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["fuel-cards"] });
-      toast.success("Fuel card deleted");
-    },
-    onError: () => toast.error("Failed to delete fuel card"),
-  });
-
-  // Toggle fuel card active status
-  const toggleFuelCard = useMutation({
-    mutationFn: async ({ id, is_active }: { id: string; is_active: boolean }) => {
-      const { error } = await supabase
-        .from("fuel_cards" as any)
-        .update({ is_active, updated_by: userProfile?.id } as any)
-        .eq("id", id);
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["fuel-cards"] });
-    },
-    onError: () => toast.error("Failed to update fuel card"),
-  });
 
   // Fetch fuel stations from cache
   const { data: stationData, isLoading, isError, error: queryError, refetch } = useQuery({
@@ -358,145 +275,7 @@ const FuelFinderPage: React.FC = () => {
 
         {isAdmin && <FuelInvoiceAnalysisSection />}
 
-        {/* Admin Fuel Cards Management */}
-        {isAdmin && (
-          <Card className="mb-6 border-primary/20">
-            <CardHeader className="pb-3">
-              <CardTitle className="text-lg flex items-center gap-2">
-                <CreditCard className="h-5 w-5" />
-                Fuel Cards
-              </CardTitle>
-              <CardDescription>Manage fuel card prices (pence per litre) for comparison</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {/* Existing cards list */}
-              {fuelCards.length > 0 && (
-                <div className="space-y-2">
-                  {fuelCards.map((card) => (
-                    <div key={card.id} className="flex items-center gap-3 p-3 rounded-lg border bg-card">
-                      {editingCard?.id === card.id ? (
-                        <>
-                          <div className="flex-1 flex gap-2">
-                            <Input
-                              value={editCardName}
-                              onChange={(e) => setEditCardName(e.target.value)}
-                              placeholder="Card name"
-                              className="flex-1"
-                            />
-                            <Input
-                              type="number"
-                              step="0.1"
-                              value={editCardPrice}
-                              onChange={(e) => setEditCardPrice(e.target.value)}
-                              placeholder="Price (ppl)"
-                              className="w-28"
-                            />
-                          </div>
-                          <Button
-                            size="sm"
-                            onClick={() => {
-                              const price = parseFloat(editCardPrice);
-                              if (!editCardName.trim() || isNaN(price) || price <= 0) {
-                                toast.error("Enter a valid name and price");
-                                return;
-                              }
-                              updateFuelCard.mutate({ id: card.id, updates: { card_name: editCardName.trim(), price_per_litre: price } });
-                            }}
-                            disabled={updateFuelCard.isPending}
-                          >
-                            Save
-                          </Button>
-                          <Button size="sm" variant="ghost" onClick={() => setEditingCard(null)}>Cancel</Button>
-                        </>
-                      ) : (
-                        <>
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-2">
-                              <span className="font-medium text-sm">{card.card_name}</span>
-                              <span className="text-sm font-bold text-primary">{Number(card.price_per_litre)}p/l</span>
-                            </div>
-                            <p className="text-xs text-muted-foreground">
-                              Updated {formatDistanceToNow(new Date(card.updated_at), { addSuffix: true })}
-                            </p>
-                          </div>
-                          <Switch
-                            checked={card.is_active}
-                            onCheckedChange={(checked) => toggleFuelCard.mutate({ id: card.id, is_active: checked })}
-                          />
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="h-8 w-8"
-                            onClick={() => {
-                              setEditingCard(card);
-                              setEditCardName(card.card_name);
-                              setEditCardPrice(String(card.price_per_litre));
-                            }}
-                          >
-                            <Pencil className="h-4 w-4" />
-                          </Button>
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="h-8 w-8 text-destructive"
-                            onClick={() => {
-                              notify.confirm({
-                                title: `Delete "${card.card_name}"?`,
-                                confirmLabel: "Delete",
-                                destructive: true,
-                                onConfirm: () => deleteFuelCard.mutate(card.id),
-                              });
-                            }}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                        </>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {/* Add new card */}
-              <div className="flex gap-2 items-end pt-2 border-t">
-                <div className="flex-1">
-                  <Label htmlFor="newCardName" className="text-xs">Card Name</Label>
-                  <Input
-                    id="newCardName"
-                    placeholder="e.g. Shell Fuel Card"
-                    value={newCardName}
-                    onChange={(e) => setNewCardName(e.target.value)}
-                  />
-                </div>
-                <div className="w-28">
-                  <Label htmlFor="newCardPrice" className="text-xs">Price (ppl)</Label>
-                  <Input
-                    id="newCardPrice"
-                    type="number"
-                    step="0.1"
-                    placeholder="139.9"
-                    value={newCardPrice}
-                    onChange={(e) => setNewCardPrice(e.target.value)}
-                  />
-                </div>
-                <Button
-                  onClick={() => {
-                    const price = parseFloat(newCardPrice);
-                    if (!newCardName.trim() || isNaN(price) || price <= 0) {
-                      toast.error("Enter a valid name and price");
-                      return;
-                    }
-                    addFuelCard.mutate({ name: newCardName.trim(), price });
-                  }}
-                  disabled={addFuelCard.isPending}
-                  size="sm"
-                >
-                  <Plus className="h-4 w-4 mr-1" />Add
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        )}
+        {isAdmin && <FuelCardsManager />}
 
         {/* Admin Refresh Cache Button */}
         {isAdmin && (

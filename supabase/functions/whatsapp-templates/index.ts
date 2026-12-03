@@ -11,6 +11,7 @@ const EXAMPLES: Record<string, string> = {
   invoice_number: "1042", amount_due: "£120.00", due_date: "3 Nov 2026", days_overdue: "14", invoice_count: "3", invoice_numbers: "#1042, #1043, #1050",
   offer_url: "https://booking.cyclecourierco.com/repair-offer/3f98112a-0fd5-4a2a-9347-bb3c0ec963b9",
   invoice_url: "https://connect.intuit.com/portal/app/CommerceNetwork/view/scs-v1-example",
+  card_count: "2", card_details: "Radius (Sat 5 Dec – Fri 11 Dec); Esso WEX (Mon 7 Dec – Fri 11 Dec)",
 };
 // Utility versions of the inbox instant responses, for use after the 24-hour reply window closes.
 const CS_TEMPLATES = [
@@ -25,6 +26,7 @@ const CS_TEMPLATES = [
   { name: "customer_account_reminder", body: "Hi {{customer_name}}, this is a friendly reminder from Cycle Courier Co that {{invoice_count}} invoices on your account are overdue, totalling {{amount_due}} ({{invoice_numbers}}). The oldest is {{days_overdue}} days overdue. Please arrange payment at your earliest convenience, or reply to this message if you have any questions. Thank you." },
   { name: "repair_offer", body: "Hi {{customer_name}}, this is CCC - Cycle Courier Co. regarding your bike (job #{{tracking_number}}). While preparing it for delivery, our workshop found some recommended work. Please review the details and choose any repairs you would like us to do here: {{offer_url}} Reply to this message if you have any questions." },
   { name: "repair_invoice", body: "Hi {{customer_name}}, this is CCC - Cycle Courier Co. regarding your bike repairs (job #{{tracking_number}}). Your invoice #{{invoice_number}} for {{amount_due}} is ready. Please view and pay your invoice securely here: {{invoice_url}} We will ask you for delivery dates once payment is received. Thank you." },
+  { name: "fuel_price_reminder", body: "Fuel price reminder from Cycle Courier Co: {{card_count}} fuel card prices still need to be entered for the coming week: {{card_details}}. Please add them at https://booking.cyclecourierco.com/fuel-finder so the team knows which card is cheapest to use. Thank you." },
   { name: "cs_holding_update", body: "Hi {{customer_name}}, thanks for your patience on ticket {{ticket_ref}}. We are looking into this now and will message you as soon as we have an update." },
 ];
 const CATEGORIES = ["UTILITY", "MARKETING", "AUTHENTICATION"];
