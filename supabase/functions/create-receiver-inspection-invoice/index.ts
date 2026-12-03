@@ -4,6 +4,7 @@ import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 import { Resend } from "https://esm.sh/resend@2.0.0";
 import { prepareInvoiceDelivery, buildInvoiceCtaHtml, buildInvoiceCtaText } from "../_shared/quickbooksInvoiceDelivery.ts";
 import { trackResend } from "../_shared/integrationLog.ts";
+import { sendRepairTemplate } from "../_shared/repairWhatsApp.ts";
 
 function escapeQuickBooksString(value: string): string {
   return value.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
@@ -168,6 +169,7 @@ function buildReceiverInvoiceEmail(
       <div style="text-align: center; margin: 25px 0;">
         ${buildInvoiceCtaHtml(publicUrl, hasPdf)}
       </div>
+      <p>We will ask you for your delivery dates as soon as payment is received.</p>
       <p>Thank you,<br>CCC - Cycle Courier Co.</p>
     </div>
   `;
@@ -188,7 +190,7 @@ ${issues.length === 1 ? 'This repair is' : 'These repairs are'} to be paid by yo
 
 ${buildInvoiceCtaText(publicUrl, hasPdf)}
 
-We will be in touch shortly to arrange payment.
+We will ask you for your delivery dates as soon as payment is received.
 
 Thank you,
 CCC - Cycle Courier Co.`;
@@ -450,6 +452,22 @@ const handler = async (req: Request): Promise<Response> => {
       console.error('Error updating issues with invoice data:', updateError);
     }
 
+    // Record the invoice as owed straight away, so delivery dates are held until the
+    // payment check sees it paid — even if it is paid before the next check runs.
+    const { error: statusError } = await supabase.from('quickbooks_invoice_status').upsert({
+      quickbooks_invoice_id: String(invoiceId),
+      doc_number: invoiceNumber ?? null,
+      customer_name: receiver.name || receiver.email,
+      qb_customer_id: qbCustomerId,
+      txn_date: qbInvoice?.TxnDate ?? null,
+      due_date: qbInvoice?.DueDate ?? null,
+      total_amount: Number(qbInvoice?.TotalAmt ?? totalAmount),
+      balance: Number(qbInvoice?.Balance ?? qbInvoice?.TotalAmt ?? totalAmount),
+      deleted: false,
+      checked_at: now,
+    }, { onConflict: 'quickbooks_invoice_id', ignoreDuplicates: true });
+    if (statusError) console.error('Could not record repair invoice payment state');
+
     // Send email to receiver
     const resendApiKey = Deno.env.get('RESEND_API_KEY');
     if (resendApiKey) {
@@ -477,8 +495,34 @@ const handler = async (req: Request): Promise<Response> => {
       console.warn('RESEND_API_KEY not set; skipping receiver invoice email');
     }
 
+    // WhatsApp the pay link too (approved template, so no prior message from the customer is needed).
+    let whatsapp: string = 'no_phone';
+    if (receiver.phone && delivery.publicUrl) {
+      const first = String(receiver.name || 'there').trim().split(' ')[0] || 'there';
+      const amount = `£${totalAmount.toFixed(2)}`;
+      const preview = `Hi ${first}, this is CCC - Cycle Courier Co. regarding your bike repairs (job #${order.tracking_number || order.id}). Your invoice #${invoiceNumber || invoiceId} for ${amount} is ready. Please view and pay your invoice securely here: ${delivery.publicUrl} We will ask you for delivery dates once payment is received. Thank you.`;
+      whatsapp = await sendRepairTemplate(supabase, {
+        template: 'repair_invoice',
+        phone: String(receiver.phone),
+        params: {
+          customer_name: first,
+          tracking_number: String(order.tracking_number || order.id),
+          invoice_number: String(invoiceNumber || invoiceId),
+          amount_due: amount,
+          invoice_url: delivery.publicUrl,
+        },
+        preview,
+        orderId: order.id,
+        name: receiver.name || null,
+        fallbackText: preview,
+      });
+    } else if (receiver.phone) {
+      whatsapp = 'no_pay_link';
+    }
+
     return new Response(JSON.stringify({
       success: true,
+      whatsapp,
       invoiceNumber,
       invoiceId,
       invoiceUrl,

@@ -202,6 +202,8 @@ const Dashboard: React.FC = () => {
       }
       const skipped = [
         data.waitingOnSender && `${data.waitingOnSender} waiting on sender`,
+        data.awaitingWorkshop && `${data.awaitingWorkshop} in the workshop`,
+        data.awaitingRepairPayment && `${data.awaitingRepairPayment} awaiting repair payment`,
         data.noPhone && `${data.noPhone} no phone`,
         data.recentlyChased && `${data.recentlyChased} chased in last 24h`,
         data.testAccount && `${data.testAccount} test account`,

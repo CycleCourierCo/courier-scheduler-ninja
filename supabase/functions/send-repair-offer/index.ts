@@ -3,25 +3,17 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 import { Resend } from "https://esm.sh/resend@2.0.0";
 import { corsHeaders } from "../_shared/cors.ts";
 import { trackResend } from "../_shared/integrationLog.ts";
+import { sendRepairTemplate } from "../_shared/repairWhatsApp.ts";
 
 const BASE_URL = "https://booking.cyclecourierco.com";
 const FROM = "CCC - Cycle Courier Co. <Ccc@notification.cyclecourierco.com>";
 const REPLY_TO = "Info@cyclecourierco.com";
-const WHATSAPP_FROM = "441217980767";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
     status,
     headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
-
-const normalizePhone = (phone: string): string => {
-  const digits = phone.replace(/[^\d]/g, "");
-  if (!digits) return "";
-  if (digits.startsWith("44")) return `+${digits}`;
-  if (digits.startsWith("0")) return `+44${digits.slice(1)}`;
-  return `+${digits}`;
-};
 
 const money = (n: number) => `£${Number(n || 0).toFixed(2)}`;
 
@@ -178,7 +170,7 @@ serve(async (req) => {
             ${declinedHtml}
             <p style="margin:20px 0">Would you like us to do those repairs while we still have the bike?</p>
             <p><a href="${link}" style="background:#0f766e;color:#ffffff;padding:12px 20px;border-radius:6px;text-decoration:none;display:inline-block">Choose the repairs you'd like</a></p>
-            <p style="font-size:13px;color:#4b5563;margin-top:20px">Any repairs you approve here are paid by you directly (not by the seller) — we'll be in touch about payment before delivery. If you'd rather not, just choose "No thanks" on that page.</p>
+            <p style="font-size:13px;color:#4b5563;margin-top:20px">Any repairs you approve here are paid by you directly (not by the seller) — we'll send you an invoice to pay online, and ask for your delivery dates once it's paid. If you'd rather not, just choose "No thanks" on that page.</p>
             <p style="font-size:13px;color:#4b5563">Thanks,<br/>CCC - Cycle Courier Co.</p>
           </div>`;
 
@@ -199,52 +191,21 @@ serve(async (req) => {
     }
 
     // --- WhatsApp ---
+    // Sent as an approved template so it reaches people who have never messaged us.
     if (receiverPhone) {
-      const sendzenKey = Deno.env.get("SENDZEN_API_KEY");
-      const to = normalizePhone(receiverPhone);
-      if (!sendzenKey || !to) {
-        results.whatsapp = "not_configured";
-      } else {
-        const lines = [
-          `Hi ${receiverName}, this is CCC - Cycle Courier Co. about your bike (job #${order.tracking_number}).`,
-          "",
-          approved.length
-            ? `The customer has approved these repairs: ${approved.map((i: any) => i.issue_description).join(", ")}.`
-            : "The customer hasn't approved any of the recommended repairs.",
-          "",
-          `They have not approved: ${declined
-            .map((i: any) => `${i.issue_description} (${money(Number(i.estimated_cost || 0))})`)
-            .join(", ")}.`,
-          "",
-          `Would you like us to do those repairs? Total ${money(total)}, paid by you directly.`,
-          "",
-          `Choose here: ${link}`,
-        ];
-        try {
-          const res = await fetch("https://api.sendzen.io/v1/messages", {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${sendzenKey}`,
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-              to,
-              from: WHATSAPP_FROM,
-              type: "text",
-              text: { body: lines.join("\n") },
-            }),
-          });
-          if (!res.ok) {
-            console.error("Repair offer WhatsApp failed:", res.status, await res.text());
-            results.whatsapp = "failed";
-          } else {
-            results.whatsapp = "sent";
-          }
-        } catch (err) {
-          console.error("Repair offer WhatsApp error:", (err as Error).message);
-          results.whatsapp = "failed";
-        }
-      }
+      const first = receiverName.split(" ")[0] || "there";
+      const preview = `Hi ${first}, this is CCC - Cycle Courier Co. regarding your bike (job #${order.tracking_number}). While preparing it for delivery, our workshop found some recommended work. Please review the details and choose any repairs you would like us to do here: ${link}`;
+      results.whatsapp = await sendRepairTemplate(admin, {
+        template: "repair_offer",
+        phone: receiverPhone,
+        params: { customer_name: first, tracking_number: String(order.tracking_number || ""), offer_url: link },
+        preview,
+        orderId: order.id,
+        name: receiverName,
+        fallbackText: `${preview}\n\nNot approved so far: ${declined
+          .map((i: any) => `${i.issue_description} (${money(Number(i.estimated_cost || 0))})`)
+          .join(", ")}. Total ${money(total)}, paid by you directly.`,
+      });
     }
 
     return json({ success: true, ...results });

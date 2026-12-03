@@ -9,6 +9,8 @@ const EXAMPLES: Record<string, string> = {
   customer_name: "Sam", reference: "CCC754159147108", message: "Our driver is outside but cannot access the gate.",
   ticket_ref: "CS-1042", order_status: "Collected", tracking_number: "CCC754159147108",
   invoice_number: "1042", amount_due: "£120.00", due_date: "3 Nov 2026", days_overdue: "14", invoice_count: "3", invoice_numbers: "#1042, #1043, #1050",
+  offer_url: "https://booking.cyclecourierco.com/repair-offer/3f98112a-0fd5-4a2a-9347-bb3c0ec963b9",
+  invoice_url: "https://connect.intuit.com/portal/app/CommerceNetwork/view/scs-v1-example",
 };
 // Utility versions of the inbox instant responses, for use after the 24-hour reply window closes.
 const CS_TEMPLATES = [
@@ -21,6 +23,8 @@ const CS_TEMPLATES = [
   { name: "cs_quote_request", body: "Hi {{customer_name}}, thanks for your enquiry. To give you an accurate price please reply with the collection postcode, delivery postcode, type of bike, and whether you need us to box it." },
   { name: "invoice_payment_reminder", body: "Hi {{customer_name}}, this is a friendly reminder from Cycle Courier Co regarding invoice #{{invoice_number}} for {{amount_due}}, which was due on {{due_date}} ({{days_overdue}} days overdue). Please arrange payment at your earliest convenience, or reply to this message if you have any questions. Thank you." },
   { name: "customer_account_reminder", body: "Hi {{customer_name}}, this is a friendly reminder from Cycle Courier Co that {{invoice_count}} invoices on your account are overdue, totalling {{amount_due}} ({{invoice_numbers}}). The oldest is {{days_overdue}} days overdue. Please arrange payment at your earliest convenience, or reply to this message if you have any questions. Thank you." },
+  { name: "repair_offer", body: "Hi {{customer_name}}, this is CCC - Cycle Courier Co. regarding your bike (job #{{tracking_number}}). While preparing it for delivery, our workshop found some recommended work. Please review the details and choose any repairs you would like us to do here: {{offer_url}} Reply to this message if you have any questions." },
+  { name: "repair_invoice", body: "Hi {{customer_name}}, this is CCC - Cycle Courier Co. regarding your bike repairs (job #{{tracking_number}}). Your invoice #{{invoice_number}} for {{amount_due}} is ready. Please view and pay your invoice securely here: {{invoice_url}} We will ask you for delivery dates once payment is received. Thank you." },
   { name: "cs_holding_update", body: "Hi {{customer_name}}, thanks for your patience on ticket {{ticket_ref}}. We are looking into this now and will message you as soon as we have an update." },
 ];
 const CATEGORIES = ["UTILITY", "MARKETING", "AUTHENTICATION"];

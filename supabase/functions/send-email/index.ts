@@ -4,6 +4,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.41.0";
 import { initSentry, captureException } from "../_shared/sentry.ts";
 import { createAuthErrorResponse } from "../_shared/auth.ts";
 import { identifyCaller } from "../_shared/staffAuth.ts";
+import { loadRepairPaymentHolds } from "../_shared/repairPaymentHold.ts";
 import { expectationsHtml, expectationsText, expectationsForOrder } from "../_shared/deliveryExpectations.ts";
 import { trackResend } from "../_shared/integrationLog.ts";
 import { localiseFerryText } from "../_shared/northernIreland.ts";
@@ -128,6 +129,19 @@ serve(async (req) => {
             { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
           );
         }
+      }
+    }
+
+    // Customer-paid repairs: delivery dates aren't requested until the repair invoice is paid.
+    // Every path that asks a receiver for dates comes through here, so this one check covers them all.
+    if (reqData.emailType === 'receiver' && reqData.orderId) {
+      const holds = await loadRepairPaymentHolds(createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY), [String(reqData.orderId)]);
+      if (holds.has(String(reqData.orderId))) {
+        console.log("Receiver dates request held: repair invoice unpaid, order:", reqData.orderId);
+        return new Response(
+          JSON.stringify({ success: true, skipped: true, reason: "awaiting_repair_payment" }),
+          { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
+        );
       }
     }
 
@@ -1195,7 +1209,9 @@ async function handleCollectionConfirmation(orderId: string, resend: any): Promi
     const deliveryDate = order.delivery_date;
     const hasReceiverDates = deliveryDate && Array.isArray(deliveryDate) && deliveryDate.length > 0;
     
-    if (!hasReceiverDates && order.receiver && order.receiver.email) {
+    const heldForRepairPayment = (await loadRepairPaymentHolds(supabase, [orderId])).has(orderId);
+
+    if (!hasReceiverDates && !heldForRepairPayment && order.receiver && order.receiver.email) {
       console.log("Receiver has no availability dates set, sending receiver availability email");
       
       const availabilityUrl = `https://booking.cyclecourierco.com/receiver-availability/${orderId}`;
