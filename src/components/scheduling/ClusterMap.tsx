@@ -32,6 +32,8 @@ interface ClusterMapProps {
   jobTypeFilter?: 'all' | 'collection' | 'delivery';
   onClusterChange?: (clusters: Cluster[]) => void;
   routeJobKeys?: Set<string>;
+  /** Route-style job keys to pick out in violet (e.g. the business being planned) */
+  highlightJobKeys?: Set<string>;
   onAddJobs?: (jobs: MapRouteJob[]) => void;
   onRemoveJobs?: (jobs: MapRouteJob[]) => void;
 }
@@ -113,6 +115,7 @@ const ClusterMap: React.FC<ClusterMapProps> = ({
   jobTypeFilter = 'all',
   onClusterChange,
   routeJobKeys,
+  highlightJobKeys,
   onAddJobs,
   onRemoveJobs
 }) => {
@@ -123,7 +126,7 @@ const ClusterMap: React.FC<ClusterMapProps> = ({
   const [lassoed, setLassoed] = React.useState<ClusterPoint[]>([]);
   const canEdit = !!(onAddJobs && onRemoveJobs);
   const inRoute = (p: ClusterPoint) => !!routeJobKeys?.has(routeKey(p.orderId, p.type));
-  const iconFor = (color: string, p: ClusterPoint) => inRoute(p) ? colouredMarkerIcon('blue') : createColoredIcon(color, p.type === 'collection');
+  const iconFor = (color: string, p: ClusterPoint) => inRoute(p) ? colouredMarkerIcon('blue') : highlightJobKeys?.has(routeKey(p.orderId, p.type)) ? colouredMarkerIcon('violet') : createColoredIcon(color, p.type === 'collection');
   const asJobs = (ps: ClusterPoint[]): MapRouteJob[] => ps.map(p => ({ orderId: p.orderId, type: toRouteType(p.type) }));
   const routeButton = (p: ClusterPoint) => canEdit && (
     inRoute(p)

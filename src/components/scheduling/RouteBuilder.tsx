@@ -53,6 +53,7 @@ import { uuid } from "@/lib/uuid";
 import { routeTabUrl, parseRouteTabParams, stashRouteStops, takeStashedRouteStops, openRouteTabs, blockedTabsMessage } from "@/lib/routeTabs";
 import GuaranteedDatePanel from "./GuaranteedDatePanel";
 import TimeslotRouteMap from "./TimeslotRouteMap";
+import BusinessJobsOnRouteDialog from "./BusinessJobsOnRouteDialog";
 
 // Profitability constants are shared with Generate Routes so rates stay in step.
 import { COST_PER_MILE, DRIVER_HOURLY_RATE, formatGBP } from "@/lib/routeCosts";
@@ -1508,6 +1509,7 @@ const RouteBuilder: React.FC<RouteBuilderProps> = ({
   // True when the save popup was opened by "Send All Timeslots": save first, then send
   const [saveBeforeSend, setSaveBeforeSend] = useState(false);
   const [showLoadRouteDialog, setShowLoadRouteDialog] = useState(false);
+  const [showBusinessOnRoute, setShowBusinessOnRoute] = useState(false);
   const [bulkMessageOpen, setBulkMessageOpen] = useState(false);
   const [currentRouteId, setCurrentRouteId] = useState<string | null>(null);
   const [currentRouteName, setCurrentRouteName] = useState<string | null>(null);
@@ -2035,14 +2037,12 @@ const RouteBuilder: React.FC<RouteBuilderProps> = ({
       .map(j => ({ orderId: j.orderId, type: j.type as 'pickup' | 'delivery' })));
   }, [selectedJobs, onSelectedJobsChange]);
 
-  // Apply add/remove commands coming from the page map (pin clicks / lasso)
-  const lastMapCommandId = useRef<number | null>(null);
-  useEffect(() => {
-    if (!mapJobCommand || lastMapCommandId.current === mapJobCommand.id) return;
-    lastMapCommandId.current = mapJobCommand.id;
+  // Apply add/remove commands coming from the page map (pin clicks / lasso),
+  // the Plan-by-business panel and the Business jobs on route popup
+  const applyJobCommand = (cmd: MapJobCommand) => {
     const key = (o: string, t: string) => `${o}-${t}`;
-    if (mapJobCommand.action === 'remove') {
-      const drop = new Set(mapJobCommand.jobs.map(j => key(j.orderId, j.type)));
+    if (cmd.action === 'remove') {
+      const drop = new Set(cmd.jobs.map(j => key(j.orderId, j.type)));
       const next = selectedJobs
         .filter(j => !drop.has(key(j.orderId, j.type)))
         .map((j, i) => ({ ...j, order: i + 1 }));
@@ -2056,16 +2056,16 @@ const RouteBuilder: React.FC<RouteBuilderProps> = ({
     const existing = new Set(selectedJobs.map(j => key(j.orderId, j.type)));
     const next = [...selectedJobs];
     let added = 0, already = 0, skipped = 0;
-    for (const cmd of mapJobCommand.jobs) {
-      if (existing.has(key(cmd.orderId, cmd.type))) { already++; continue; }
-      const order = orderList.find(o => o.id === cmd.orderId);
-      const contact: any = order ? getLegContact(order, cmd.type) : null;
+    for (const item of cmd.jobs) {
+      if (existing.has(key(item.orderId, item.type))) { already++; continue; }
+      const order = orderList.find(o => o.id === item.orderId);
+      const contact: any = order ? getLegContact(order, item.type) : null;
       const lat = contact?.lat ?? contact?.address?.lat;
       const lon = contact?.lon ?? contact?.address?.lon;
       if (!order || !lat || !lon) { skipped++; continue; }
       next.push({
         orderId: order.id,
-        type: cmd.type,
+        type: item.type,
         address: formatAddress(contact.address),
         contactName: contact.name,
         orderData: order,
@@ -2074,7 +2074,7 @@ const RouteBuilder: React.FC<RouteBuilderProps> = ({
         lat,
         lon,
       });
-      existing.add(key(cmd.orderId, cmd.type));
+      existing.add(key(item.orderId, item.type));
       added++;
     }
     if (added === 0) {
@@ -2085,6 +2085,12 @@ const RouteBuilder: React.FC<RouteBuilderProps> = ({
 
     const extra = [already && `${already} already in route`, skipped && `${skipped} without location`].filter(Boolean).join(', ');
     toast.success(`Added ${added} job${added === 1 ? '' : 's'} to route${extra ? ` (${extra})` : ''}`);
+  };
+  const lastMapCommandId = useRef<number | null>(null);
+  useEffect(() => {
+    if (!mapJobCommand || lastMapCommandId.current === mapJobCommand.id) return;
+    lastMapCommandId.current = mapJobCommand.id;
+    applyJobCommand(mapJobCommand);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mapJobCommand]);
 
@@ -4421,6 +4427,17 @@ const RouteBuilder: React.FC<RouteBuilderProps> = ({
               Send to Live Map
             </Button>
 
+            {/* Ready business jobs that sit close to this route */}
+            <Button
+              variant="outline"
+              onClick={() => setShowBusinessOnRoute(true)}
+              disabled={selectedJobs.length === 0}
+              className="flex items-center gap-2"
+            >
+              <Briefcase className="h-4 w-4" />
+              Business jobs on route
+            </Button>
+
             
             {/* Results Count */}
             <div className="ml-auto">
@@ -5182,6 +5199,18 @@ const RouteBuilder: React.FC<RouteBuilderProps> = ({
         }}
       />
 
+      {showBusinessOnRoute && (
+        <BusinessJobsOnRouteDialog
+          open={showBusinessOnRoute}
+          onOpenChange={setShowBusinessOnRoute}
+          orders={orderList}
+          routeStops={selectedJobs
+            .filter(j => j.type !== 'break' && typeof j.lat === 'number' && typeof j.lon === 'number')
+            .map(j => ({ lat: j.lat as number, lon: j.lon as number }))}
+          routeJobKeys={new Set(selectedJobs.map(j => `${j.orderId}-${j.type}`))}
+          onAdd={(jobs) => applyJobCommand({ id: Date.now(), action: 'add', jobs })}
+        />
+      )}
       <LoadRouteDialog
         open={showLoadRouteDialog}
         onOpenChange={setShowLoadRouteDialog}

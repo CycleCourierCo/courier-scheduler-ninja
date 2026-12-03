@@ -9341,6 +9341,10 @@ export type Database = {
         Returns: string
       }
       revoke_oauth_grant: { Args: { p_grant_id: string }; Returns: boolean }
+      scheduling_business_context: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       set_my_connected_app_address: {
         Args: { p_address: Json; p_grant_id: string }
         Returns: boolean

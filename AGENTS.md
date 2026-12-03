@@ -55,6 +55,7 @@
 - New-tab route links come only from src/lib/routeTabs.ts (route date, start time, auto Get Timeslots; split routes pass stops via localStorage); open tabs before any awaited save so browsers don't block them.
 - Sign-up rules: _shared/registrationRules.ts mirrored in src/lib (parity test).
 - Generated timeslips take their van from the driver's saved_route_assignments for that date (_shared/timeslipVehicle.ts) before the profile default, and route-link triggers never reuse a route already on another timeslip — a default van must not grab another driver's route and block the slip.
-- KB driver scoping: RLS kb_viewer_* helpers, mirrored in src/lib/knowledgeAccess.ts — UI hiding alone leaks SOPs.
-- Task scoping: RLS can_see_all_tasks(), mirrored in src/lib/taskAccess.ts — UI hiding alone leaks tasks.
+- KB driver scoping: RLS kb_viewer_* helpers, mirrored in src/lib/knowledgeAccess.ts.
+- Task scoping: RLS can_see_all_tasks(), mirrored in src/lib/taskAccess.ts.
 - Receiver dates wait for paid receiver-billed repairs: _shared/repairPaymentHold.ts.
+- Business-job ready/on-route rules: src/lib/businessJobs.ts only.
