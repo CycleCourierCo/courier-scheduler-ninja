@@ -12,7 +12,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { format } from "date-fns";
 import { OrderData } from "@/pages/JobScheduling";
-import { getLegContact } from "@/utils/niDelivery";
+import { getLegContact, isFerryLeg } from "@/utils/niDelivery";
 import { useAuth } from "@/contexts/AuthContext";
 
 const formatLegAddress = (a: any) =>
@@ -67,7 +67,8 @@ export const rehydrateSavedJobs = (jobData: SavedJobData[], orders: OrderData[])
       return { ...savedJob, orderData: order };
     }
     const leg = getLegContact(order, savedJob.type);
-    const isWork = (savedJob as any).addressSource === 'work';
+    // Ferry stops always reload at the hand-off depot, even if saved with a work address
+    const isWork = (savedJob as any).addressSource === 'work' && !isFerryLeg(order, savedJob.type);
     return {
       ...savedJob,
       address: isWork ? savedJob.address : (leg.address ? formatLegAddress(leg.address) : savedJob.address),
@@ -75,6 +76,7 @@ export const rehydrateSavedJobs = (jobData: SavedJobData[], orders: OrderData[])
       phoneNumber: leg.phone || savedJob.phoneNumber,
       lat: isWork ? savedJob.lat : (leg.lat ?? savedJob.lat),
       lon: isWork ? savedJob.lon : (leg.lon ?? savedJob.lon),
+      ...(isFerryLeg(order, savedJob.type) ? { addressSource: 'home' } : {}),
       ...(isWork ? { homeLat: leg.lat, homeLon: leg.lon, homeAddress: leg.address ? formatLegAddress(leg.address) : undefined } : {}),
       orderData: order
     };

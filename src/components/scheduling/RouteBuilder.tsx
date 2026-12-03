@@ -33,7 +33,7 @@ import { z } from "zod";
 import { format, differenceInCalendarDays } from "date-fns";
 import { cn } from "@/lib/utils";
 import { countJobsForOrders } from "@/utils/jobUtils";
-import { getLegContact, getFoamBadge, resolveStopCoords, isFerryLeg } from "@/utils/niDelivery";
+import { getLegContact, getFoamBadge, resolveStopCoords, isFerryLeg, pinFerryStop, stopAddressText, isFerryHandoffAddress } from "@/utils/niDelivery";
 import { parseCSV, matchCSVToOrders, MatchResult, analyzeRouteViability, RouteAnalysis } from "@/utils/csvRouteParser";
 import { createShipdayOrder } from "@/services/shipdayService";
 import { planRouteShipdayPush } from "@/lib/shipdayRoutePush";
@@ -1389,7 +1389,8 @@ const JobItem: React.FC<JobItemProps> = ({
 
 /** Saved pin for a stop: the work address when the stop uses it, else the order's home/ferry coords. */
 const savedStopCoords = (job: any): { lat: number | null; lon: number | null } => {
-  if (job?.addressSource === 'work' && job.lat != null && job.lon != null) return { lat: job.lat, lon: job.lon };
+  const isFerry = job?.orderData && isFerryLeg(job.orderData, job.type);
+  if (!isFerry && job?.addressSource === 'work' && job.lat != null && job.lon != null) return { lat: job.lat, lon: job.lon };
   return job?.orderData ? resolveStopCoords(job.orderData, job.type) : { lat: null, lon: null };
 };
 
@@ -2892,6 +2893,9 @@ const RouteBuilder: React.FC<RouteBuilderProps> = ({
       const leg = getLegContact(freshOrder, job.type as 'pickup' | 'delivery');
       const { lat: newLat, lon: newLon } = resolveStopCoords(freshOrder, job.type);
       // Work-address stops keep their work pin; only the home fallback refreshes.
+      if (isFerryLeg(freshOrder, job.type)) {
+        job = { ...job, addressSource: 'home', altAddressText: '', altLocation: null, neighbourNumber: null } as any;
+      }
       if ((job as any).addressSource === 'work') {
         return { ...job, homeLat: newLat ?? (job as any).homeLat, homeLon: newLon ?? (job as any).homeLon };
       }
@@ -2951,7 +2955,7 @@ const RouteBuilder: React.FC<RouteBuilderProps> = ({
           shift_start: `${h.padStart(2, '0')}:${(m || '00').padStart(2, '0')}`,
           stops: stops.map((j) => ({
             orderId: j.orderId, type: j.type, lat: j.lat, lon: j.lon,
-            address: (j as any).altAddressText || j.address,
+            address: stopAddressText(j),
           })),
         },
       });
@@ -3090,11 +3094,12 @@ const RouteBuilder: React.FC<RouteBuilderProps> = ({
   /** Payload telling the edge functions which stops use a work address / neighbour */
   const buildAddressOverrides = (jobs: any[]) =>
     jobs
-      .filter((j) => j.type !== 'break' && (j.addressSource === 'work' || j.neighbourNumber))
+      // Ferry stops are always the hand-off depot — never a customer work address / neighbour
+      .filter((j) => j.type !== 'break' && !(j.orderData && isFerryLeg(j.orderData, j.type)) && (j.addressSource === 'work' || j.neighbourNumber))
       .map((j) => ({
         orderId: j.orderId,
         jobType: j.type === 'pickup' ? 'pickup' : 'delivery',
-        address: j.altAddressText || j.address,
+        address: stopAddressText(j),
         source: j.addressSource || 'home',
         neighbourNumber: j.neighbourNumber || null,
       }));
@@ -3107,6 +3112,8 @@ const RouteBuilder: React.FC<RouteBuilderProps> = ({
 
   const getAltForJob = (job: any) => {
     if (!job?.orderData || job.type === 'break') return null;
+    // The driver goes to the hand-off depot, so a customer's work address never applies
+    if (isFerryLeg(job.orderData, job.type)) return null;
     const raw = job.type === 'pickup'
       ? (job.orderData as any).sender_alt_location
       : (job.orderData as any).receiver_alt_location;
@@ -3212,6 +3219,9 @@ const RouteBuilder: React.FC<RouteBuilderProps> = ({
     // route to the ferry hand-off, even if the stop was added/saved earlier.
     const jobs = rawJobs.map((job: any) => {
       if (job.type === 'break' || !job.orderData) return job;
+      // Ferry stops: address, name and pin all move to the hand-off depot together
+      const pinned = pinFerryStop(job);
+      if (pinned !== job) return pinned;
       if (job.addressSource === 'work') return job;
       const leg = getLegContact(job.orderData, job.type);
       if (leg.lat == null || leg.lon == null) return job;
@@ -3858,8 +3868,7 @@ const RouteBuilder: React.FC<RouteBuilderProps> = ({
       // the order was flagged as a ferry job still carry the customer's own address.
       if (isFerryLeg(order, jobType)) {
         const addr = (shipdayPickupAddresses[shipdayId] || '').toLowerCase();
-        const looksLikeFerry = addr.includes('m17') || addr.includes('ordinal') || addr.includes('trafford');
-        if (addr && !looksLikeFerry) return 'stale';
+        if (addr && !isFerryHandoffAddress(order, addr)) return 'stale';
       }
       return 'verified';
     }
