@@ -214,6 +214,12 @@ export interface DueItem {
   remainingMiles: number | null;
   status: "ok" | "amber" | "red" | "unknown";
   neverDone: boolean;
+  /** True when lastMiles was worked out from readings and timeslips rather than typed in. */
+  lastMilesEstimated?: boolean;
+  /** Miles driven since the service was done. */
+  milesSince?: number | null;
+  /** When a mileage-based service is likely to fall due at the van's current rate. */
+  forecastDate?: string | null;
 }
 
 const addMonthsISO = (iso: string, months: number): string => {
@@ -223,11 +229,13 @@ const addMonthsISO = (iso: string, months: number): string => {
 };
 
 export interface ComputeDueOptions {
-  baselineMileage: number; // vehicle.odometer_baseline_mi
+  baselineMileage: number; // newest reading, else mileage at purchase
   timeslipMileage: number; // sum of approved timeslip mileage for vehicle
   today?: Date;
   /** Fleet-wide intervals; per-vehicle intervals override these. */
   fleetDefaults?: Omit<MaintenanceInterval, "id" | "vehicle_id">[];
+  /** Van's mileage on a given day; used when a service was logged without a mileage. */
+  mileageAt?: (dateISO: string) => number | null;
 }
 
 export type FleetIntervalDefault = Omit<MaintenanceInterval, "id" | "vehicle_id"> & { id: string };
@@ -327,7 +335,8 @@ export function computeNextDue(
   for (const [k, b] of buckets) {
     const last = latest.get(k) ?? null;
     const lastDate = last?.service_date ?? null;
-    const lastMiles = last?.odometer_mi ?? null;
+    const typedMiles = last?.odometer_mi ?? null;
+    const lastMiles = typedMiles ?? (last && opts.mileageAt ? opts.mileageAt(last.service_date) : null);
     const intervalMiles = b.miles;
     const intervalMonths = b.months;
 
@@ -404,6 +413,9 @@ export function computeNextDue(
       remainingMiles,
       status,
       neverDone: !last,
+      lastMilesEstimated: !!last && typedMiles == null && lastMiles != null,
+      milesSince: lastMiles != null ? Math.max(0, Math.round(currentMi - lastMiles)) : null,
+      forecastDate: null,
     });
   }
 

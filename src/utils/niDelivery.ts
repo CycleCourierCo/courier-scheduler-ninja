@@ -157,3 +157,56 @@ export const getFoamBadge = (
   }
   return { text: "⚠️ Pending foaming", color: "bg-red-600 text-white" };
 };
+
+// ---- Ferry stop details ----
+
+const formatStopAddress = (a: any) =>
+  [a?.street, a?.city, a?.state, a?.zipCode, a?.country || "United Kingdom"].filter(Boolean).join(", ");
+
+/**
+ * A ferry stop's address, name and pin always come together from the hand-off
+ * depot. Returns the stop unchanged when it is not a ferry leg. Any customer
+ * home/work address saved on the stop is dropped — the driver never goes there.
+ */
+export const pinFerryStop = <T extends Record<string, any>>(job: T): T => {
+  const order = job?.orderData ?? job?.order;
+  if (!job || job.type === "break" || !order || typeof order !== "object" || !isFerryLeg(order, job.type)) return job;
+  const p = ferryPartnerFor(ferryRegionOf(order));
+  return {
+    ...job,
+    address: formatStopAddress(p.address),
+    contactName: p.displayName,
+    phoneNumber: p.phone,
+    lat: p.lat,
+    lon: p.lon,
+    addressSource: "home",
+    altLocation: null,
+    altAddressText: "",
+    neighbourNumber: null,
+    homeLat: undefined,
+    homeLon: undefined,
+    homeAddress: undefined,
+  };
+};
+
+/**
+ * The address text that belongs to a stop's pin: the hand-off depot for ferry
+ * legs, the work address only when the stop is actually going there, otherwise
+ * the stop's own address.
+ */
+export const stopAddressText = (job: any): string => {
+  if (!job) return "";
+  const pinned = pinFerryStop(job);
+  if (pinned !== job) return pinned.address;
+  if (job.addressSource === "work" && job.altAddressText) return job.altAddressText;
+  return job.address || "";
+};
+
+/** True when a driver-app job address is this order's ferry hand-off depot. */
+export const isFerryHandoffAddress = (order: any, address: string): boolean => {
+  const p = ferryPartnerFor(ferryRegionOf(order));
+  const a = (address || "").toLowerCase().replace(/\s+/g, "");
+  const outward = String(p.address.zipCode).split(" ")[0].toLowerCase();
+  const streetParts = String(p.address.street).toLowerCase().split(",").map((x) => x.replace(/\s+/g, "")).filter((x) => x.length >= 10);
+  return a.includes(outward) || streetParts.some((x) => a.includes(x));
+};

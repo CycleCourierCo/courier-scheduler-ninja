@@ -6,6 +6,8 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 import { identifyCaller } from '../_shared/staffAuth.ts';
 import { getQuickBooksToken } from '../_shared/quickbooksToken.ts';
+import { loadRepairPaymentHolds } from '../_shared/repairPaymentHold.ts';
+import { requestReceiverDates } from '../_shared/receiverDatesRequest.ts';
 
 const QB = 'https://quickbooks.api.intuit.com/v3/company';
 const FIELDS = 'Id, DocNumber, TxnDate, DueDate, TotalAmt, Balance, CustomerRef';
@@ -95,9 +97,12 @@ Deno.serve(async (req) => {
       readAll<{ quickbooks_invoice_id: string }>((f, t) => supabase.from('order_invoice_links').select('quickbooks_invoice_id').order('id').range(f, t)),
       readAll<{ quickbooks_invoice_id: string; balance: number; deleted: boolean }>((f, t) => supabase.from('quickbooks_invoice_status').select('quickbooks_invoice_id, balance, deleted').order('quickbooks_invoice_id').range(f, t)),
     ]);
+    // Repair invoices sent straight to a buyer aren't in invoice history or job links.
+    const repairs = (await readAll<{ invoice_id: string }>((f, t) => supabase.from('inspection_issues').select('invoice_id').eq('billing_party', 'receiver').not('invoice_id', 'is', null).order('id').range(f, t)))
+      .map((r) => ({ quickbooks_invoice_id: r.invoice_id }));
     const knownMap = new Map(known.map((k) => [k.quickbooks_invoice_id, k]));
     const toCheck = new Set<string>();
-    for (const r of [...history, ...links]) {
+    for (const r of [...history, ...links, ...repairs]) {
       const id = String(r.quickbooks_invoice_id || '');
       if (/^\d{1,20}$/.test(id) && !openIds.has(id) && !knownMap.has(id)) toCheck.add(id);
     }
@@ -136,6 +141,34 @@ Deno.serve(async (req) => {
       }
     }
 
+    // Customer-paid repair invoices settled since the last check: ask for the delivery
+    // dates that were being held, once the workshop has finished with the bike.
+    let datesRequested = 0;
+    try {
+      const settled = rows
+        .filter((r) => (r.deleted || Number(r.balance) <= 0) && Number(knownMap.get(r.quickbooks_invoice_id)?.balance) > 0 && !knownMap.get(r.quickbooks_invoice_id)?.deleted)
+        .map((r) => r.quickbooks_invoice_id);
+      if (settled.length) {
+        const { data: paidIssues } = await supabase.from('inspection_issues').select('order_id')
+          .eq('billing_party', 'receiver').in('invoice_id', settled.slice(0, 500));
+        const orderIds = [...new Set((paidIssues || []).map((i: any) => i.order_id).filter(Boolean))] as string[];
+        const stillHeld = await loadRepairPaymentHolds(supabase, orderIds);
+        for (const orderId of orderIds) {
+          if (stillHeld.has(orderId)) continue;
+          const { data: o } = await supabase.from('orders')
+            .select('id, status, tracking_number, sender, receiver, bike_brand, bike_model, delivery_date, ni_direction, is_northern_ireland, ferry_region')
+            .eq('id', orderId).maybeSingle();
+          if (!o || ['delivered', 'cancelled'].includes(String(o.status))) continue;
+          if (Array.isArray(o.delivery_date) && o.delivery_date.length > 0) continue;
+          const { data: insp } = await supabase.from('bicycle_inspections').select('status').eq('order_id', orderId);
+          if (!(insp || []).every((i: any) => i.status === 'repaired' || i.status === 'ship_as_is')) continue;
+          if (await requestReceiverDates(o)) datesRequested++;
+        }
+      }
+    } catch (_e) {
+      console.error('sync-invoice-payment-status: releasing held delivery dates failed');
+    }
+
     console.log(`sync-invoice-payment-status: ${open.length} open, ${checkList.length} checked, ${deletedIds.length} missing, caller=${caller.kind}`);
     return json({
       ok: true,
@@ -143,6 +176,7 @@ Deno.serve(async (req) => {
       checkedCount: checkList.length,
       remaining: Math.max(0, toCheck.size - checkList.length),
       missingCount: deletedIds.length,
+      datesRequested,
       checkedAt: now,
     });
   } catch (e) {

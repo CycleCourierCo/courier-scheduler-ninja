@@ -12,6 +12,9 @@ import ViableJobsHeatMap from "@/components/scheduling/ViableJobsHeatMap";
 import DriverHoursMileagePanel from "@/components/scheduling/DriverHoursMileagePanel";
 
 import RouteBuilder, { MapJobCommand } from "@/components/scheduling/RouteBuilder";
+import BusinessPlannerPanel from "@/components/scheduling/BusinessPlannerPanel";
+import { useSchedulingBusinessContext } from "@/hooks/useSchedulingBusinessContext";
+import { viableBusinessJobs } from "@/lib/businessJobs";
 import GenerateRoutesDialog from "@/components/scheduling/generate/GenerateRoutesDialog";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
@@ -73,6 +76,8 @@ const JobScheduling = () => {
   const shipdayVerificationRun = useRef(0);
   const [routeJobKeys, setRouteJobKeys] = useState<Set<string>>(new Set());
   const [mapJobCommand, setMapJobCommand] = useState<MapJobCommand | null>(null);
+  const [selectedBusinessId, setSelectedBusinessId] = useState<string | null>(null);
+  const businessContext = useSchedulingBusinessContext();
   const handleRouteJobsChange = useCallback((jobs: { orderId: string; type: string }[]) => {
     setRouteJobKeys(new Set(jobs.map(j => `${j.orderId}-${j.type}`)));
   }, []);
@@ -250,6 +255,15 @@ const JobScheduling = () => {
 
   }, [orders, filterDate, showCollectedOnly, showCollectionToday, showExpiredDatesOnly, showInspectedOnly, jobTypeFilter]);
 
+  // Jobs of the business being planned, picked out on the map
+  const highlightJobKeys = useMemo(() => {
+    if (!selectedBusinessId || !orders) return undefined;
+    return new Set(
+      viableBusinessJobs(orders.filter(o => o.user_id === selectedBusinessId), businessContext.businesses, { heldOrderIds: businessContext.heldOrderIds })
+        .map(j => j.key)
+    );
+  }, [selectedBusinessId, orders, businessContext.businesses, businessContext.heldOrderIds]);
+
   return (
     <Layout>
       <div className="office-density container py-6">
@@ -323,6 +337,7 @@ const JobScheduling = () => {
                   jobTypeFilter={jobTypeFilter}
                   onClusterChange={setClusters}
                   routeJobKeys={routeJobKeys}
+                  highlightJobKeys={highlightJobKeys}
                   onAddJobs={(jobs) => setMapJobCommand({ id: Date.now(), action: 'add', jobs })}
                   onRemoveJobs={(jobs) => setMapJobCommand({ id: Date.now(), action: 'remove', jobs })}
                 />
@@ -342,6 +357,21 @@ const JobScheduling = () => {
 
             <div className="mb-4">
               <DriverHoursMileagePanel />
+            </div>
+
+            <div className="mb-4">
+              <BusinessPlannerPanel
+                orders={orders || []}
+                businesses={businessContext.businesses}
+                heldOrderIds={businessContext.heldOrderIds}
+                isLoading={businessContext.isLoading}
+                isError={businessContext.isError}
+                routeDate={filterDate}
+                routeJobKeys={routeJobKeys}
+                selectedBusinessId={selectedBusinessId}
+                onSelectBusiness={setSelectedBusinessId}
+                onAddJobs={(jobs) => setMapJobCommand({ id: Date.now(), action: 'add', jobs })}
+              />
             </div>
             
 

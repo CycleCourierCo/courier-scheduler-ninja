@@ -570,6 +570,10 @@ export const resendSenderAvailabilityEmail = async (id: string): Promise<boolean
   }
 };
 
+const heldForRepairPayment = new Set<string>();
+/** True when the last delivery-dates request for this order was held because the customer's repair invoice is unpaid. */
+export const wasHeldForRepairPayment = (orderId: string): boolean => heldForRepairPayment.has(orderId);
+
 export const sendReceiverAvailabilityEmail = async (id: string): Promise<boolean> => {
   try {
     console.log("Starting to send receiver availability email for order ID:", id);
@@ -631,6 +635,13 @@ export const sendReceiverAvailabilityEmail = async (id: string): Promise<boolean
       return false;
     }
     
+    // The server holds this request while the customer's own repair invoice is unpaid.
+    if ((response.data as any)?.reason === "awaiting_repair_payment") {
+      heldForRepairPayment.add(id);
+      return false;
+    }
+    heldForRepairPayment.delete(id);
+
     console.log("Email sent successfully to receiver:", order.receiver.email, "Response:", JSON.stringify(response.data));
     return true;
   } catch (error) {

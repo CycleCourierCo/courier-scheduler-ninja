@@ -1,5 +1,5 @@
 
-import { useState, useMemo, useEffect, useRef } from "react";
+import { useState, useMemo, useEffect, useRef, lazy, Suspense } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { CalendarIcon } from "lucide-react";
@@ -72,6 +72,9 @@ import ApiWebhookSection from "@/components/analytics/ApiWebhookSection";
 import IntegrationsSection from "@/components/analytics/IntegrationsSection";
 import { Bike, Calendar as CalendarLucide, Package, Truck, BarChart, PieChart, LineChart, Clock, CheckCircle2, Target, Warehouse, Timer, ClipboardCheck, AlertTriangle, PoundSterling, ThumbsUp, Route, Users, Webhook, PlugZap } from "lucide-react";
 import DashboardHeader from "@/components/DashboardHeader";
+import { Fuel } from "lucide-react";
+
+const FuelAnalyticsSection = lazy(() => import("@/components/analytics/FuelAnalyticsSection"));
 
 import {
   getBikeValueMetrics,
@@ -339,7 +342,7 @@ const AnalyticsPage = () => {
               onValueChange={setActiveTab}
               className="mb-4 sm:mb-8"
             >
-              <TabsList className="mb-4 grid h-auto w-full grid-cols-2 gap-1 sm:mb-8 sm:grid-cols-3 lg:grid-cols-11">
+              <TabsList className="mb-4 grid h-auto w-full grid-cols-2 gap-1 sm:mb-8 sm:grid-cols-3 lg:grid-cols-12">
                 <TabsTrigger value="bike-value" className="flex items-center gap-1 sm:gap-2 text-xs sm:text-sm px-2 py-2">
                   <PoundSterling className="h-3 w-3 sm:h-4 sm:w-4" />
                   <span className="hidden sm:inline">Bike Value</span>
@@ -375,6 +378,10 @@ const AnalyticsPage = () => {
                   <Truck className="h-3 w-3 sm:h-4 sm:w-4" />
                   <span className="hidden sm:inline">Vehicles</span>
                   <span className="sm:hidden">Veh</span>
+                </TabsTrigger>
+                <TabsTrigger value="fuel" className="flex items-center gap-1 sm:gap-2 text-xs sm:text-sm px-2 py-2">
+                  <Fuel className="h-3 w-3 sm:h-4 sm:w-4" />
+                  <span>Fuel</span>
                 </TabsTrigger>
                 <TabsTrigger value="drivers" className="flex items-center gap-1 sm:gap-2 text-xs sm:text-sm px-2 py-2">
                   <Users className="h-3 w-3 sm:h-4 sm:w-4" />
@@ -737,6 +744,12 @@ const AnalyticsPage = () => {
                   />
                   <VehicleLeaderboardCard rows={vehicleLeaderboard} />
                 </div>
+              </TabsContent>
+
+              <TabsContent value="fuel" className="space-y-2 sm:space-y-4">
+                <Suspense fallback={<p className="py-12 text-center text-muted-foreground">Loading fuel records…</p>}>
+                  <FuelAnalyticsSection />
+                </Suspense>
               </TabsContent>
 
               <TabsContent value="drivers" className="space-y-2 sm:space-y-4">

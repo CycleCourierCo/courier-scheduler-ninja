@@ -3,6 +3,7 @@ import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { z } from "npm:zod@3";
 import { sendSms, fitSms } from "../_shared/divergentSms.ts";
 import { mirrorWhatsAppOutbound } from "../_shared/csMirror.ts";
+import { loadRepairPaymentHolds } from "../_shared/repairPaymentHold.ts";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
@@ -102,7 +103,9 @@ Deno.serve(async (req) => {
       return s.length === 0 || !s.every((x) => x === "repaired" || x === "ship_as_is");
     };
 
-    const counts = { sent: 0, failed: 0, smsSent: 0, smsFailed: 0, noPhone: 0, testAccount: 0, recentlyChased: 0, waitingOnSender: 0, awaitingWorkshop: 0 };
+    const counts = { sent: 0, failed: 0, smsSent: 0, smsFailed: 0, noPhone: 0, testAccount: 0, recentlyChased: 0, waitingOnSender: 0, awaitingWorkshop: 0, awaitingRepairPayment: 0 };
+    // Customer-paid repairs: the receiver isn't chased for dates until their repair invoice is paid.
+    const paymentHolds = await loadRepairPaymentHolds(admin, ids);
     const jobs: { order: any; side: "sender" | "receiver"; phone: string }[] = [];
 
     // A bike already collected (or past collection) never needs sender date chasing,
@@ -118,6 +121,7 @@ Deno.serve(async (req) => {
       if (f.missingDates !== "sender" && receiverMissing) {
         if (senderMissing) counts.waitingOnSender++;
         else if (workshopPending(o)) counts.awaitingWorkshop++;
+        else if (paymentHolds.has(o.id)) counts.awaitingRepairPayment++;
         else sides.push("receiver");
       }
       for (const side of sides) {

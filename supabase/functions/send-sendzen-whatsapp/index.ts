@@ -301,7 +301,8 @@ async function updateShipday(
       .filter(Boolean)
       .join(" | ");
 
-    const jobOverride = findOverride(addressOverrides, orderToUpdate.id, jobType);
+    // Ferry legs are always the hand-off depot — ignore any customer work address / neighbour
+    const jobOverride = isFerryLeg(orderToUpdate, isPickup) ? undefined : findOverride(addressOverrides, orderToUpdate.id, jobType);
     const overrideAddress =
       jobOverride?.source === "work" && jobOverride.address ? jobOverride.address : null;
     const overrideInstructions = [

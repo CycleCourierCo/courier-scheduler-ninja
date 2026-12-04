@@ -3,6 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 import { ScanLine, Truck, LogOut, User, Menu, X, Shield, Home, BarChart3, FileText, Mail, Phone, Facebook, Instagram, ExternalLink, Key, Package, Package2, Calendar, CalendarClock, CalendarOff, Users, Clock, TrendingUp, Webhook, Wrench, PoundSterling, Megaphone, Upload, Warehouse, Fuel, Car, ShieldAlert, Inbox, CheckSquare, BookOpen, Store, ClipboardCheck, Lock, Boxes, KanbanSquare, Plug , MessageSquare } from "lucide-react";
 import NoticeBanner from "./NoticeBanner";
 import OverdueInvoiceBanner from "./OverdueInvoiceBanner";
+import FuelPriceReminderBanner from "./fuel/FuelPriceReminderBanner";
 import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator, DropdownMenuLabel } from "@/components/ui/dropdown-menu";
@@ -79,6 +80,7 @@ const ADMIN_MENU_SECTIONS: AdminMenuSection[] = [
       { to: "/fleet/live", label: "Live Van Map", icon: Truck },
       { to: "/fleet/route-report", label: "Route Report", icon: Truck },
       { to: "/fleet/compliance", label: "Fleet Compliance", icon: Truck },
+      { to: "/fleet/repairs", label: "Repairs & Servicing", icon: Truck },
       { to: "/fleet/checklists", label: "Inspection Checklists", icon: Truck },
       { to: "/fleet/garages", label: "Garages & Fleet Settings", icon: Truck },
       { to: "/timeslips", label: "Timeslips", icon: Clock },
@@ -199,6 +201,7 @@ const Layout: React.FC<LayoutProps> = ({
 
   return <div className="min-h-screen flex flex-col">
       <OverdueInvoiceBanner />
+      <FuelPriceReminderBanner />
       <NoticeBanner />
       <header className="sticky top-0 z-50 border-b bg-card">
         <div className="container mx-auto flex min-h-16 items-center justify-between px-4 py-2">

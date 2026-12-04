@@ -29,7 +29,7 @@ import LogServiceDialog from "./LogServiceDialog";
 import MaintenanceIntervalsDialog from "./MaintenanceIntervalsDialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { effectiveOdometer } from "@/lib/odometer";
+import { effectiveOdometer, expectedAtReading, odometerAt, readingDrift, serviceMileage, type TimeslipMiles } from "@/lib/odometer";
 
 interface Props {
   vehicleId: string;
@@ -44,6 +44,7 @@ const VehicleMaintenanceDialog = ({ vehicleId, vehicleReg, baselineMileage, open
   const [logs, setLogs] = useState<MaintenanceLog[]>([]);
   const [intervals, setIntervals] = useState<MaintenanceInterval[]>([]);
   const [timeslipMiles, setTimeslipMiles] = useState(0);
+  const [slips, setSlips] = useState<TimeslipMiles[]>([]);
   const [due, setDue] = useState<DueItem[]>([]);
   const [logOpen, setLogOpen] = useState(false);
   const [intervalsOpen, setIntervalsOpen] = useState(false);
@@ -69,9 +70,11 @@ const VehicleMaintenanceDialog = ({ vehicleId, vehicleReg, baselineMileage, open
       setLogs(l);
       setIntervals(iv);
       setReadings(rd);
+      setSlips(slips);
       setOdoBase(odo.base);
       setTimeslipMiles(odo.sinceMiles);
-      setDue(computeNextDue(l, iv, { baselineMileage: odo.base, timeslipMileage: odo.sinceMiles, fleetDefaults: fd }));
+      setDue(computeNextDue(l, iv, { baselineMileage: odo.base, timeslipMileage: odo.sinceMiles, fleetDefaults: fd,
+        mileageAt: (d) => odometerAt(baselineMileage, slips, rd, d) }));
     } catch (e) {
       toast.error(`Couldn't load maintenance details — ${(e as Error).message}`);
     } finally {
@@ -84,7 +87,11 @@ const VehicleMaintenanceDialog = ({ vehicleId, vehicleReg, baselineMileage, open
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, vehicleId]);
 
-  const currentMi = currentOdometer({ baselineMileage: odoBase, timeslipMileage: timeslipMiles });
+  const currentMi = Math.round(currentOdometer({ baselineMileage: odoBase, timeslipMileage: timeslipMiles }));
+  const milesText = (log: MaintenanceLog) => {
+    const m = serviceMileage(log, baselineMileage, slips, readings);
+    return { at: `${m.miles.toLocaleString("en-GB")} mi${m.estimated ? " (worked out)" : ""}`, ago: `${Math.max(0, currentMi - m.miles).toLocaleString("en-GB")} mi ago` };
+  };
   const lastReading = readings[0] ?? null;
 
   const saveReading = async () => {
@@ -93,7 +100,10 @@ const VehicleMaintenanceDialog = ({ vehicleId, vehicleReg, baselineMileage, open
     setSavingReading(true);
     try {
       await addOdometerReading({ vehicle_id: vehicleId, reading_date: readingDate, odometer_mi: Math.round(miles), note: readingNote.trim() || null, exception_reason: readingNote.trim() || null });
-      toast.success("Mileage saved");
+      // Drift check: compare with what readings and timeslips expected on that day. The reading is saved as entered.
+      const drift = readingDrift(odometerAt(baselineMileage, slips, readings, readingDate), Math.round(miles));
+      if (drift.large) toast.warning(`Mileage saved. It is ${Math.abs(drift.diff).toLocaleString("en-GB")} mi ${drift.diff < 0 ? "lower" : "higher"} than expected from timeslips — check for missing or wrong timeslips.`, { duration: 10000 });
+      else toast.success("Mileage saved");
       setReadingMiles(""); setReadingNote("");
       load();
     } catch (e) {
@@ -134,8 +144,8 @@ const VehicleMaintenanceDialog = ({ vehicleId, vehicleReg, baselineMileage, open
             <span className="font-semibold">{currentMi.toLocaleString("en-GB")} mi</span>
             <span className="text-muted-foreground text-xs ml-2">
               {lastReading
-                ? `(${lastReading.odometer_mi.toLocaleString("en-GB")} read on ${new Date(lastReading.reading_date).toLocaleDateString("en-GB", { day: "numeric", month: "short" })} + ${timeslipMiles.toLocaleString("en-GB")} from timeslips since)`
-                : `(${baselineMileage.toLocaleString("en-GB")} baseline + ${timeslipMiles.toLocaleString("en-GB")} from timeslips)`}
+                ? `(${lastReading.odometer_mi.toLocaleString("en-GB")} read on ${new Date(lastReading.reading_date).toLocaleDateString("en-GB", { day: "numeric", month: "short" })} + ${Math.round(timeslipMiles).toLocaleString("en-GB")} from timeslips since)`
+                : `(${baselineMileage.toLocaleString("en-GB")} at purchase + ${Math.round(timeslipMiles).toLocaleString("en-GB")} from timeslips)`}
             </span>
           </div>
           <div className="flex gap-2">
@@ -178,8 +188,9 @@ const VehicleMaintenanceDialog = ({ vehicleId, vehicleReg, baselineMileage, open
                             <>
                               {new Date(d.lastDate).toLocaleDateString("en-GB")}
                               {d.lastMiles != null && (
-                                <div className="text-muted-foreground">@ {d.lastMiles.toLocaleString("en-GB")} mi</div>
+                                <div className="text-muted-foreground">@ {d.lastMiles.toLocaleString("en-GB")} mi{d.lastMilesEstimated ? " (worked out)" : ""}</div>
                               )}
+                              {d.milesSince != null && <div className="text-muted-foreground">{d.milesSince.toLocaleString("en-GB")} mi ago</div>}
                             </>
                           ) : "Never"}
                         </TableCell>
@@ -228,7 +239,8 @@ const VehicleMaintenanceDialog = ({ vehicleId, vehicleReg, baselineMileage, open
                             {formatServiceLabel(log.service_type, log.position, log.custom_name)}
                           </TableCell>
                           <TableCell className="text-right text-xs">
-                            {log.odometer_mi != null ? `${log.odometer_mi.toLocaleString("en-GB")} mi` : "—"}
+                            <div>{milesText(log).at}</div>
+                            <div className="text-muted-foreground">{milesText(log).ago}</div>
                           </TableCell>
                           <TableCell className="text-xs">
                             {[log.brand, log.model].filter(Boolean).join(" / ") || "—"}
@@ -295,13 +307,20 @@ const VehicleMaintenanceDialog = ({ vehicleId, vehicleReg, baselineMileage, open
                 ) : (
                   <Table>
                     <TableHeader>
-                      <TableRow><TableHead>Date</TableHead><TableHead>Mileage</TableHead><TableHead>Note</TableHead><TableHead /></TableRow>
+                      <TableRow><TableHead>Date</TableHead><TableHead>Mileage</TableHead><TableHead>Against timeslips</TableHead><TableHead>Note</TableHead><TableHead /></TableRow>
                     </TableHeader>
                     <TableBody>
                       {readings.map((r) => (
                         <TableRow key={r.id}>
                           <TableCell>{new Date(r.reading_date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</TableCell>
                           <TableCell className="font-medium">{r.odometer_mi.toLocaleString("en-GB")} mi</TableCell>
+                          <TableCell className="text-xs">
+                            {(() => {
+                              const d = readingDrift(expectedAtReading(baselineMileage, slips, readings, r), r.odometer_mi);
+                              if (d.diff === 0) return <span className="text-muted-foreground">As expected</span>;
+                              return <span className={d.large ? "font-medium text-status-waiting" : "text-muted-foreground"}>{Math.abs(d.diff).toLocaleString("en-GB")} mi {d.diff < 0 ? "lower" : "higher"} than expected</span>;
+                            })()}
+                          </TableCell>
                           <TableCell className="text-muted-foreground">{r.note ?? "—"}</TableCell>
                           <TableCell className="text-right">
                             <Button size="icon" variant="ghost" onClick={() => removeReading(r.id)} aria-label="Delete reading">

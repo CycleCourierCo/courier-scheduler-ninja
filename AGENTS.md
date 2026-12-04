@@ -23,7 +23,8 @@
 - 48px controls come from Layout's FLOOR_SCREEN_PATHS/doorstep shell; add floor routes there.
 - Customer-facing follow-ups after a browser action (e.g. availability confirmation emails, NI ferry booking) are sent by an Edge Function in the background, not chained in the browser — closing the page must not lose them.
 - Admin-editable email settings live in email_templates and are applied inside send-email by template key (update.<stage> / type.<emailType>); a missing or broken template always falls back to the built-in email so customers never get a blank message.
-- Van odometer = newest manual reading (vehicle_odometer_readings) plus approved timeslip miles dated after it, else purchase baseline plus all timeslip miles (src/lib/odometer.ts) — manual readings correct drift without rewriting timeslips.
+- Van mileage: lib/odometer.ts; baseline purchase_mileage + readings + timeslip miles.
+- Fleet cost/mile, mpg, services: loadFleetOverview.
 - Fleet module: vehicles is the only van record; every change to vehicles, vehicle_issues, odometer readings and service logs/schedules is written to fleet_audit_log by the fleet_audit_trigger (read-only to admin/fleet_manager via is_fleet_staff) — history can't be silently edited from the app.
 - Fleet inspections copy checklist items into fleet_inspection_results when started and lock once final (database trigger); corrections are new linked inspections, and defect rules (Red needs evidence + verifier to close) are enforced by a vehicle_issues trigger — so past records can't be rewritten and closure rules hold on every path.
 - Fleet costs come only from fleet_repair_jobs plus vehicle_maintenance_logs without repair_job_id (src/lib/fleet/repairs.ts) — a repair that also rolls a service schedule forward is counted once. Finalising an inspection updates tyre tread, mileage and next_inspection_due in a database trigger so dashboard figures follow real inspections.
@@ -52,8 +53,12 @@
 - Isle of Man reuses the Northern Ireland ferry flow: orders.is_northern_ireland means 'ferry order' and orders.ferry_region (northern_ireland|isle_of_man) picks partner, surcharge and wording via ferryPartnerFor/ferryRegionOf/localiseFerryText (client utils + _shared/northernIreland.ts) — one flow, no duplicated pipeline.
 - Instant-response matching, confidence and auto-send rules live only in supabase/functions/_shared/cannedConfidence.ts (used by the inbox, cs-auto-reply and Vitest); staff outcomes go to cs_canned_usage and database triggers enforce the live-mode threshold and auto-switch-off — so the browser can't send what the server wouldn't, and every path is covered.
 - Shipday leg eligibility lives only in _shared/shipdayLegRules.ts (never cancelled; failed only once re-dayed or sent from a route); route "Add all to Shipday" re-reads orders/days at click time (src/lib/shipdayRoutePush.ts) so failed jobs aren't auto-resent and late-added stops aren't skipped.
-- New-tab route links come only from src/lib/routeTabs.ts (route date, start time, auto Get Timeslots; split routes pass stops via localStorage); open tabs before any awaited save so browsers don't block them.
+- New-tab route links: only src/lib/routeTabs.ts (date, start time, auto Get Timeslots; split stops via localStorage); open tabs before any awaited save.
 - Sign-up rules: _shared/registrationRules.ts mirrored in src/lib (parity test).
 - Generated timeslips take their van from the driver's saved_route_assignments for that date (_shared/timeslipVehicle.ts) before the profile default, and route-link triggers never reuse a route already on another timeslip — a default van must not grab another driver's route and block the slip.
-- KB driver scoping: RLS kb_viewer_* helpers, mirrored in src/lib/knowledgeAccess.ts — UI hiding alone leaks SOPs.
-- Task scoping: RLS can_see_all_tasks(), mirrored in src/lib/taskAccess.ts — UI hiding alone leaks tasks.
+- KB driver scoping: RLS kb_viewer_* helpers, mirrored in src/lib/knowledgeAccess.ts.
+- Task scoping: RLS can_see_all_tasks(), mirrored in src/lib/taskAccess.ts.
+- Receiver dates wait on paid buyer repairs: _shared/repairPaymentHold.ts.
+- Business jobs = the business's stop: src/lib/businessJobs.ts.
+- Planner ferry stops: pinFerryStop (niDelivery.ts).
+- Fuel: driver shares lib/fuelAnalytics.ts; card weeks _shared/fuelCardWeek.ts; live price fuel_cards.price_per_litre.

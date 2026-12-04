@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import Layout from "@/components/Layout";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -16,7 +17,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import BulkServiceDialog from "@/components/vehicles/BulkServiceDialog";
 import MaintenanceIntervalsDialog from "@/components/vehicles/MaintenanceIntervalsDialog";
 
-type Filter = "all" | "operational" | "under_repair" | "out_of_service" | "critical" | "issues" | "service_soon" | "service_overdue" | "mot_soon" | "inspection_due" | "inspection_overdue" | "actions" | "repairs" | "verify" | "tyres";
+type Filter = "all" | "operational" | "under_repair" | "out_of_service" | "retired" | "fuel" | "critical" | "issues" | "service_soon" | "service_overdue" | "mot_soon" | "inspection_due" | "inspection_overdue" | "actions" | "repairs" | "verify" | "tyres";
 
 const _UnusedStat = ({ label, value, tone, active, onClick }: { label: string; value: number; tone?: "bad" | "warn"; active: boolean; onClick: () => void }) => (
   <button type="button" onClick={onClick} className={`text-left rounded-lg border p-3 transition-colors hover:bg-muted ${active ? "ring-2 ring-primary" : ""}`}>
@@ -42,14 +43,39 @@ const ATTENTION: { key: Filter; label: string; short: string; tone: "bad" | "war
   { key: "issues", label: "Other defects open", short: "other defects", tone: "warn" },
   { key: "repairs", label: "Repairs outstanding", short: "repairs", tone: "warn" },
   { key: "verify", label: "Repairs awaiting verification", short: "verification", tone: "warn" },
+  { key: "fuel", label: "Fuel use out of range", short: "fuel use", tone: "warn" },
 ];
+
+const STATUS_OPTIONS: { key: Filter; label: string }[] = [
+  { key: "all", label: "All in service" },
+  { key: "operational", label: "Operational" },
+  { key: "under_repair", label: "Under repair" },
+  { key: "out_of_service", label: "Out of service" },
+  { key: "retired", label: "Retired / sold" },
+];
+const SORTS = [
+  { key: "reg", label: "Registration" },
+  { key: "current", label: "Current mileage" },
+  { key: "added", label: "Miles with us" },
+  { key: "cpm", label: "Cost per mile" },
+  { key: "mpg", label: "Miles per gallon" },
+] as const;
+const mi = (n: number) => `${Math.round(n).toLocaleString("en-GB")} mi`;
 
 const FleetDashboard = () => {
   const [rows, setRows] = useState<FleetVehicleSummary[]>([]);
   const [recent, setRecent] = useState<FleetAuditRow[]>([]);
   const [loading, setLoading] = useState(true);
-  const [filter, setFilter] = useState<Filter>("all");
-  const [search, setSearch] = useState("");
+  const [params, setParams] = useSearchParams();
+  const setParam = (k: string, v: string, def: string) => setParams((prev) => { const n = new URLSearchParams(prev); if (!v || v === def) n.delete(k); else n.set(k, v); return n; }, { replace: true });
+  const statusFilter = (STATUS_OPTIONS.some((o) => o.key === params.get("status")) ? params.get("status") : "all") as Filter;
+  const filter = (ATTENTION.some((o) => o.key === params.get("attn")) ? params.get("attn") : "all") as Filter;
+  const sort = SORTS.some((o) => o.key === params.get("sort")) ? params.get("sort")! : "reg";
+  const search = params.get("q") ?? "";
+  const setStatusFilter = (f: Filter) => setParam("status", f, "all");
+  const setFilter = (f: Filter) => setParam("attn", f, "all");
+  const setSearch = (q: string) => setParam("q", q, "");
+  const clearFilters = () => setParams((prev) => { const n = new URLSearchParams(prev); ["status", "attn", "sort", "q"].forEach((k) => n.delete(k)); return n; }, { replace: true });
   const [window, setWindow] = useState(30);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkOpen, setBulkOpen] = useState(false);
@@ -71,6 +97,8 @@ const FleetDashboard = () => {
     operational: (r) => ["operational", "maintenance_required"].includes(fleetStatusGroup(r.vehicle.status)),
     under_repair: (r) => fleetStatusGroup(r.vehicle.status) === "under_repair",
     out_of_service: (r) => fleetStatusGroup(r.vehicle.status) === "out_of_service",
+    retired: (r) => fleetStatusGroup(r.vehicle.status) === "retired",
+    fuel: (r) => r.mpgState === "low" || r.mpgState === "high",
     critical: (r) => r.openIssues.some((i) => i.severity === "high"),
     issues: (r) => r.openIssues.some((i) => i.severity !== "high"),
     service_soon: (r) => r.due.some((d) => d.status === "amber"),
@@ -95,7 +123,9 @@ const FleetDashboard = () => {
     const items: { reg: string; id: string; label: string; when: string }[] = [];
     for (const r of active) {
       for (const d of r.due) {
-        if (d.dueDate && dueState(d.dueDate, window) === "due_soon") items.push({ reg: r.vehicle.registration, id: r.vehicle.id, label: d.label, when: d.dueDate });
+        // Whichever comes first: the date it is due, or the date the miles are forecast to run out.
+        const when = [d.dueDate, d.forecastDate].filter(Boolean).sort()[0] as string | undefined;
+        if (when && dueState(when, window) === "due_soon") items.push({ reg: r.vehicle.registration, id: r.vehicle.id, label: when === d.dueDate ? d.label : `${d.label} (by mileage)`, when });
       }
       for (const [label, date] of [["MOT", r.vehicle.mot_expiry_date], ["Tax", r.vehicle.tax_due_date], ["Insurance", r.insuranceEnd], ["Safety inspection", (r.vehicle as any).next_inspection_due]] as const) {
         if (date && dueState(date, window) === "due_soon") items.push({ reg: r.vehicle.registration, id: r.vehicle.id, label, when: date });
@@ -104,12 +134,23 @@ const FleetDashboard = () => {
     return items.sort((a, b) => a.when.localeCompare(b.when));
   }, [active, window]);
 
-  const list = active
+  const sorters: Record<string, (a: FleetVehicleSummary, b: FleetVehicleSummary) => number> = {
+    reg: (a, b) => a.vehicle.registration.localeCompare(b.vehicle.registration),
+    current: (a, b) => b.odometer - a.odometer,
+    added: (a, b) => (b.milesAdded ?? -1) - (a.milesAdded ?? -1),
+    cpm: (a, b) => (b.costPerMile ?? -1) - (a.costPerMile ?? -1),
+    mpg: (a, b) => (a.mpg ?? Infinity) - (b.mpg ?? Infinity),
+  };
+  const list = (statusFilter === "retired" ? rows : active)
+    .filter(tests[statusFilter])
     .filter(tests[filter])
-    .filter((r) => !search || `${r.vehicle.registration} ${r.vehicle.make ?? ""}`.toLowerCase().includes(search.toLowerCase()));
+    .filter((r) => !search || `${r.vehicle.registration} ${r.vehicle.make ?? ""}`.toLowerCase().includes(search.toLowerCase()))
+    .sort(sorters[sort]);
+  const filtered = statusFilter !== "all" || filter !== "all" || sort !== "reg" || !!search;
 
   const regOf = (id: string | null) => rows.find((r) => r.vehicle.id === id)?.vehicle.registration ?? "";
-  const toggle = (f: Filter) => setFilter((cur) => (cur === f ? "all" : f));
+  const toggle = (f: Filter) => setFilter(filter === f ? "all" : f);
+  const toggleStatus = (f: Filter) => setStatusFilter(statusFilter === f ? "all" : f);
 
   return (
     <Layout>
@@ -117,9 +158,10 @@ const FleetDashboard = () => {
         <div className="flex flex-wrap items-center gap-2">
           <Truck className="h-6 w-6 text-primary" />
           <h1 className="text-2xl font-bold">Fleet dashboard</h1>
-          <div className="grid w-full grid-cols-3 gap-2 sm:ml-auto sm:flex sm:w-auto [&>*]:min-w-0 [&>*]:px-2 [&>*]:text-xs sm:[&>*]:text-sm">
+          <div className="grid w-full grid-cols-2 gap-2 sm:ml-auto sm:flex sm:w-auto [&>*]:min-w-0 [&>*]:px-2 [&>*]:text-xs sm:[&>*]:text-sm">
             <Button size="sm" variant="outline" asChild><Link to="/fleet/live">Live map</Link></Button>
             <Button size="sm" variant="outline" asChild><Link to="/fleet/compliance">Compliance</Link></Button>
+            <Button size="sm" variant="outline" asChild><Link to="/fleet/repairs">Repairs</Link></Button>
             <AddVehicleDialog onCreated={reload} />
           </div>
         </div>
@@ -132,17 +174,17 @@ const FleetDashboard = () => {
               <Card className="p-3 space-y-2">
                 <div className="flex items-baseline justify-between">
                   <h2 className="font-semibold">Fleet status</h2>
-                  <button type="button" onClick={() => setFilter("all")} className="text-xs text-muted-foreground hover:underline">{active.length} vans</button>
+                  <button type="button" onClick={() => setStatusFilter("all")} className="text-xs text-muted-foreground hover:underline">{active.length} vans</button>
                 </div>
                 <div className="flex h-3 overflow-hidden rounded-full bg-muted">
                   {STATUS_SEGMENTS.map((g) => {
                     const n = count(g.key);
-                    return n ? <button key={g.key} type="button" aria-label={`${g.label}: ${n}`} onClick={() => toggle(g.key)} className={`${g.bar} ${filter === g.key ? "opacity-100" : filter === "all" ? "opacity-90" : "opacity-40"}`} style={{ flexGrow: n }} /> : null;
+                    return n ? <button key={g.key} type="button" aria-label={`${g.label}: ${n}`} onClick={() => toggleStatus(g.key)} className={`${g.bar} ${statusFilter === g.key ? "opacity-100" : statusFilter === "all" ? "opacity-90" : "opacity-40"}`} style={{ flexGrow: n }} /> : null;
                   })}
                 </div>
                 <div className="grid grid-cols-3 gap-2">
                   {STATUS_SEGMENTS.map((g) => (
-                    <button key={g.key} type="button" onClick={() => toggle(g.key)} className={`rounded-md p-1.5 text-left hover:bg-muted ${filter === g.key ? "ring-2 ring-primary" : ""}`}>
+                    <button key={g.key} type="button" onClick={() => toggleStatus(g.key)} className={`rounded-md p-1.5 text-left hover:bg-muted ${statusFilter === g.key ? "ring-2 ring-primary" : ""}`}>
                       <div className="flex items-center gap-1.5 text-xs text-muted-foreground"><span className={`h-2 w-2 rounded-full ${g.bar}`} />{g.label}</div>
                       <div className="text-xl font-bold leading-tight">{count(g.key)}</div>
                     </button>
@@ -179,8 +221,26 @@ const FleetDashboard = () => {
               <Card className="p-3 space-y-3 lg:col-span-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="font-semibold">Vehicles</h2>
-                  {filter !== "all" && <Badge variant="secondary" className="cursor-pointer" onClick={() => setFilter("all")}>Filtered · clear</Badge>}
+                  <span className="text-xs text-muted-foreground">{list.length} shown</span>
                   <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search registration or make" className="ml-auto max-w-xs" />
+                </div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr_1fr_auto]">
+                  <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v as Filter)}>
+                    <SelectTrigger aria-label="Status"><SelectValue /></SelectTrigger>
+                    <SelectContent>{STATUS_OPTIONS.map((o) => <SelectItem key={o.key} value={o.key}>Status: {o.label}</SelectItem>)}</SelectContent>
+                  </Select>
+                  <Select value={filter} onValueChange={(v) => setFilter(v as Filter)}>
+                    <SelectTrigger aria-label="Needs attention"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">Needs attention: Any</SelectItem>
+                      {ATTENTION.map((o) => <SelectItem key={o.key} value={o.key}>{o.label}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                  <Select value={sort} onValueChange={(v) => setParam("sort", v, "reg")}>
+                    <SelectTrigger aria-label="Sort by"><SelectValue /></SelectTrigger>
+                    <SelectContent>{SORTS.map((o) => <SelectItem key={o.key} value={o.key}>Sort: {o.label}</SelectItem>)}</SelectContent>
+                  </Select>
+                  <Button size="sm" variant="ghost" className="h-10" disabled={!filtered} onClick={clearFilters}>Clear filters</Button>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 text-sm">
                   <label className="flex items-center gap-2 px-1">
@@ -201,15 +261,24 @@ const FleetDashboard = () => {
                       return (
                         <li key={r.vehicle.id} className="flex items-center gap-2">
                           <Checkbox checked={selected.has(r.vehicle.id)} onCheckedChange={() => toggleSel(r.vehicle.id)} aria-label={`Select ${r.vehicle.registration}`} className="ml-1" />
-                          <Link to={`/fleet/vehicles/${r.vehicle.id}`} className="flex flex-1 flex-wrap items-center gap-2 py-2 hover:bg-muted rounded px-1">
-                            <span className="font-mono font-bold">{r.vehicle.registration}</span>
-                            <span className="text-xs text-muted-foreground">{r.vehicle.make ?? ""}</span>
-                            <VehicleStatusBadge status={r.vehicle.status} />
-                            <span className="ml-auto flex gap-1 text-xs">
-                              {crit > 0 && <Badge variant="destructive">{crit} critical</Badge>}
-                              {r.openIssues.length - crit > 0 && <Badge variant="secondary">{r.openIssues.length - crit} issues</Badge>}
-                              {overdue > 0 && <Badge variant="destructive">{overdue} service overdue</Badge>}
-                              <span className="text-muted-foreground">{r.odometer.toLocaleString("en-GB")} mi</span>
+                          <Link to={`/fleet/vehicles/${r.vehicle.id}`} className="min-w-0 flex-1 space-y-0.5 rounded px-1 py-2 hover:bg-muted">
+                            <span className="flex flex-wrap items-center gap-2">
+                              <span className="font-mono font-bold">{r.vehicle.registration}</span>
+                              <span className="text-xs text-muted-foreground">{r.vehicle.make ?? ""}</span>
+                              <VehicleStatusBadge status={r.vehicle.status} />
+                              <span className="ml-auto flex flex-wrap gap-1 text-xs">
+                                {crit > 0 && <Badge variant="destructive">{crit} critical</Badge>}
+                                {r.openIssues.length - crit > 0 && <Badge variant="secondary">{r.openIssues.length - crit} issues</Badge>}
+                                {overdue > 0 && <Badge variant="destructive">{overdue} service overdue</Badge>}
+                              </span>
+                            </span>
+                            <span className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground" data-testid={`mileage-${r.vehicle.registration}`}>
+                              <span>Bought at <span className="text-foreground">{r.purchaseMileage ? mi(r.purchaseMileage) : "—"}</span></span>
+                              <span>Now <span className="font-medium text-foreground">{mi(r.odometer)}</span></span>
+                              <span>With us <span className="text-foreground">{r.milesAdded != null ? `${r.milesAdded >= 0 ? "+" : ""}${mi(r.milesAdded)}` : "—"}</span></span>
+                              <span>{r.milesPerMonth != null ? `${mi(r.milesPerMonth)}/month` : "— mi/month"}</span>
+                              <span>{r.costPerMile != null ? `${(r.costPerMile * 100).toFixed(1)}p per mile` : "— per mile"}</span>
+                              <span className={r.mpgState === "low" || r.mpgState === "high" ? "font-medium text-status-waiting" : ""}>{r.mpg != null ? `${r.mpg} mpg${r.mpgState === "low" ? " (low)" : r.mpgState === "high" ? " (high)" : ""}` : "— mpg"}</span>
                             </span>
                           </Link>
                         </li>

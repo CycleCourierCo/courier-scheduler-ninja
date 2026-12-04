@@ -20,8 +20,11 @@ const db = supabase as any;
 const DONE = ["completed", "invoiced", "verified", "closed"];
 const money = (n: number) => n.toLocaleString("en-GB", { style: "currency", currency: "GBP" });
 const num = (v: string) => (v === "" ? null : Number(v));
+const day = (d: string) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
-export default function RepairsPanel({ vehicleId, onChange }: { vehicleId: string; onChange?: () => void }) {
+type ServiceRow = { key: string; date: string; title: string; mileageOnDay: number | null; mileageEstimated: boolean; milesSince: number | null; garage: string | null; cost: number };
+
+export default function RepairsPanel({ vehicleId, onChange, services = [] }: { vehicleId: string; onChange?: () => void; services?: ServiceRow[] }) {
   const [rows, setRows] = useState<RepairJob[]>([]);
   const [providers, setProviders] = useState<RepairProvider[]>([]);
   const [defects, setDefects] = useState<Defect[]>([]);
@@ -81,21 +84,33 @@ export default function RepairsPanel({ vehicleId, onChange }: { vehicleId: strin
         <Button size="sm" onClick={() => open({ status: "requested" })}><Plus className="h-4 w-4 mr-1" />New repair job</Button>
         <Button size="sm" variant="ghost" asChild><Link to="/fleet/garages">Garages</Link></Button>
       </div>
-      {rows.length === 0 ? <p className="text-sm text-muted-foreground">No repair jobs yet.</p> : (
+      {rows.length === 0 && services.length === 0 ? <p className="text-sm text-muted-foreground">No repairs or servicing recorded yet.</p> : (
         <ul className="divide-y text-sm">
-          {rows.map((r) => (
+          {[...rows.map((r) => ({ date: (r.completed_at ?? r.booked_for ?? r.created_at).slice(0, 10), repair: r, service: null as ServiceRow | null })),
+            ...services.map((sv) => ({ date: sv.date, repair: null as RepairJob | null, service: sv }))]
+            .sort((a, b) => b.date.localeCompare(a.date))
+            .map(({ date, repair: r, service: sv }) => r ? (
             <li key={r.id}>
               <button className="w-full text-left py-2 flex items-start justify-between gap-2" onClick={() => open(r)}>
                 <span className="min-w-0">
                   <span className="block font-medium truncate">{r.title}</span>
-                  <span className="block text-xs text-muted-foreground">{[providers.find((p) => p.id === r.provider_id)?.name, r.booked_for && `Booked ${r.booked_for}`, repairCost(r) ? money(repairCost(r)) : null].filter(Boolean).join(" · ")}</span>
+                  <span className="block text-xs text-muted-foreground">{["Repair", day(date), r.odometer_mi != null && `${r.odometer_mi.toLocaleString("en-GB")} mi`, providers.find((p) => p.id === r.provider_id)?.name, r.booked_for && `Booked ${r.booked_for}`, repairCost(r) ? money(repairCost(r)) : null].filter(Boolean).join(" · ")}</span>
                 </span>
                 <Badge variant={isRepairOutstanding(r.status) ? "secondary" : "outline"}>{repairStatusLabel(r.status)}</Badge>
               </button>
             </li>
+          ) : (
+            <li key={sv!.key} className="py-2 flex items-start justify-between gap-2">
+              <span className="min-w-0">
+                <span className="block font-medium truncate">{sv!.title}</span>
+                <span className="block text-xs text-muted-foreground">{["Service", day(date), sv!.mileageOnDay != null && `${sv!.mileageOnDay.toLocaleString("en-GB")} mi${sv!.mileageEstimated ? " (worked out)" : ""}`, sv!.milesSince != null && `${sv!.milesSince.toLocaleString("en-GB")} mi ago`, sv!.garage, sv!.cost ? money(sv!.cost) : null].filter(Boolean).join(" · ")}</span>
+              </span>
+              <Badge variant="outline">Service</Badge>
+            </li>
           ))}
         </ul>
       )}
+      {services.length > 0 && <p className="text-xs text-muted-foreground">Services are added and edited from the Service button at the top of this van's page.</p>}
 
       <Dialog open={!!edit} onOpenChange={(o) => !o && setEdit(null)}>
         <DialogContent className="max-h-[90vh] overflow-y-auto">

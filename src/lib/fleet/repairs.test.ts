@@ -41,3 +41,23 @@ describe("breakdown recovery cost", () => {
     expect(l).toEqual([{ date: "2026-10-20", kind: "Recovery", description: "Breakdown – clutch", cost: 180 }]);
   });
 });
+
+import { costPerMile, workRows, fleetCostLines as _lines } from "./repairs";
+
+describe("servicing alongside repairs", () => {
+  const repair = { id: "r1", vehicle_id: "v", title: "Clutch", status: "closed", created_at: "2026-10-01T10:00:00Z", completed_at: "2026-10-03T10:00:00Z", final_cost: 400 };
+  const linked = { id: "s1", vehicle_id: "v", service_date: "2026-10-03", service_type: "oil_filter", cost: 80, repair_job_id: "r1" };
+  const own = { id: "s2", vehicle_id: "v", service_date: "2026-10-10", service_type: "oil_filter", cost: 100, vendor: "Kwik Fit", repair_job_id: null };
+
+  it("lists services with repairs, newest first, and shows a repair-made service once", () => {
+    const rows = workRows([repair], [linked, own]);
+    expect(rows.map((r) => r.key)).toEqual(["s-s2", "r-r1"]);
+    expect(rows[0]).toMatchObject({ kind: "Service", title: "Oil & filter", garage: "Kwik Fit", cost: 100 });
+  });
+
+  it("cost per mile counts a service linked to a repair once", () => {
+    const lines = _lines([repair], [linked, own]);
+    expect(costPerMile(lines, 5000)).toBe(0.1); // (400 + 100) / 5000
+    expect(costPerMile(lines, 0)).toBeNull();
+  });
+});

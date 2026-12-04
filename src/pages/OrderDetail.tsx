@@ -19,6 +19,7 @@ import { getOrderById, updateOrderSchedule, updateAdminOrderStatus, resendSender
 import { createShipdayOrder, deleteShipdayJobs, cancelOrderWithShipday } from "@/services/shipdayService";
 import { sendOrderCancellationEmails } from "@/services/emailService";
 import { isReceiverAvailabilityBlockedByInspection } from "@/services/inspectionService";
+import { wasHeldForRepairPayment } from "@/services/emailService";
 import { Order, OrderStatus, CreateOrderFormData } from "@/types/order";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -1255,6 +1256,8 @@ const OrderDetail = () => {
       
       if (success) {
         toast.success("Email resent to receiver successfully");
+      } else if (wasHeldForRepairPayment(id)) {
+        toast.error("Not sent: the customer's repair invoice hasn't been paid yet. Delivery dates will be requested automatically once it's paid.");
       } else {
         toast.error("Failed to resend email to receiver");
       }
