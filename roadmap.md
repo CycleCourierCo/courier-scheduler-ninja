@@ -1,5 +1,7 @@
 # Roadmap
 
+- [ ] Ferry hand-offs: clear van-loaded state automatically for outbound NI/IoM orders, correct CCC754270837833RICBT4 and test loading rules.
+
 - [x] Knowledge Base: driver-only staff see only Published SOPs in the Drivers section, read-only (database + screen); rule test passes.
 
 - [x] Bikes in Storage: sort filter Bay / A-Z / Z-A / Newest / Oldest; 8 sort tests pass and the buttons were checked in the live preview at 360px with no sideways scrolling.
