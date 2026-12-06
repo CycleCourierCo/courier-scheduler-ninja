@@ -12,6 +12,7 @@ import { withClassification, type InvoicePayment, type InvoicePaymentRow } from 
 import { paidSoFar, paymentStatusText, summariseInvoices } from "../../../supabase/functions/_shared/invoicePaymentStatus";
 import PaymentStatusBadge from "./PaymentStatusBadge";
 import InvoiceChaserButton from "./InvoiceChaserButton";
+import InvoiceChaseAllButton from "./InvoiceChaseAllButton";
 
 const money = (n: number) => `£${Number(n || 0).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const day = (d: string | null) => (d ? format(new Date(`${d.slice(0, 10)}T12:00:00`), "d MMM yyyy") : "—");
@@ -171,6 +172,7 @@ export default function InvoicePaymentStatusPanel() {
           <Button variant="outline" size="sm" onClick={downloadCsv} disabled={total === 0}>
             <Download className="mr-2 h-4 w-4" /> CSV
           </Button>
+          {overdue.length > 0 && <InvoiceChaseAllButton />}
         </div>
 
         {isLoading ? (

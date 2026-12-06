@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { supabase } from "@/integrations/supabase/client";
 import { notify } from "@/lib/notify";
 
-async function invoke(body: Record<string, unknown>) {
+export async function invoke(body: Record<string, unknown>) {
   const { data, error } = await supabase.functions.invoke("send-invoice-chaser", { body });
   if (error) {
     let msg = error.message;
