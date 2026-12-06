@@ -62,4 +62,3 @@
 - Business jobs = the business's stop: src/lib/businessJobs.ts.
 - Planner ferry stops: pinFerryStop (niDelivery.ts).
 - Fuel: driver shares lib/fuelAnalytics.ts; card weeks _shared/fuelCardWeek.ts; live price fuel_cards.price_per_litre.
-- User Management directory: users (in memory) then contacts (server-paged) share one page window from src/lib/directoryPaging.ts — the address book is too large to load whole.
