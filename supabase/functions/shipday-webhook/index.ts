@@ -274,9 +274,7 @@ serve(async (req) => {
 
       if (isPickup) {
         newStatus = "collected";
-        statusDescription = isInboundFerryPickup
-          ? "Collected from our ferry partner in Manchester"
-          : "Driver has collected the bike";
+        statusDescription = "Driver has collected the bike";
       } else {
         newStatus = (niFerryLeg && isDelivery) ? "delivered_to_ferry" : "delivered";
         statusDescription = (niFerryLeg && isDelivery)
@@ -349,9 +347,7 @@ serve(async (req) => {
       if (!hasCompletionEvent && !failedAlready && podIsCompletion) {
         if (isPickup) {
           newStatus = "collected";
-          statusDescription = isInboundFerryPickup
-            ? "Collected from our ferry partner in Manchester (proof uploaded)"
-            : "Bike collected (proof uploaded)";
+          statusDescription = "Bike collected (proof uploaded)";
         } else {
           newStatus = (niFerryLeg && isDelivery) ? "delivered_to_ferry" : "delivered";
           statusDescription = (niFerryLeg && isDelivery)
