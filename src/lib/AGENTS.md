@@ -1,0 +1,2 @@
+- Awkward-dates rule (holes of more than one bookable day) lives only in awkwardDates.ts — the Expiring Dates page and map read it so they cannot disagree.
+- Customers cannot offer today: availabilityDates.ts (UK day) for calendars, mirrored at save time by _availability_dates_error inside set_order_availability; staff are exempt — the browser rule alone could be bypassed.

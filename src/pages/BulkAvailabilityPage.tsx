@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { isTodayOrEarlier } from "@/lib/availabilityDates";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
@@ -154,16 +155,18 @@ const BulkAvailabilityPage = () => {
       fetchPendingOrders();
     } catch (error: any) {
       console.error("Error updating availability:", error);
-      toast.error("Failed to update availability");
+      toast.error(
+        String(error?.message ?? "").toLowerCase().includes("tomorrow")
+          ? "Please choose dates from tomorrow onwards."
+          : "Failed to update availability",
+      );
     } finally {
       setIsSubmitting(false);
     }
   };
 
   const isDateDisabled = (date: Date) => {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    return date < today || date.getDay() === 5; // Disable past dates and Fridays
+    return isTodayOrEarlier(date) || date.getDay() === 5; // No today/past dates, no Fridays
   };
 
   return (
@@ -249,7 +252,7 @@ const BulkAvailabilityPage = () => {
               <CardHeader>
                 <CardTitle>Select Your Available Dates</CardTitle>
                 <CardDescription>
-                  Choose at least 7 dates when you're available
+                  Choose at least 7 dates when you're available, from tomorrow onwards
                 </CardDescription>
               </CardHeader>
               <CardContent>

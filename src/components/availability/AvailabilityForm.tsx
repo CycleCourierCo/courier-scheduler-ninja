@@ -1,4 +1,5 @@
 
+import { earliestCustomerDay, isTodayOrEarlier } from "@/lib/availabilityDates";
 import React, { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -113,8 +114,8 @@ export const AvailabilityForm: React.FC<AvailabilityFormProps> = ({
   
   // Default date disabling logic if custom function is not provided
   const defaultIsDateDisabled = (date: Date) => {
-    // Disable dates before today
-    if (isBefore(date, today)) {
+    // Customers cannot pick today or earlier (UK time)
+    if (isTodayOrEarlier(date)) {
       return true;
     }
     
@@ -164,7 +165,7 @@ export const AvailabilityForm: React.FC<AvailabilityFormProps> = ({
                   selected={dates}
                   onSelect={handleDateSelect}
                   disabled={disableDate}
-                  fromDate={minDate || today}
+                  fromDate={minDate && minDate > earliestCustomerDay() ? minDate : earliestCustomerDay()}
                   toDate={calendarEndDate}
                   className="w-full p-1 sm:p-3 pointer-events-auto"
                   classNames={{
@@ -199,6 +200,9 @@ export const AvailabilityForm: React.FC<AvailabilityFormProps> = ({
                   </AlertDescription>
                 </Alert>
               )}
+              <p className="mt-3 text-sm text-muted-foreground">
+                The earliest day you can choose is tomorrow.
+              </p>
               {minDate && minDate > today && (
                 <Alert className="mt-4">
                   <CalendarIcon className="h-4 w-4" />

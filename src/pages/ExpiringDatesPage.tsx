@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarClock, ExternalLink, PackageOpen } from "lucide-react";
+import { CalendarClock, CalendarX, ExternalLink, PackageOpen } from "lucide-react";
 
 import Layout from "@/components/Layout";
 import DashboardHeader from "@/components/DashboardHeader";
@@ -10,6 +10,9 @@ import type { ContactInfo, Address } from "@/types/order";
 import { getGroupedBikes } from "@/utils/bikeSummary";
 import { ferryRegionOfAddress } from "@/utils/northernIreland";
 import ExpiringDatesMap, { type MapLeg } from "@/components/expiring/ExpiringDatesMap";
+import { fetchHolidayDates } from "@/services/holidayService";
+import { fetchAllowedFridayDates } from "@/services/allowedFridaysService";
+import { findDateGaps, makeBookableCheck, type DateGap } from "@/lib/awkwardDates";
 
 const londonDay = (v: unknown): string | null => {
   if (typeof v !== "string") return null;
@@ -46,7 +49,39 @@ interface ExpiringLeg {
   askedForNewDates: boolean;
   lat: number | null;
   lng: number | null;
+  /** Holes of more than one bookable day between the upcoming chosen dates. */
+  gaps: DateGap[];
+  worstGap: number;
 }
+
+const missedText = (n: number) => `${n} day${n === 1 ? "" : "s"} missed`;
+
+const LegHeader = ({ leg }: { leg: ExpiringLeg }) => (
+  <>
+    <div className="flex items-center justify-between gap-2">
+      <span className="truncate text-sm font-medium">
+        {leg.trackingNumber ?? "No tracking number"}
+      </span>
+      <span className="flex shrink-0 items-center gap-2">
+        <Badge variant={leg.legType === "collection" ? "default" : "outline"}>
+          {leg.legType === "collection" ? "Collection" : "Delivery"}
+        </Badge>
+        <a
+          href={`/orders/${leg.orderId}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Open order in new tab"
+          title="Open order in new tab"
+          className="text-muted-foreground transition-colors hover:text-foreground"
+        >
+          <ExternalLink className="h-4 w-4" />
+        </a>
+      </span>
+    </div>
+    <p className="mt-1 truncate text-sm">{leg.customerName}</p>
+    <p className="truncate text-xs text-muted-foreground">{leg.bikeLabel}</p>
+  </>
+);
 
 const ExpiringDatesPage = () => {
   const { data, isLoading } = useQuery({
@@ -67,14 +102,25 @@ const ExpiringDatesPage = () => {
       ]);
       if (ordersRes.error) throw ordersRes.error;
       if (availRes.error) throw availRes.error;
-      return { orders: ordersRes.data ?? [], availability: availRes.data ?? [] };
+      const [holidays, allowedFridays] = await Promise.all([
+        fetchHolidayDates(),
+        fetchAllowedFridayDates(),
+      ]);
+      return {
+        orders: ordersRes.data ?? [],
+        availability: availRes.data ?? [],
+        holidays,
+        allowedFridays,
+      };
     },
     staleTime: 60 * 1000,
   });
 
-  const legs = useMemo<ExpiringLeg[]>(() => {
+  // Every open leg that has customer dates; the page's lists are cut from this.
+  const openLegs = useMemo<ExpiringLeg[]>(() => {
     if (!data) return [];
     const today = londonToday();
+    const isBookable = makeBookableCheck(data.holidays, data.allowedFridays);
     const asked = new Set(
       data.availability
         .filter((a) => a.availability_status === "awaiting_new_dates")
@@ -112,8 +158,10 @@ const ExpiringDatesPage = () => {
         if (dates.length === 0) return; // never given dates — not shown on this page
         const lastDate = dates[dates.length - 1];
         const daysLeft = dayDiff(lastDate, today);
-        if (daysLeft > 3) return; // plenty of time left
+        const { gaps, worstGap } = findDateGaps(dates, today, isBookable);
         out.push({
+          gaps,
+          worstGap,
           key: `${o.id}:${legType}`,
           orderId: o.id,
           trackingNumber: o.tracking_number,
@@ -147,10 +195,25 @@ const ExpiringDatesPage = () => {
     return out;
   }, [data]);
 
+  const legs = useMemo(() => openLegs.filter((l) => l.daysLeft <= 3), [openLegs]);
+
+  const awkwardLegs = useMemo(
+    () =>
+      openLegs
+        .filter((l) => l.gaps.length > 0)
+        .sort(
+          (a, b) =>
+            b.worstGap - a.worstGap ||
+            b.gaps.length - a.gaps.length ||
+            a.lastDate.localeCompare(b.lastDate),
+        ),
+    [openLegs],
+  );
+
   const mapLegs = useMemo<MapLeg[]>(
     () =>
-      legs
-        .filter((l) => l.lat != null && l.lng != null)
+      openLegs
+        .filter((l) => (l.daysLeft <= 3 || l.gaps.length > 0) && l.lat != null && l.lng != null)
         .map((l) => ({
           key: l.key,
           trackingNumber: l.trackingNumber,
@@ -159,10 +222,11 @@ const ExpiringDatesPage = () => {
           legType: l.legType,
           dates: l.dates,
           daysLeft: l.daysLeft,
+          worstGap: l.worstGap,
           lat: l.lat as number,
           lng: l.lng as number,
         })),
-    [legs],
+    [openLegs],
   );
 
   const columns = useMemo(() => {
@@ -207,6 +271,56 @@ const ExpiringDatesPage = () => {
         ) : (
           <>
             {mapLegs.length > 0 && <ExpiringDatesMap legs={mapLegs} />}
+            <section className="mt-6 rounded-lg border bg-card" aria-labelledby="awkward-dates-title">
+              <header className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2">
+                <div className="flex items-center gap-2">
+                  <CalendarX className="h-4 w-4 text-muted-foreground" />
+                  <h2 id="awkward-dates-title" className="text-sm font-semibold">Awkward dates</h2>
+                  <Badge variant={awkwardLegs.length > 0 ? "destructive" : "secondary"}>
+                    {awkwardLegs.length}
+                  </Badge>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Chosen dates with a hole of more than one day we could have come. Fridays we
+                  don't run and holidays are not counted.
+                </p>
+              </header>
+              {awkwardLegs.length === 0 ? (
+                <p className="px-3 py-4 text-center text-sm text-muted-foreground">None</p>
+              ) : (
+                <div className="grid max-h-[520px] grid-cols-1 gap-2 overflow-y-auto p-2 md:grid-cols-2 xl:grid-cols-4">
+                  {awkwardLegs.map((leg) => {
+                    const gapAfter = new Map(leg.gaps.map((g) => [g.after, g.missed]));
+                    const upcoming = leg.dates.filter((d) => d >= londonToday());
+                    return (
+                      <article key={leg.key} className="rounded-md border bg-background p-3">
+                        <LegHeader leg={leg} />
+                        <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+                          {upcoming.map((d, i) => (
+                            <span key={d}>
+                              {i > 0 && !gapAfter.has(upcoming[i - 1]) && " · "}
+                              {formatDay(d)}
+                              {gapAfter.has(d) && (
+                                <span className="mx-1 whitespace-nowrap rounded bg-destructive/10 px-1 font-medium text-destructive">
+                                  {missedText(gapAfter.get(d) as number)}
+                                </span>
+                              )}
+                            </span>
+                          ))}
+                        </p>
+                        <div className="mt-2 flex flex-wrap items-center gap-2">
+                          <Badge variant="destructive">{missedText(leg.worstGap)}</Badge>
+                          {leg.gaps.length > 1 && (
+                            <Badge variant="secondary">{leg.gaps.length} holes</Badge>
+                          )}
+                          {leg.askedForNewDates && <Badge variant="outline">Asked</Badge>}
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
             <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
             {columns.map((col) => (
               <section key={col.title} className="rounded-lg border bg-card">
@@ -220,28 +334,7 @@ const ExpiringDatesPage = () => {
                   ) : (
                     col.legs.map((leg) => (
                       <article key={leg.key} className="rounded-md border bg-background p-3">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="truncate text-sm font-medium">
-                            {leg.trackingNumber ?? "No tracking number"}
-                          </span>
-                          <span className="flex shrink-0 items-center gap-2">
-                            <Badge variant={leg.legType === "collection" ? "default" : "outline"}>
-                              {leg.legType === "collection" ? "Collection" : "Delivery"}
-                            </Badge>
-                            <a
-                              href={`/orders/${leg.orderId}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              aria-label="Open order in new tab"
-                              title="Open order in new tab"
-                              className="text-muted-foreground transition-colors hover:text-foreground"
-                            >
-                              <ExternalLink className="h-4 w-4" />
-                            </a>
-                          </span>
-                        </div>
-                        <p className="mt-1 truncate text-sm">{leg.customerName}</p>
-                        <p className="truncate text-xs text-muted-foreground">{leg.bikeLabel}</p>
+                        <LegHeader leg={leg} />
                         <p className="mt-2 text-xs text-muted-foreground">
                           {leg.dates.map(formatDay).join(" · ")}
                         </p>

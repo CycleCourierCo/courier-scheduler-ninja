@@ -8647,6 +8647,7 @@ export type Database = {
       }
     }
     Functions: {
+      _availability_dates_error: { Args: { p_dates: Json }; Returns: string }
       _build_public_order_payload: {
         Args: {
           p_reveal_side?: string
