@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, Download, FileCheck2, MessageCircle, Settings2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, FileCheck2, MessageCircle, Settings2, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -43,6 +43,9 @@ const PayrollDialog: React.FC<Props> = ({ open, onOpenChange }) => {
     queryKey: ["payroll", "accounts"], queryFn: payrollService.accounts, enabled: open && settingsOpen, staleTime: 10 * 60 * 1000, retry: false,
   });
   useEffect(() => { if (settings) setDraft(settings); }, [settings]);
+  const { data: suppliers } = useQuery({
+    queryKey: ["payroll", "suppliers"], queryFn: payrollService.supplierStatus, enabled: open, retry: false,
+  });
 
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ["payroll"] });
@@ -63,6 +66,16 @@ const PayrollDialog: React.FC<Props> = ({ open, onOpenChange }) => {
       else toast.success(r.created ? `${r.created} QuickBooks bills created` : "Every approved timeslip already has a bill");
     },
     onError: (e: any) => toast.error(e.message || "Could not create bills"),
+  });
+  const createSuppliers = useMutation({
+    mutationFn: payrollService.createMissingSuppliers,
+    onSuccess: (r) => {
+      refresh();
+      if (r.failed) toast.error(`${r.created} suppliers added, ${r.failed} failed${r.first_error ? ` (${r.first_error})` : ""}`);
+      else if (r.remaining) toast.info(`${r.created} suppliers added — press again to finish the remaining ${r.remaining}`);
+      else toast.success(r.created ? `${r.created} QuickBooks suppliers added or linked` : "Everyone already has a supplier");
+    },
+    onError: (e: any) => toast.error(e.message || "Could not create suppliers"),
   });
   const sendSummary = useMutation({
     mutationFn: () => payrollService.sendSummary(week),
@@ -144,6 +157,26 @@ const PayrollDialog: React.FC<Props> = ({ open, onOpenChange }) => {
           </div>
         )}
 
+        {suppliers && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm">
+            <div className="min-w-0">
+              <span className="font-medium">Suppliers:</span>{" "}
+              {suppliers.linked} of {suppliers.staff} active drivers and mechanics have a QuickBooks supplier.
+              {suppliers.missing.length > 0 && (
+                <p className="break-words text-xs text-muted-foreground">
+                  Missing: {suppliers.missing.slice(0, 12).join(", ")}{suppliers.missing.length > 12 ? ` and ${suppliers.missing.length - 12} more` : ""}
+                </p>
+              )}
+            </div>
+            {suppliers.missing.length > 0 && (
+              <Button variant="outline" size="sm" onClick={() => createSuppliers.mutate()} disabled={createSuppliers.isPending}>
+                <UserPlus className="mr-1 h-4 w-4" />
+                {createSuppliers.isPending ? "Creating…" : `Create ${suppliers.missing.length} missing supplier${suppliers.missing.length === 1 ? "" : "s"}`}
+              </Button>
+            )}
+          </div>
+        )}
+
         {isLoading || !summary ? (
           <p className="py-6 text-center text-sm text-muted-foreground">Loading…</p>
         ) : (
@@ -167,7 +200,14 @@ const PayrollDialog: React.FC<Props> = ({ open, onOpenChange }) => {
                   <tbody>
                     {summary.rows.map((r) => (
                       <tr key={r.user_id} className="border-t">
-                        <td className="p-2 font-medium">{r.name}</td>
+                        <td className="p-2 font-medium">
+                          {r.name}
+                          {r.training_days > 0 && (
+                            <span className="ml-2 text-xs font-normal text-muted-foreground">
+                              incl. {r.training_days} training day{r.training_days === 1 ? "" : "s"}
+                            </span>
+                          )}
+                        </td>
                         <td className="p-2 text-right tabular-nums">{r.days}</td>
                         <td className="p-2 text-right tabular-nums">{r.hours.toFixed(2)}</td>
                         <td className="p-2 text-right tabular-nums">{r.miles ? r.miles.toFixed(0) : "—"}</td>

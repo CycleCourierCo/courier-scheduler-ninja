@@ -30,6 +30,7 @@ import Layout from '@/components/Layout';
 import DashboardHeader from '@/components/DashboardHeader';
 import TimeslipCard from '@/components/timeslips/TimeslipCard';
 import TimeslipEditDialog from '@/components/timeslips/TimeslipEditDialog';
+import { setTimeslipTraining, useTrainingInfo } from '@/components/timeslips/TrainingRun';
 import GenerateTimeslipsDialog from '@/components/timeslips/GenerateTimeslipsDialog';
 import BulkAssignVehicleDialog from '@/components/timeslips/BulkAssignVehicleDialog';
 import CreateTimeslipDialog, { CreateTimeslipInput } from '@/components/timeslips/CreateTimeslipDialog';
@@ -330,10 +331,17 @@ const DriverTimeslips = () => {
 
   // Create timeslip mutation
   const createMutation = useMutation({
-    mutationFn: (input: CreateTimeslipInput) => timeslipService.createTimeslip(input),
-    onSuccess: () => {
+    mutationFn: async ({ trainer_id, ...input }: CreateTimeslipInput) => {
+      const slip = await timeslipService.createTimeslip(input);
+      if (!trainer_id) return { trainingError: null as string | null, trained: false };
+      // The driver's timeslip is saved either way; a failed training link is reported, not hidden.
+      try { await setTimeslipTraining(slip.id, trainer_id); return { trainingError: null, trained: true }; }
+      catch (e: any) { return { trainingError: (e?.message as string) || 'The trainer\'s timeslip could not be created', trained: false }; }
+    },
+    onSuccess: (r) => {
       queryClient.invalidateQueries({ queryKey: ['timeslips'] });
-      toast.success('Timeslip created');
+      if (r.trainingError) toast.error(`Timeslip created, but the training run was not saved: ${r.trainingError}. Open the timeslip to add it.`);
+      else toast.success(r.trained ? 'Timeslip created, with a training timeslip for the trainer' : 'Timeslip created');
       setShowCreateDialog(false);
     },
     onError: (error: any) => {
@@ -478,6 +486,7 @@ const DriverTimeslips = () => {
   }, [sortedTimeslips]);
 
   const pageLoading = isLoading || (isAdmin && isLoadingMechanic);
+  const training = useTrainingInfo(timeslips, isAdmin);
 
   const renderGrid = (items: MergedTimeslip[]) => (
     <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -487,6 +496,8 @@ const DriverTimeslips = () => {
             key={`d-${item.slip.id}`}
             timeslip={item.slip}
             isAdmin={isAdmin}
+            trainedName={training.trainedNames[item.slip.id]}
+            trainerName={isAdmin ? training.trainers[item.slip.id]?.trainerName : undefined}
             onEdit={handleEdit}
             onApprove={handleApprove}
             onReject={handleReject}
@@ -623,6 +634,7 @@ const DriverTimeslips = () => {
                       key={`d-${item.slip.id}`}
                       timeslip={item.slip}
                       isAdmin={false}
+                      trainedName={training.trainedNames[item.slip.id]}
                     />
                   ) : null
                 )}

@@ -3,7 +3,7 @@ import { Timeslip } from '@/types/timeslip';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Clock, MapPin, TrendingUp, Check, X, Edit, ExternalLink, Zap, Trash2 } from 'lucide-react';
+import { Clock, MapPin, TrendingUp, Check, X, Edit, ExternalLink, Zap, Trash2, GraduationCap } from 'lucide-react';
 import { format } from 'date-fns';
 import BillStatus from './BillStatus';
 
@@ -17,6 +17,10 @@ interface TimeslipCardProps {
   /** Admin-only: create the QuickBooks bill again after a failure. */
   onRetryBill?: (id: string) => void;
   retryingBill?: boolean;
+  /** On a trainer's training timeslip: the driver they trained. */
+  trainedName?: string;
+  /** Admin-only, on the trained driver's timeslip: who trained them. Never passed for drivers. */
+  trainerName?: string;
 }
 
 const TimeslipCard: React.FC<TimeslipCardProps> = ({
@@ -27,8 +31,18 @@ const TimeslipCard: React.FC<TimeslipCardProps> = ({
   onReject,
   onDelete,
   onRetryBill,
-  retryingBill
+  retryingBill,
+  trainedName,
+  trainerName
 }) => {
+  const trainingBadge = timeslip.is_training ? (
+    <Badge variant="outline" className="gap-1 border-primary/40 text-primary">
+      <GraduationCap className="h-3 w-3" /> Training
+    </Badge>
+  ) : null;
+  const trainingLine = timeslip.is_training ? (
+    <p className="text-sm text-muted-foreground">Trained {trainedName || 'a driver'}</p>
+  ) : null;
 
 
   const statusColors = {
@@ -47,7 +61,9 @@ const TimeslipCard: React.FC<TimeslipCardProps> = ({
             <Badge variant="outline" className={statusColors[timeslip.status]}>
               {timeslip.status}
             </Badge>
+            {trainingBadge}
           </CardTitle>
+          {trainingLine}
         </CardHeader>
         <CardContent>
           <div className="text-sm space-y-1 p-3 bg-muted rounded-lg">
@@ -75,10 +91,17 @@ const TimeslipCard: React.FC<TimeslipCardProps> = ({
                 <Badge variant="outline" className={statusColors[timeslip.status]}>
                   {timeslip.status}
                 </Badge>
+                {trainingBadge}
               </CardTitle>
               <CardDescription>
                 {format(new Date(timeslip.date), 'EEEE, MMMM d, yyyy')}
               </CardDescription>
+              {trainingLine}
+              {isAdmin && !timeslip.is_training && trainerName && (
+                <p className="flex items-center gap-1 text-xs text-muted-foreground">
+                  <GraduationCap className="h-3 w-3" /> Trainer: {trainerName}
+                </p>
+              )}
             </div>
             <div className="text-right">
               <p className="text-2xl font-bold text-primary">

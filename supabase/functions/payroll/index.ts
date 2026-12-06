@@ -9,7 +9,7 @@ import { getQuickBooksToken } from "../_shared/quickbooksToken.ts";
 import { toWhatsAppNumber } from "../_shared/repairWhatsApp.ts";
 import {
   addDays, driverBillLines, londonToday, mechanicBillLines, money, payDateFor, payDetailsLine, payrollWhatsAppText,
-  shortDate, summarisePayroll, weekLabel, weekPaidOn, weekStartOf, type BillLine, type PayrollSummary,
+  shortDate, summarisePayroll, trainingLabel, weekLabel, weekPaidOn, weekStartOf, type BillLine, type PayrollSummary,
 } from "../_shared/payroll.ts";
 
 const json = (b: unknown, status = 200) =>
@@ -22,6 +22,9 @@ const Body = z.discriminatedUnion("action", [
   z.object({ action: z.literal("bills_for_week"), week_start: DATE }),
   z.object({ action: z.literal("send_summary"), week_start: DATE }),
   z.object({ action: z.literal("accounts") }),
+  z.object({ action: z.literal("ensure_vendor"), user_id: z.string().uuid() }),
+  z.object({ action: z.literal("ensure_vendors") }),
+  z.object({ action: z.literal("vendor_status") }),
   z.object({ action: z.literal("weekly"), force: z.boolean().optional() }),
 ]);
 
@@ -52,7 +55,10 @@ async function qbPost(qb: Qb, path: string, body: unknown): Promise<{ ok: boolea
   return { ok: r.ok, status: r.status, data };
 }
 
-/** Finds the person's QuickBooks supplier (saved link → email → name) or creates one. */
+/**
+ * Finds the person's QuickBooks supplier (saved link → email → name) or creates one.
+ * A new supplier is created with the name only: no email address is ever put on it.
+ */
 async function vendorFor(sb: any, qb: Qb, person: { id: string; name: string; email: string }): Promise<string> {
   const { data: link } = await sb.from("payroll_vendor_links").select("quickbooks_vendor_id").eq("user_id", person.id).maybeSingle();
   if (link?.quickbooks_vendor_id) return link.quickbooks_vendor_id;
@@ -66,7 +72,7 @@ async function vendorFor(sb: any, qb: Qb, person: { id: string; name: string; em
   if (!found) found = await byName(name);
   if (!found) {
     for (const display of [name, `${name} (Staff)`.slice(0, 100)]) {
-      const res = await qbPost(qb, "vendor", { DisplayName: display, ...(person.email ? { PrimaryEmailAddr: { Address: person.email } } : {}) });
+      const res = await qbPost(qb, "vendor", { DisplayName: display });
       if (res.ok && res.data?.Vendor?.Id) { found = res.data.Vendor; break; }
       found = await byName(display); // another approval may have just created it
       if (found) break;
@@ -75,6 +81,55 @@ async function vendorFor(sb: any, qb: Qb, person: { id: string; name: string; em
   if (!found?.Id) throw new Error("Could not find or create the QuickBooks supplier for this person");
   await sb.from("payroll_vendor_links").upsert({ user_id: person.id, quickbooks_vendor_id: String(found.Id), vendor_name: found.DisplayName ?? name }, { onConflict: "user_id", ignoreDuplicates: true });
   return String(found.Id);
+}
+
+/** Active drivers and mechanics: the people who are paid from timeslips. */
+async function payrollStaff(sb: any): Promise<{ id: string; name: string; email: string }[]> {
+  const roles = ["driver", "mechanic"];
+  const [ur, pr] = await Promise.all([
+    sb.from("user_roles").select("user_id").in("role", roles).limit(5000),
+    sb.from("profiles").select("id").in("role", roles).limit(5000),
+  ]);
+  if (ur.error) throw ur.error;
+  if (pr.error) throw pr.error;
+  const ids = [...new Set([...(ur.data || []).map((r: any) => r.user_id), ...(pr.data || []).map((r: any) => r.id)])];
+  const out: { id: string; name: string; email: string }[] = [];
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data, error } = await sb.from("profiles").select("id, name, email, is_active").in("id", ids.slice(i, i + 200));
+    if (error) throw error;
+    for (const p of data || []) if (p.is_active !== false) out.push({ id: p.id, name: p.name ?? "", email: p.email ?? "" });
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+async function vendorStatus(sb: any) {
+  const staff = await payrollStaff(sb);
+  const { data: links, error } = await sb.from("payroll_vendor_links").select("user_id").limit(5000);
+  if (error) throw error;
+  const linked = new Set((links || []).map((l: any) => l.user_id));
+  const missing = staff.filter((p) => !linked.has(p.id));
+  return { staff, missing };
+}
+
+/** Creates or links the supplier for every active driver and mechanic who has none yet. */
+async function ensureVendors(sb: any) {
+  const { staff, missing } = await vendorStatus(sb);
+  const base = { staff: staff.length, linked: staff.length - missing.length };
+  if (!missing.length) return { ...base, created: 0, failed: 0, remaining: 0 };
+  const qb = await qbConnect(sb);
+  if (!qb) return { ...base, created: 0, failed: missing.length, remaining: missing.length, first_error: "QuickBooks is not connected" };
+  const deadline = Date.now() + 100_000;
+  let created = 0, failed = 0, firstError: string | undefined;
+  // One at a time: stops the same supplier being created twice.
+  for (const p of missing) {
+    if (Date.now() > deadline) break;
+    try { await vendorFor(sb, qb, p); created++; }
+    catch (e) {
+      failed++;
+      if (!firstError) firstError = `${p.name || "Someone"}: ${e instanceof Error && /supplier|QuickBooks/.test(e.message) ? e.message : "supplier could not be created"}`;
+    }
+  }
+  return { ...base, linked: base.linked + created, created, failed, remaining: missing.length - created - failed, first_error: firstError };
 }
 
 type BillOutcome = "created" | "exists" | "skipped" | "busy" | "failed";
@@ -86,7 +141,7 @@ async function createBill(sb: any, qb: Qb | null, settings: any, kind: Kind, id:
   if (!slip) return { outcome: "skipped", reason: "Timeslip not found" };
   if (slip.quickbooks_bill_id) return { outcome: "exists" };
   if (slip.status !== "approved") return { outcome: "skipped", reason: "Not approved" };
-  const lines: BillLine[] = kind === "driver" ? driverBillLines(slip) : mechanicBillLines(slip);
+  let lines: BillLine[] = kind === "driver" ? driverBillLines(slip) : mechanicBillLines(slip);
   const total = Math.round(lines.reduce((s, l) => s + l.amount, 0) * 100) / 100;
   if (!lines.length || total <= 0) return { outcome: "skipped", reason: "Nothing to pay" };
 
@@ -107,6 +162,16 @@ async function createBill(sb: any, qb: Qb | null, settings: any, kind: Kind, id:
   try {
     const { data: person } = await sb.from("profiles").select("id, name, email").eq("id", slip.driver_id).maybeSingle();
     if (!person) return fail("The person on this timeslip no longer exists");
+    // A trainer's extra timeslip: the bill says whose run it was.
+    const training = kind === "driver" && slip.is_training === true;
+    let trainedName: string | null = null;
+    if (training) {
+      if (slip.trained_driver_id) {
+        const { data: trained } = await sb.from("profiles").select("name").eq("id", slip.trained_driver_id).maybeSingle();
+        trainedName = trained?.name ?? null;
+      }
+      lines = driverBillLines(slip, { trainedName });
+    }
     const docNumber = `${kind === "driver" ? "TS" : "WS"}-${String(id).replace(/-/g, "").slice(0, 12).toUpperCase()}`;
     // A bill from an earlier attempt that timed out is reused rather than duplicated.
     let bill = (await qbQuery(qb, `SELECT Id, DocNumber, TotalAmt FROM Bill WHERE DocNumber = '${docNumber}'`, "Bill"))[0];
@@ -118,7 +183,7 @@ async function createBill(sb: any, qb: Qb | null, settings: any, kind: Kind, id:
         DueDate: payDateFor(slip.date),
         DocNumber: docNumber,
         GlobalTaxCalculation: "NotApplicable",
-        PrivateNote: `${kind === "driver" ? "Driver" : "Workshop"} timeslip ${shortDate(slip.date, true)} (week ${weekLabel(weekStartOf(slip.date))})`,
+        PrivateNote: `${training ? `${trainingLabel(trainedName)}, t` : kind === "driver" ? "Driver t" : "Workshop t"}imeslip ${shortDate(slip.date, true)} (week ${weekLabel(weekStartOf(slip.date))})`,
         Line: lines.map((l) => ({
           Amount: l.amount, Description: l.description, DetailType: "AccountBasedExpenseLineDetail",
           AccountBasedExpenseLineDetail: { AccountRef: { value: String(accountId) } },
@@ -145,7 +210,7 @@ async function createBill(sb: any, qb: Qb | null, settings: any, kind: Kind, id:
 async function loadWeek(sb: any, weekStart: string) {
   const start = weekStartOf(weekStart), end = addDays(start, 6);
   const [d, m] = await Promise.all([
-    sb.from("timeslips").select("id, driver_id, date, status, total_hours, mileage, van_allowance, total_pay, quickbooks_bill_id").gte("date", start).lte("date", end).limit(2000),
+    sb.from("timeslips").select("id, driver_id, date, status, total_hours, mileage, van_allowance, total_pay, quickbooks_bill_id, is_training").gte("date", start).lte("date", end).limit(2000),
     sb.from("mechanic_timeslips").select("id, driver_id, date, status, total_hours, total_pay, quickbooks_bill_id").gte("date", start).lte("date", end).limit(2000),
   ]);
   if (d.error) throw d.error;
@@ -240,6 +305,26 @@ Deno.serve(async (req) => {
       if (!qb) return json({ error: "QuickBooks is not connected" }, 409);
       const rows = await qbQuery(qb, "SELECT Id, Name, AccountType, FullyQualifiedName FROM Account WHERE AccountType IN ('Expense', 'Cost of Goods Sold') AND Active = true MAXRESULTS 500", "Account");
       return json({ accounts: rows.map((a: any) => ({ id: String(a.Id), name: a.FullyQualifiedName || a.Name, type: a.AccountType })).sort((a: any, b: any) => a.name.localeCompare(b.name)) });
+    }
+
+    if (body.action === "ensure_vendor") {
+      const { data: person } = await sb.from("profiles").select("id, name, email").eq("id", body.user_id).maybeSingle();
+      if (!person) return json({ ok: false, error: "Person not found" }, 404);
+      const qb = await qbConnect(sb);
+      if (!qb) return json({ ok: false, error: "QuickBooks is not connected" }, 409);
+      try {
+        await vendorFor(sb, qb, { id: person.id, name: person.name ?? "", email: person.email ?? "" });
+        return json({ ok: true });
+      } catch (_e) {
+        return json({ ok: false, error: "The QuickBooks supplier could not be created" }, 502);
+      }
+    }
+
+    if (body.action === "ensure_vendors") return json(await ensureVendors(sb));
+
+    if (body.action === "vendor_status") {
+      const { staff, missing } = await vendorStatus(sb);
+      return json({ staff: staff.length, linked: staff.length - missing.length, missing: missing.map((p) => p.name || "Unnamed") });
     }
 
     if (body.action === "send_summary") {

@@ -66,5 +66,9 @@ export const payrollService = {
     call<{ outcome: string; reason?: string }>({ action: "bill", kind, id }),
   createBillsForWeek: (weekStart: string) =>
     call<{ created: number; failed: number; total: number; remaining?: number; first_error?: string }>({ action: "bills_for_week", week_start: weekStart }),
+  /** How many active drivers and mechanics have a QuickBooks supplier, and who does not. */
+  supplierStatus: () => call<{ staff: number; linked: number; missing: string[] }>({ action: "vendor_status" }),
+  createMissingSuppliers: () =>
+    call<{ staff: number; linked: number; created: number; failed: number; remaining: number; first_error?: string }>({ action: "ensure_vendors" }),
   sendSummary: (weekStart: string) => call<{ status: string }>({ action: "send_summary", week_start: weekStart }),
 };

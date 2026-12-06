@@ -43,6 +43,8 @@ export interface DriverSlip {
   pay_type?: string | null; per_mile_rate?: number | null; mileage?: number | null;
   van_allowance?: number | null; total_pay?: number | null;
   quickbooks_bill_id?: string | null; quickbooks_bill_amount?: number | null;
+  /** A trainer's extra timeslip for a day spent training another driver. */
+  is_training?: boolean | null;
 }
 export interface MechanicSlip {
   id: string; driver_id: string; date: string; status: string;
@@ -63,8 +65,14 @@ function settle(lines: BillLine[], total: number): BillLine[] {
 
 const hrs = (n: number) => `${round2(n)} hrs`;
 
-/** Bill lines for a driver timeslip. Per-mile pay is miles × rate plus van allowance, hours ignored. */
-export function driverBillLines(s: DriverSlip): BillLine[] {
+/** Wording that marks a trainer's bill as a training run. */
+export const trainingLabel = (trainedName?: string | null) => `Training run with ${(trainedName || "").trim() || "a driver"}`;
+
+/**
+ * Bill lines for a driver timeslip. Per-mile pay is miles × rate plus van allowance, hours ignored.
+ * A training timeslip is billed the same way, with every line marked as a training run.
+ */
+export function driverBillLines(s: DriverSlip, opts: { trainedName?: string | null } = {}): BillLine[] {
   const van = Number(s.van_allowance) || 0;
   const lines: BillLine[] = [];
   if (s.pay_type === "per_mile") {
@@ -82,7 +90,10 @@ export function driverBillLines(s: DriverSlip): BillLine[] {
     add("Add-ons", s.custom_addon_hours);
   }
   if (van > 0) lines.push({ description: "Van allowance", amount: van });
-  return settle(lines, Number(s.total_pay) || 0);
+  const settled = settle(lines, Number(s.total_pay) || 0);
+  if (!s.is_training) return settled;
+  const label = trainingLabel(opts.trainedName);
+  return settled.map((l) => ({ ...l, description: `${label}: ${l.description}` }));
 }
 
 export function mechanicBillLines(s: MechanicSlip): BillLine[] {
@@ -93,6 +104,8 @@ export function mechanicBillLines(s: MechanicSlip): BillLine[] {
 export interface PayrollRow {
   user_id: string; name: string; email: string;
   days: number; hours: number; miles: number; van_allowance: number;
+  /** Approved training timeslips in the week (already inside days and driver pay). */
+  training_days: number;
   driver_pay: number; workshop_pay: number; total: number;
   slips: number; billed: number;
 }
@@ -116,7 +129,7 @@ export function summarisePayroll(
     if (!rows.has(id)) {
       rows.set(id, {
         user_id: id, name: people[id]?.name || people[id]?.email || "Unknown", email: people[id]?.email || "",
-        days: 0, hours: 0, miles: 0, van_allowance: 0, driver_pay: 0, workshop_pay: 0, total: 0, slips: 0, billed: 0,
+        days: 0, hours: 0, miles: 0, van_allowance: 0, training_days: 0, driver_pay: 0, workshop_pay: 0, total: 0, slips: 0, billed: 0,
         _days: new Set(),
       });
     }
@@ -128,6 +141,7 @@ export function summarisePayroll(
     if (s.status !== "approved") { if (s.status === "draft") awaiting++; continue; }
     const r = rowFor(s.driver_id);
     r._days.add(s.date); r.slips++; if (s.quickbooks_bill_id) r.billed++;
+    if (s.is_training) r.training_days++;
     r.hours += Number(s.total_hours) || 0; r.miles += Number(s.mileage) || 0;
     r.van_allowance += Number(s.van_allowance) || 0; r.driver_pay += Number(s.total_pay) || 0;
   }
@@ -172,9 +186,9 @@ const csvCell = (v: unknown) => {
 };
 
 export function payrollCsv(s: PayrollSummary): string {
-  const head = ["Name", "Email", "Week start", "Week end", "Pay date", "Days", "Hours", "Miles", "Van allowance", "Driver pay", "Workshop pay", "Total pay"];
-  const rows = s.rows.map((r) => [r.name, r.email, s.week_start, s.week_end, s.pay_date, r.days, r.hours.toFixed(2), r.miles.toFixed(1),
+  const head = ["Name", "Email", "Week start", "Week end", "Pay date", "Days", "Training days", "Hours", "Miles", "Van allowance", "Driver pay", "Workshop pay", "Total pay"];
+  const rows = s.rows.map((r) => [r.name, r.email, s.week_start, s.week_end, s.pay_date, r.days, r.training_days, r.hours.toFixed(2), r.miles.toFixed(1),
     r.van_allowance.toFixed(2), r.driver_pay.toFixed(2), r.workshop_pay.toFixed(2), r.total.toFixed(2)]);
-  rows.push(["TOTAL", "", s.week_start, s.week_end, s.pay_date, "", "", "", "", "", "", s.grand_total.toFixed(2)]);
+  rows.push(["TOTAL", "", s.week_start, s.week_end, s.pay_date, "", "", "", "", "", "", "", s.grand_total.toFixed(2)]);
   return [head, ...rows].map((r) => r.map(csvCell).join(",")).join("\r\n");
 }

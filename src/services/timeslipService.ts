@@ -176,6 +176,7 @@ export const timeslipService = {
       .from('timeslips')
       .update({ vehicle_id: params.vehicleId })
       .eq('driver_id', params.driverId)
+      .eq('is_training', false)
       .gte('date', params.dateFrom)
       .lte('date', params.dateTo);
     if (params.onlyEmpty) query = query.is('vehicle_id', null);

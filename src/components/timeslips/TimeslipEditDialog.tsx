@@ -2,6 +2,7 @@ import { calculateTimeslipPay } from '@/lib/timeslipPay';
 import React, { useState, useEffect } from 'react';
 import FleetVehicleWarnings from "@/components/fleet/FleetVehicleWarnings";
 import SavedRoutePicker from "./SavedRoutePicker";
+import { TrainingRunControl } from "./TrainingRun";
 import { useQuery } from '@tanstack/react-query';
 import { Timeslip, CustomAddon } from '@/types/timeslip';
 import { listVehicles } from '@/services/vehicleService';
@@ -262,6 +263,8 @@ const TimeslipEditDialog: React.FC<TimeslipEditDialogProps> = ({
             timeslipId={timeslip.id}
             orderIds={(timeslip.job_locations ?? []).map((j) => j.order_id)}
           />
+
+          <TrainingRunControl timeslip={timeslip} onChanged={onClose} />
 
           <div className="space-y-2">
             <Label htmlFor="vehicle_id">Vehicle</Label>

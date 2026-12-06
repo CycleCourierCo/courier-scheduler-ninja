@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  driverBillLines, isVisibleToDriver, mechanicBillLines, payDateFor, payDetailsLine, summarisePayroll, weekPaidOn, weekStartOf,
+  driverBillLines, isVisibleToDriver, mechanicBillLines, payDateFor, payDetailsLine, payrollCsv, summarisePayroll, weekPaidOn, weekStartOf,
 } from "../../supabase/functions/_shared/payroll";
 
 describe("pay date", () => {
@@ -51,5 +51,26 @@ describe("weekly summary", () => {
     expect(s.awaiting_approval).toBe(1);
     expect([s.slips, s.billed]).toEqual([3, 1]);
     expect(payDetailsLine(s)).toBe("Ali £122.00; Bea £50.50");
+  });
+  it("marks every line of a trainer's bill as a training run with the driver, for the same amount", () => {
+    const slip = { id: "t", driver_id: "trainer", date: "2026-11-23", status: "approved", pay_type: "hourly",
+      driving_hours: 6, stop_hours: 1, lunch_hours: 1, hourly_rate: 12, van_allowance: 0, total_pay: 96 };
+    const normal = driverBillLines(slip);
+    const training = driverBillLines({ ...slip, is_training: true }, { trainedName: "Sam Patel" });
+    expect(training.map((l) => l.amount)).toEqual(normal.map((l) => l.amount));
+    expect(training.every((l) => l.description.startsWith("Training run with Sam Patel: "))).toBe(true);
+    expect(normal.some((l) => l.description.includes("Training"))).toBe(false);
+  });
+  it("counts training days per person in the payroll totals and CSV", () => {
+    const s = summarisePayroll("2026-11-23", [
+      { id: "a", driver_id: "trainer", date: "2026-11-23", status: "approved", total_hours: 8, total_pay: 96 },
+      { id: "b", driver_id: "trainer", date: "2026-11-24", status: "approved", total_hours: 8, total_pay: 96, is_training: true },
+      { id: "c", driver_id: "trainer", date: "2026-11-25", status: "draft", total_hours: 8, total_pay: 96, is_training: true },
+    ], [], { trainer: { name: "Alex Trainer" } });
+    expect(s.rows[0].training_days).toBe(1);
+    expect(s.rows[0].total).toBe(192);
+    const [head, row] = payrollCsv(s).split("\r\n").map((l) => l.split(","));
+    expect(row[head.indexOf("Training days")]).toBe("1");
+    expect(row[head.indexOf("Total pay")]).toBe("192.00");
   });
 });

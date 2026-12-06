@@ -44,6 +44,11 @@ export interface Timeslip {
   quickbooks_bill_amount?: number | null;
   quickbooks_bill_error?: string | null;
 
+  /** A trainer's extra timeslip for a day spent training another driver. */
+  is_training?: boolean;
+  trained_driver_id?: string | null;
+  training_source_timeslip_id?: string | null;
+
   
   // Route profitability
   mileage?: number | null;

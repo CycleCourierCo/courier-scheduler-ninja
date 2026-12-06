@@ -7549,6 +7549,7 @@ export type Database = {
           driving_hours: number
           hourly_rate: number
           id: string
+          is_training: boolean
           job_locations: Json | null
           lunch_hours: number
           mileage: number | null
@@ -7570,6 +7571,8 @@ export type Database = {
           total_jobs: number | null
           total_pay: number | null
           total_stops: number
+          trained_driver_id: string | null
+          training_source_timeslip_id: string | null
           updated_at: string | null
           van_allowance: number | null
           vehicle_id: string | null
@@ -7587,6 +7590,7 @@ export type Database = {
           driving_hours?: number
           hourly_rate: number
           id?: string
+          is_training?: boolean
           job_locations?: Json | null
           lunch_hours?: number
           mileage?: number | null
@@ -7608,6 +7612,8 @@ export type Database = {
           total_jobs?: number | null
           total_pay?: never
           total_stops?: number
+          trained_driver_id?: string | null
+          training_source_timeslip_id?: string | null
           updated_at?: string | null
           van_allowance?: number | null
           vehicle_id?: string | null
@@ -7624,6 +7630,7 @@ export type Database = {
           driving_hours?: number
           hourly_rate?: number
           id?: string
+          is_training?: boolean
           job_locations?: Json | null
           lunch_hours?: number
           mileage?: number | null
@@ -7645,6 +7652,8 @@ export type Database = {
           total_jobs?: number | null
           total_pay?: never
           total_stops?: number
+          trained_driver_id?: string | null
+          training_source_timeslip_id?: string | null
           updated_at?: string | null
           van_allowance?: number | null
           vehicle_id?: string | null
@@ -7662,6 +7671,20 @@ export type Database = {
             columns: ["saved_route_id"]
             isOneToOne: false
             referencedRelation: "saved_routes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "timeslips_trained_driver_id_fkey"
+            columns: ["trained_driver_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "timeslips_training_source_timeslip_id_fkey"
+            columns: ["training_source_timeslip_id"]
+            isOneToOne: false
+            referencedRelation: "timeslips"
             referencedColumns: ["id"]
           },
           {
@@ -10440,6 +10463,17 @@ export type Database = {
         Returns: Json
       }
       timeslip_pay_date: { Args: { d: string }; Returns: string }
+      timeslip_set_training: {
+        Args: { p_timeslip_id: string; p_trainer_id: string }
+        Returns: Json
+      }
+      timeslip_trained_names: {
+        Args: { p_ids: string[] }
+        Returns: {
+          timeslip_id: string
+          trained_name: string
+        }[]
+      }
       undo_taken_out: { Args: { p_order_id: string }; Returns: boolean }
       unlinked_invoice_orders: {
         Args: Record<PropertyKey, never>

@@ -10,6 +10,7 @@ export interface PersonalDataEntry {
 export const PERSONAL_DATA_REGISTRY: PersonalDataEntry[] = [
   { table: "payroll_runs", find: "totals[].user_id / totals[].name (staff paid that week)", erasure: "retain", reason: "Weekly pay totals; kept 6 years as pay records." },
   { table: "payroll_vendor_links", find: "user_id", erasure: "delete", reason: "Only links a staff member to their QuickBooks supplier record." },
+  { table: "timeslips", find: "trained_driver_id (the driver a trainer's training timeslip was for)", erasure: "anonymise", reason: "Link is cleared when the trained driver is removed; the trainer's pay record is kept." },
   { table: "invoice_reminder_contacts", find: "customer_name / qb_customer_id (QuickBooks customer), phone", erasure: "delete", reason: "Only used to send payment reminders; delete when the customer asks or the account closes." },
   { table: "inspection_upsell_offers", find: "order_id → orders.receiver.email", erasure: "delete", reason: "Removed with the order (cascade)." },
   { table: "bike_category_exports", find: "CSV files in bike-category-exports bucket: Customer column = booking account name", erasure: "retain", reason: "Files purge after 12 months; account names only, no sender or receiver details." },

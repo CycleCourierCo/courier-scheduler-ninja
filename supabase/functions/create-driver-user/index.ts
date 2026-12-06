@@ -1,6 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 import { requireOpsAuth, createAuthErrorResponse } from "../_shared/auth.ts";
 import { trackedFetch } from "../_shared/integrationLog.ts";
+import { ensurePayrollSupplier, SUPPLIER_ROLES } from "../_shared/payrollSupplier.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -195,6 +196,11 @@ Deno.serve(async (req) => {
     if (profileError || !updatedRows?.length) {
       console.error('Driver profile update failed:', profileError?.message || 'no rows updated');
       warnings.push('Pay and licence details could not be saved');
+    }
+
+    // 5. QuickBooks supplier for anyone paid from timeslips (after the name is on the profile)
+    if (SUPPLIER_ROLES.includes(role) && !(await ensurePayrollSupplier(userId))) {
+      warnings.push('QuickBooks supplier not created yet — it will be created with their first approved timeslip, or from Payroll');
     }
 
     return json({ success: true, userId, warnings, shipday });
