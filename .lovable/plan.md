@@ -2,7 +2,8 @@
 
 ## 1. QuickBooks suppliers created automatically
 
-- When a driver or mechanic is registered in User Management, or an existing person is given the driver or mechanic role, their QuickBooks supplier is created straight away (matched first by email, then by name, so nobody is duplicated).
+- When a driver or mechanic is registered in User Management, or an existing person is given the driver or mechanic role, their QuickBooks supplier is created straight away (matched to an existing supplier by name, so nobody is duplicated).
+- Suppliers are created with the person's name only. No email address is put on the supplier in QuickBooks, at registration, in the backfill or when a bill is created.
 - If QuickBooks is unreachable at that moment, registration still succeeds with a warning, and the supplier is created the first time one of their timeslips is approved, as happens today.
 - Backfill: a one-off run creates or links suppliers for the 33 active drivers and 5 mechanics. Inactive drivers are skipped; they still get a supplier if a timeslip of theirs is ever approved.
 - The Payroll window gets a "Suppliers" line showing how many staff are linked, with a "Create missing suppliers" button so the backfill can be re-run at any time.
@@ -24,7 +25,7 @@
 - Creation goes through one security-definer function `timeslip_set_training(p_timeslip_id, p_trainer_id)` (admin / timeslip admin only, execute revoked from PUBLIC/anon) that creates, refreshes or removes the trainer's slip atomically, refusing removal when a bill exists.
 - The trained driver's name is returned for the trainer's own slips by a small security-definer lookup, because drivers cannot read other drivers' slips or profiles. The driver-side query never selects the training link on normal slips.
 - `_shared/payroll.ts`: `driverBillLines` takes an optional trained-driver name and words the lines as a training run; `payrollCsv` and `summarisePayroll` gain a training count. One Vitest test per rule (bill wording, copied pay equals the driver's pay minus van allowance, CSV column).
-- `payroll` function: new admin-only actions `ensure_vendor` (one person) and `ensure_vendors` (all active drivers and mechanics, sequential with deadline), both reusing `vendorFor`. `createBill` loads the trained driver's name for training slips.
+- `payroll` function: new admin-only actions `ensure_vendor` (one person) and `ensure_vendors` (all active drivers and mechanics, sequential with deadline), both reusing `vendorFor`, which stops sending `PrimaryEmailAddr` when creating a supplier (an existing supplier may still be found by email, but none is written). `createBill` loads the trained driver's name for training slips.
 - `create-driver-user` and `manage-user-roles` call `payroll` `ensure_vendor` in the background (`EdgeRuntime.waitUntil`) after a driver or mechanic role is saved.
 - Client: `TimeslipEditDialog`, `CreateTimeslipDialog`, `TimeslipCard`, `PayrollDialog`, `payrollService`, timeslip types.
 - Privacy: update data map and registry (training link between two staff on timeslips; supplier created at registration rather than first pay).
