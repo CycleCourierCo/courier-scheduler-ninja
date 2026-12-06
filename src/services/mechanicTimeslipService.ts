@@ -26,6 +26,11 @@ export interface MechanicTimeslip {
   approved_at: string | null;
   created_at: string;
   updated_at: string;
+  quickbooks_bill_id?: string | null;
+  quickbooks_bill_number?: string | null;
+  quickbooks_bill_url?: string | null;
+  quickbooks_bill_amount?: number | null;
+  quickbooks_bill_error?: string | null;
   driver?: { id: string; name: string | null; email: string | null; hourly_rate?: number | null; workshop_hourly_rate?: number | null };
 }
 

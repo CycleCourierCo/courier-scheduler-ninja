@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Clock, MapPin, TrendingUp, Check, X, Edit, ExternalLink, Zap, Trash2 } from 'lucide-react';
 import { format } from 'date-fns';
+import BillStatus from './BillStatus';
 
 interface TimeslipCardProps {
   timeslip: Timeslip;
@@ -13,6 +14,9 @@ interface TimeslipCardProps {
   onApprove?: (id: string) => void;
   onReject?: (id: string) => void;
   onDelete?: (id: string) => void;
+  /** Admin-only: create the QuickBooks bill again after a failure. */
+  onRetryBill?: (id: string) => void;
+  retryingBill?: boolean;
 }
 
 const TimeslipCard: React.FC<TimeslipCardProps> = ({
@@ -21,7 +25,9 @@ const TimeslipCard: React.FC<TimeslipCardProps> = ({
   onEdit,
   onApprove,
   onReject,
-  onDelete
+  onDelete,
+  onRetryBill,
+  retryingBill
 }) => {
 
 
@@ -183,6 +189,8 @@ const TimeslipCard: React.FC<TimeslipCardProps> = ({
               <p className="text-muted-foreground">{timeslip.admin_notes}</p>
             </div>
           )}
+
+          {isAdmin && <BillStatus slip={timeslip} onRetry={onRetryBill} retrying={retryingBill} />}
 
           {/* Admin Actions */}
           {isAdmin && (

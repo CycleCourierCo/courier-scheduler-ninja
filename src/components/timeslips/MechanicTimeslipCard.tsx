@@ -6,6 +6,7 @@ import { format } from 'date-fns';
 import { MapPin, Check, X, Pencil, Trash2, LogIn, LogOut, Wrench, Layers } from 'lucide-react';
 import { MechanicTimeslip, getSignedPhotoUrl } from '@/services/mechanicTimeslipService';
 import { formatMinutes, DayWork } from '@/services/mechanicWorkService';
+import BillStatus from './BillStatus';
 
 function PhotoCell({ path }: { path: string | null }) {
   const [url, setUrl] = useState<string | null>(null);
@@ -96,6 +97,9 @@ interface MechanicTimeslipCardProps {
   /** Edit/delete a single session. */
   onEdit: (slip: MechanicTimeslip) => void;
   onDelete: (id: string) => void;
+  /** Admin-only: create the QuickBooks bill again after a failure. */
+  onRetryBill?: (id: string) => void;
+  retryingBill?: boolean;
 }
 
 const MechanicTimeslipCard: React.FC<MechanicTimeslipCardProps> = ({
@@ -106,6 +110,8 @@ const MechanicTimeslipCard: React.FC<MechanicTimeslipCardProps> = ({
   onReject,
   onEdit,
   onDelete,
+  onRetryBill,
+  retryingBill,
 }) => {
   const first = slips[0];
   const multi = slips.length > 1;
@@ -213,6 +219,8 @@ const MechanicTimeslipCard: React.FC<MechanicTimeslipCardProps> = ({
             ))}
           </div>
         )}
+
+        {slips.map((s) => <BillStatus key={s.id} slip={s} onRetry={onRetryBill} retrying={retryingBill} />)}
 
         {/* Actions */}
         <div className="flex flex-wrap gap-2 border-t pt-3">

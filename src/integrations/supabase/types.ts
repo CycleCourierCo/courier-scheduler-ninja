@@ -4874,6 +4874,13 @@ export type Database = {
           id: string
           location_missing: boolean
           lunch_hours: number
+          quickbooks_bill_amount: number | null
+          quickbooks_bill_claimed_at: string | null
+          quickbooks_bill_created_at: string | null
+          quickbooks_bill_error: string | null
+          quickbooks_bill_id: string | null
+          quickbooks_bill_number: string | null
+          quickbooks_bill_url: string | null
           status: string
           total_hours: number | null
           total_pay: number | null
@@ -4900,6 +4907,13 @@ export type Database = {
           id?: string
           location_missing?: boolean
           lunch_hours?: number
+          quickbooks_bill_amount?: number | null
+          quickbooks_bill_claimed_at?: string | null
+          quickbooks_bill_created_at?: string | null
+          quickbooks_bill_error?: string | null
+          quickbooks_bill_id?: string | null
+          quickbooks_bill_number?: string | null
+          quickbooks_bill_url?: string | null
           status?: string
           total_hours?: never
           total_pay?: never
@@ -4925,6 +4939,13 @@ export type Database = {
           id?: string
           location_missing?: boolean
           lunch_hours?: number
+          quickbooks_bill_amount?: number | null
+          quickbooks_bill_claimed_at?: string | null
+          quickbooks_bill_created_at?: string | null
+          quickbooks_bill_error?: string | null
+          quickbooks_bill_id?: string | null
+          quickbooks_bill_number?: string | null
+          quickbooks_bill_url?: string | null
           status?: string
           total_hours?: never
           total_pay?: never
@@ -6103,6 +6124,102 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      payroll_runs: {
+        Row: {
+          auto_attempted_at: string | null
+          created_at: string
+          grand_total: number
+          pay_date: string
+          sent_by: string | null
+          totals: NonNullable<Json>
+          updated_at: string
+          week_start: string
+          whatsapp_sent_at: string | null
+          whatsapp_status: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          auto_attempted_at?: string | null
+          created_at?: string
+          grand_total?: number
+          pay_date: string
+          sent_by?: string | null
+          totals?: NonNullable<Json>
+          updated_at?: string
+          week_start: string
+          whatsapp_sent_at?: string | null
+          whatsapp_status?: string | null
+        }
+        Update: {
+          auto_attempted_at?: string | null
+          created_at?: string
+          grand_total?: number
+          pay_date?: string
+          sent_by?: string | null
+          totals?: NonNullable<Json>
+          updated_at?: string
+          week_start?: string
+          whatsapp_sent_at?: string | null
+          whatsapp_status?: string | null
+        }
+        Relationships: []
+      }
+      payroll_settings: {
+        Row: {
+          driver_account_id: string | null
+          driver_account_name: string | null
+          id: number
+          mechanic_account_id: string | null
+          mechanic_account_name: string | null
+          updated_at: string
+          updated_by: string | null
+          whatsapp_number: string
+        }
+        ComputedFields: never
+        Insert: {
+          driver_account_id?: string | null
+          driver_account_name?: string | null
+          id?: number
+          mechanic_account_id?: string | null
+          mechanic_account_name?: string | null
+          updated_at?: string
+          updated_by?: string | null
+          whatsapp_number?: string
+        }
+        Update: {
+          driver_account_id?: string | null
+          driver_account_name?: string | null
+          id?: number
+          mechanic_account_id?: string | null
+          mechanic_account_name?: string | null
+          updated_at?: string
+          updated_by?: string | null
+          whatsapp_number?: string
+        }
+        Relationships: []
+      }
+      payroll_vendor_links: {
+        Row: {
+          created_at: string
+          quickbooks_vendor_id: string
+          user_id: string
+          vendor_name: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          quickbooks_vendor_id: string
+          user_id: string
+          vendor_name?: string | null
+        }
+        Update: {
+          created_at?: string
+          quickbooks_vendor_id?: string
+          user_id?: string
+          vendor_name?: string | null
+        }
+        Relationships: []
       }
       profiles: {
         Row: {
@@ -7438,7 +7555,10 @@ export type Database = {
           pay_type: string
           per_mile_rate: number | null
           planned_snapshot: Json | null
+          quickbooks_bill_amount: number | null
+          quickbooks_bill_claimed_at: string | null
           quickbooks_bill_created_at: string | null
+          quickbooks_bill_error: string | null
           quickbooks_bill_id: string | null
           quickbooks_bill_number: string | null
           quickbooks_bill_url: string | null
@@ -7473,7 +7593,10 @@ export type Database = {
           pay_type?: string
           per_mile_rate?: number | null
           planned_snapshot?: Json | null
+          quickbooks_bill_amount?: number | null
+          quickbooks_bill_claimed_at?: string | null
           quickbooks_bill_created_at?: string | null
+          quickbooks_bill_error?: string | null
           quickbooks_bill_id?: string | null
           quickbooks_bill_number?: string | null
           quickbooks_bill_url?: string | null
@@ -7507,7 +7630,10 @@ export type Database = {
           pay_type?: string
           per_mile_rate?: number | null
           planned_snapshot?: Json | null
+          quickbooks_bill_amount?: number | null
+          quickbooks_bill_claimed_at?: string | null
           quickbooks_bill_created_at?: string | null
+          quickbooks_bill_error?: string | null
           quickbooks_bill_id?: string | null
           quickbooks_bill_number?: string | null
           quickbooks_bill_url?: string | null
@@ -9455,6 +9581,10 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: undefined
       }
+      invoke_payroll_weekly: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       invoke_process_scheduled_announcements: {
         Args: Record<PropertyKey, never>
         Returns: undefined
@@ -9565,6 +9695,7 @@ export type Database = {
         Args: { p_bay: string; p_order_id: string; p_pos: number }
         Returns: number
       }
+      payroll_invoke: { Args: { p_body: Json }; Returns: undefined }
       populate_geometry_columns:
         | { Args: { tbl_oid: unknown; use_typmod?: boolean }; Returns: number }
         | { Args: { use_typmod?: boolean }; Returns: string }
@@ -10308,6 +10439,7 @@ export type Database = {
         Args: { p_approved_issue_ids: string[]; p_order_id: string }
         Returns: Json
       }
+      timeslip_pay_date: { Args: { d: string }; Returns: string }
       undo_taken_out: { Args: { p_order_id: string }; Returns: boolean }
       unlinked_invoice_orders: {
         Args: Record<PropertyKey, never>

@@ -37,7 +37,12 @@ export interface Timeslip {
   approved_at: string | null;
   approved_by: string | null;
   admin_notes: string | null;
-  
+
+  quickbooks_bill_id?: string | null;
+  quickbooks_bill_number?: string | null;
+  quickbooks_bill_url?: string | null;
+  quickbooks_bill_amount?: number | null;
+  quickbooks_bill_error?: string | null;
 
   
   // Route profitability
