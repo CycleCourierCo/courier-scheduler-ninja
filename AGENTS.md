@@ -62,4 +62,3 @@
 - Business jobs = the business's stop: src/lib/businessJobs.ts.
 - Planner ferry stops: pinFerryStop (niDelivery.ts).
 - Fuel: driver shares lib/fuelAnalytics.ts; card weeks _shared/fuelCardWeek.ts; live price fuel_cards.price_per_litre.
-- Buyer inspection offer: rules in _shared/inspectionUpsell.ts; accept via accept_inspection_upsell; emails honour marketing_email_optouts.
