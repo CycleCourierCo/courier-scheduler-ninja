@@ -1,2 +1,3 @@
 - Awkward-dates rule (holes of more than one bookable day) lives only in awkwardDates.ts — the Expiring Dates page and map read it so they cannot disagree.
 - Customers cannot offer today: availabilityDates.ts (UK day) for calendars, mirrored at save time by _availability_dates_error inside set_order_availability; staff are exempt — the browser rule alone could be bypassed.
+- Customer profit rules live only in customerProfitability.ts, fed by the admin-only customer_profitability_data function; cost per stop = approved driver pay ÷ all van visits in the period — page, CSV and tests share one calculation.

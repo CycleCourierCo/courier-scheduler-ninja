@@ -111,6 +111,8 @@ export const APP_ROUTES: AppRoute[] = [
     defaultRoles: [] },
   { key: "mechanic-profitability", path: "/mechanic-profitability", label: "Mechanic Profitability", section: "Insight", icon: Wrench,
     defaultRoles: [] },
+  { key: "customer-profitability", path: "/customer-profitability", label: "Customer Profitability", section: "Insight", icon: PoundSterling,
+    defaultRoles: [] },
 
   // Comms
   { key: "lost_found", path: "/lost-and-found", label: "Lost and Found", section: "Comms", icon: Package,

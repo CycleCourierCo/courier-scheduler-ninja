@@ -96,6 +96,7 @@ const ADMIN_MENU_SECTIONS: AdminMenuSection[] = [
       { to: "/analytics", label: "Analytics", icon: BarChart3 },
       { to: "/route-profitability", label: "Route Profitability", icon: TrendingUp },
       { to: "/mechanic-profitability", label: "Mechanic Profitability", icon: Wrench },
+      { to: "/customer-profitability", label: "Customer Profitability", icon: PoundSterling },
     ],
   },
   {

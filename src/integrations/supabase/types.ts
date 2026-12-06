@@ -9033,6 +9033,10 @@ export type Database = {
         }
         Returns: boolean
       }
+      customer_profitability_data: {
+        Args: { p_from: string; p_to: string }
+        Returns: Json
+      }
       difficult_areas_geojson: {
         Args: Record<PropertyKey, never>
         Returns: {

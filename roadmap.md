@@ -115,3 +115,6 @@
 
 - [x] Isle of Man Shopify products (iom_ew / iom_ni): categorisation, tags, orders filter, per-leg ferry partners, tracking feed fields; 24 rule tests pass.
 - [ ] IoM ↔ NI: second ferry partner is not emailed automatically and the NI-side crossing steps are not tracked — needs a decision on what each partner should receive.
+
+- [x] Customer Profitability page (Insight menu, admin only): profit per account after stop costs, failed visits and settled claims; real average cost per stop, every failed visit costed; 8 rule tests pass.
+- [ ] Customer Profitability signed-in screen check — needs an admin login on the external backend.
