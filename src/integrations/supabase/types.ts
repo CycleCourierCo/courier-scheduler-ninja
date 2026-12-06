@@ -619,6 +619,49 @@ export type Database = {
           },
         ]
       }
+      bike_category_exports: {
+        Row: {
+          bike_count: number
+          created_at: string
+          emailed_at: string | null
+          error: string | null
+          file_path: string | null
+          id: string
+          order_count: number
+          status: string
+          updated_at: string
+          week_end: string
+          week_start: string
+        }
+        ComputedFields: never
+        Insert: {
+          bike_count?: number
+          created_at?: string
+          emailed_at?: string | null
+          error?: string | null
+          file_path?: string | null
+          id?: string
+          order_count?: number
+          status?: string
+          updated_at?: string
+          week_end: string
+          week_start: string
+        }
+        Update: {
+          bike_count?: number
+          created_at?: string
+          emailed_at?: string | null
+          error?: string | null
+          file_path?: string | null
+          id?: string
+          order_count?: number
+          status?: string
+          updated_at?: string
+          week_end?: string
+          week_start?: string
+        }
+        Relationships: []
+      }
       bike_type_spaces: {
         Row: {
           bike_type: string
@@ -9288,6 +9331,10 @@ export type Database = {
         Returns: string
       }
       invoke_backfill_shipday_jobs: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      invoke_bike_category_export: {
         Args: Record<PropertyKey, never>
         Returns: undefined
       }

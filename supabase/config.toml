@@ -191,3 +191,6 @@ verify_jwt = false
 
 [functions.inspection-upsell-run]
 verify_jwt = false
+
+[functions.bike-category-export]
+verify_jwt = false

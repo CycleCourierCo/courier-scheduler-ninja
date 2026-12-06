@@ -14,6 +14,7 @@ import { notify } from "@/lib/notify";
 import Layout from "@/components/Layout";
 import UnlinkedInvoicesPanel from "@/components/invoices/UnlinkedInvoicesPanel";
 import CancelledInvoicedPanel from "@/components/invoices/CancelledInvoicedPanel";
+import BikeCategoryExportPanel from "@/components/invoices/BikeCategoryExportPanel";
 import InvoicePaymentStatusPanel from "@/components/invoices/InvoicePaymentStatusPanel";
 import PaymentStatusBadge from "@/components/invoices/PaymentStatusBadge";
 import { useInvoicePaymentStatuses } from "@/hooks/useInvoicePaymentStatuses";
@@ -553,6 +554,8 @@ export default function InvoicesPage() {
         <UnlinkedInvoicesPanel onChanged={() => refetchUnlinkedSummary()} />
 
         <CancelledInvoicedPanel />
+
+        <BikeCategoryExportPanel />
 
         <Card>
           <CardHeader>
