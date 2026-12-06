@@ -19,6 +19,11 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Checkbox } from "@/components/ui/checkbox";
 import { ALL_ROLES } from "@/lib/roles";
 import { daysUntil } from "@/components/user-management/DriverLicenceTab";
+import { useSearchParams } from "react-router-dom";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { directoryWindow } from "@/lib/directoryPaging";
+import { countDirectoryContacts, deleteContact, fetchDirectoryContacts, updateContact, type Contact, type ContactEdit } from "@/services/contactService";
+import { ContactRow, DirectoryPager, EditContactDialog, PAGE_SIZES } from "@/components/user-management/DirectoryContacts";
 import PendingLicenceUploads, { LICENCE_BUCKET, LICENCE_SLOTS, type PendingLicenceFiles } from "@/components/user-management/PendingLicenceUploads";
 
 const UserManagement: React.FC = () => {
@@ -29,6 +34,25 @@ const UserManagement: React.FC = () => {
   const [filterRole, setFilterRole] = useState<string>("all");
   const [filterStatus, setFilterStatus] = useState<string>("all");
   const [editingUser, setEditingUser] = useState<UserProfile | null>(null);
+  const [editingContact, setEditingContact] = useState<Contact | null>(null);
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const queryClient = useQueryClient();
+  const showType = (["users", "contacts"].includes(searchParams.get("show") || "") ? searchParams.get("show") : "all") as "all" | "users" | "contacts";
+  const pageSize = PAGE_SIZES.includes(Number(searchParams.get("size"))) ? Number(searchParams.get("size")) : 50;
+  const requestedPage = Math.max(1, parseInt(searchParams.get("page") || "1", 10) || 1);
+  const setParams = (patch: Record<string, string | null>) =>
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      Object.entries(patch).forEach(([k, v]) => (v === null ? next.delete(k) : next.set(k, v)));
+      return next;
+    }, { replace: true });
+  const goToPage = (p: number) => setParams({ page: p <= 1 ? null : String(p) });
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(searchTerm), 300);
+    return () => clearTimeout(t);
+  }, [searchTerm]);
   const [carriersDialogOpen, setCarriersDialogOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [licenceFiles, setLicenceFiles] = useState<PendingLicenceFiles>({});
@@ -317,6 +341,7 @@ const UserManagement: React.FC = () => {
   const filteredUsers = users.filter(user => {
     const matchesSearch = !searchTerm || 
       user.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      user.phone?.toLowerCase().includes(searchTerm.toLowerCase()) ||
       user.email?.toLowerCase().includes(searchTerm.toLowerCase()) ||
       user.company_name?.toLowerCase().includes(searchTerm.toLowerCase());
     
@@ -324,6 +349,65 @@ const UserManagement: React.FC = () => {
     const matchesStatus = filterStatus === 'all' || user.account_status === filterStatus;
     
     return matchesSearch && matchesRole && matchesStatus;
+  });
+
+  // Users come first, then address-book contacts (who have no role or status to filter on).
+  const usersIncluded = showType !== "contacts";
+  const contactsIncluded = showType !== "users" && filterRole === "all" && filterStatus === "all";
+  const contactsHiddenByFilter = showType !== "users" && !contactsIncluded;
+
+  const contactCountQuery = useQuery({
+    queryKey: ["directory-contacts", "count", debouncedSearch],
+    queryFn: () => countDirectoryContacts(debouncedSearch),
+    enabled: contactsIncluded,
+    placeholderData: keepPreviousData,
+  });
+  const contactCount = contactsIncluded ? contactCountQuery.data ?? 0 : 0;
+  const win = directoryWindow({
+    page: requestedPage,
+    size: pageSize,
+    userCount: usersIncluded ? filteredUsers.length : 0,
+    contactCount,
+  });
+  const pageUsers = usersIncluded ? filteredUsers.slice(win.userFrom, win.userTo) : [];
+
+  const contactPageQuery = useQuery({
+    queryKey: ["directory-contacts", "page", debouncedSearch, win.contactFrom, win.contactTake],
+    queryFn: () => fetchDirectoryContacts(debouncedSearch, win.contactFrom, win.contactTake),
+    enabled: contactsIncluded && win.contactTake > 0,
+    placeholderData: keepPreviousData,
+  });
+  const pageContacts = contactsIncluded && win.contactTake > 0 ? contactPageQuery.data ?? [] : [];
+
+  const userEmails = new Set(users.map((u) => u.email?.toLowerCase()).filter(Boolean));
+  const savedByLabel = (ownerId: string) => {
+    const owner = users.find((u) => u.id === ownerId);
+    return owner ? owner.company_name || owner.name || owner.email || null : null;
+  };
+
+  const saveContactMut = useMutation({
+    mutationFn: ({ contact, edit }: { contact: Contact; edit: ContactEdit }) => updateContact(contact, edit),
+    onSuccess: () => {
+      toast.success("Contact updated");
+      setEditingContact(null);
+      queryClient.invalidateQueries({ queryKey: ["directory-contacts"] });
+    },
+    onError: (error: any) => {
+      console.error("Error updating contact:", error?.code || "unknown");
+      toast.error(
+        error?.code === "23505"
+          ? "That address book already has a contact with this email."
+          : "Couldn't save this contact. Try again in a moment."
+      );
+    },
+  });
+  const deleteContactMut = useMutation({
+    mutationFn: (id: string) => deleteContact(id),
+    onSuccess: () => {
+      toast.success("Contact deleted");
+      queryClient.invalidateQueries({ queryKey: ["directory-contacts"] });
+    },
+    onError: () => toast.error("Couldn't delete this contact. Try again in a moment."),
   });
 
   return (
@@ -480,8 +564,8 @@ const UserManagement: React.FC = () => {
         {/* Users Table */}
         <Card>
           <CardHeader>
-            <CardTitle>All Users</CardTitle>
-            <CardDescription>Manage existing users and their roles</CardDescription>
+            <CardTitle>Users and contacts</CardTitle>
+            <CardDescription>Everyone with a login, followed by address-book contacts who have none</CardDescription>
           </CardHeader>
           <CardContent>
             {/* Filters */}
@@ -489,13 +573,23 @@ const UserManagement: React.FC = () => {
               <div className="flex-1 relative">
                 <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
-                  placeholder="Search by name, email, or company..."
+                  placeholder="Search by name, email, phone, company or postcode..."
                   value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
+                  onChange={(e) => { setSearchTerm(e.target.value); goToPage(1); }}
                   className="pl-10"
                 />
               </div>
-              <Select value={filterRole} onValueChange={setFilterRole}>
+              <Select value={showType} onValueChange={(v) => setParams({ show: v === "all" ? null : v, page: null })}>
+                <SelectTrigger className="w-full md:w-48" aria-label="Show users or contacts">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Users and contacts</SelectItem>
+                  <SelectItem value="users">Users only</SelectItem>
+                  <SelectItem value="contacts">Contacts only</SelectItem>
+                </SelectContent>
+              </Select>
+              <Select value={filterRole} onValueChange={(v) => { setFilterRole(v); goToPage(1); }}>
                 <SelectTrigger className="w-full md:w-48">
                   <SelectValue placeholder="Filter by role" />
                 </SelectTrigger>
@@ -511,7 +605,7 @@ const UserManagement: React.FC = () => {
                     <SelectItem value="b2c_customer">B2C Customer</SelectItem>
                   </SelectContent>
               </Select>
-              <Select value={filterStatus} onValueChange={setFilterStatus}>
+              <Select value={filterStatus} onValueChange={(v) => { setFilterStatus(v); goToPage(1); }}>
                 <SelectTrigger className="w-full md:w-48">
                   <SelectValue placeholder="Filter by status" />
                 </SelectTrigger>
@@ -530,6 +624,12 @@ const UserManagement: React.FC = () => {
                 <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-primary"></div>
               </div>
             ) : (
+              <>
+              {contactsHiddenByFilter && (
+                <p className="text-sm text-muted-foreground mb-3">
+                  Contacts have no role or status, so they are hidden while one of those filters is on.
+                </p>
+              )}
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -545,7 +645,7 @@ const UserManagement: React.FC = () => {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filteredUsers.map((user) => (
+                  {pageUsers.map((user) => (
                     <TableRow key={user.id}>
                       <TableCell className="font-medium">
                         <span className="inline-flex items-center gap-1.5">
@@ -659,8 +759,46 @@ const UserManagement: React.FC = () => {
                       </TableCell>
                     </TableRow>
                   ))}
+                  {pageContacts.map((contact) => (
+                    <ContactRow
+                      key={`contact-${contact.id}`}
+                      contact={contact}
+                      savedBy={savedByLabel(contact.user_id)}
+                      hasLogin={!!contact.email && userEmails.has(contact.email.toLowerCase())}
+                      onEdit={() => setEditingContact(contact)}
+                      onDelete={() => deleteContactMut.mutate(contact.id)}
+                    />
+                  ))}
+                  {contactsIncluded && (contactCountQuery.isError || contactPageQuery.isError) && (
+                    <TableRow>
+                      <TableCell colSpan={9} className="text-center text-sm text-destructive py-6">
+                        Couldn't load contacts. Refresh the page to try again.
+                      </TableCell>
+                    </TableRow>
+                  )}
+                  {contactsIncluded && win.contactTake > 0 && contactPageQuery.isLoading && (
+                    <TableRow>
+                      <TableCell colSpan={9} className="text-center text-sm text-muted-foreground py-6">
+                        Loading contacts…
+                      </TableCell>
+                    </TableRow>
+                  )}
+                  {win.total === 0 && !contactCountQuery.isLoading && !contactCountQuery.isError && (
+                    <TableRow>
+                      <TableCell colSpan={9} className="text-center text-sm text-muted-foreground py-6">
+                        No users or contacts match.
+                      </TableCell>
+                    </TableRow>
+                  )}
                 </TableBody>
               </Table>
+              <DirectoryPager
+                win={win}
+                size={pageSize}
+                onPage={goToPage}
+                onSize={(s) => setParams({ size: s === 50 ? null : String(s), page: null })}
+              />
+              </>
             )}
           </CardContent>
         </Card>
@@ -671,6 +809,13 @@ const UserManagement: React.FC = () => {
           onClose={() => setEditingUser(null)}
           onSave={handleEditUser}
           roles={editingUser ? getUserRoles(editingUser) : undefined}
+        />
+
+        <EditContactDialog
+          contact={editingContact}
+          saving={saveContactMut.isPending}
+          onClose={() => setEditingContact(null)}
+          onSave={(edit) => editingContact && saveContactMut.mutate({ contact: editingContact, edit })}
         />
 
         <ShipdayCarriersDialog
