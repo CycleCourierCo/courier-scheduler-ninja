@@ -9,21 +9,23 @@
 
 ## 2. Training runs
 
-- The timeslip create and edit windows get a "Training run" switch and a "Trained by" picker listing drivers.
-- Pay: the trainee is paid the same as the driver who trained them. Choosing the trainer copies that driver's timeslip for the same day (hours, miles, pay type and rate) onto the trainee's timeslip, so the totals match. Van allowance is not copied, since the trainee did not provide the van. Admins can still adjust the figures before approving. If the trainer has no timeslip for that day yet, the window says so and the figures are entered by hand.
-- The trainee's timeslip card shows a "Training" tag with "Trained by <name>".
-- The trainer's timeslip for that day shows "Trained <name>" (assumed; no extra pay for the trainer unless you say otherwise on the open question).
-- Bills: the trainee's QuickBooks bill lines read "Training run, trained by <name>", and the trainer's bill carries a note "Trained <name>". Bill amounts follow the timeslip totals as now.
-- The payroll CSV gets a Training column, and the Payroll window marks training days per person.
-- Drivers see the training tag on their own slips under the existing pay-day rule.
+- On a driver's timeslip (create and edit windows), admins get a "Training run" switch and a "Trainer" picker listing drivers.
+- Saving it creates an extra timeslip for the trainer on the same day, linked to the driver's timeslip.
+- Pay: the trainer's extra timeslip copies the driver's hours, miles, pay type and rate, so the trainer is paid the same as the driver. Van allowance is not copied, since the trainer did not provide the van. Admins can adjust the figures before approving.
+- Only the trainer's extra timeslip carries the mark: a "Training" tag with "Trained <driver name>". The driver's own timeslip, bill and view stay exactly as they are now, with no training marker.
+- Admins see a small "Trainer: <name>" link on the driver's timeslip in the admin list only, so the pair can be found and undone. Drivers never see it.
+- The extra timeslip goes through the usual approval, and once approved gets its own QuickBooks bill for the trainer with lines reading "Training run with <driver name>". It follows the same pay-day rule for when the trainer sees it.
+- If the driver's timeslip is edited before the trainer's is approved, the trainer's figures can be refreshed with a "Copy from driver's timeslip" button. Switching training off removes the trainer's extra timeslip if it has not been billed; if it has, the window says the bill must be dealt with in QuickBooks first.
+- The payroll CSV gets a Training column and the Payroll window counts training days per person, so the WhatsApp totals include training pay.
 
 ## Technical details
 
-- Migration: add `is_training boolean default false` and `trainer_id uuid` (references profiles) to `timeslips`; validation trigger: trainer required when training, trainer cannot be the driver, trainer must hold the driver role. Existing guard trigger extended so only admins / timeslip admins can set these fields. No new table, so no new grants.
-- Trainer view: trainee names for a trainer's day are read by a small security-definer function `timeslip_trainees(p_driver_id, p_date)` (execute revoked from PUBLIC/anon), because drivers cannot read other drivers' slips.
-- `_shared/payroll.ts`: `driverBillLines` takes optional trainer / trainee names and adjusts descriptions; `payrollCsv` and `summarisePayroll` gain a training count. One Vitest test per rule (bill wording, copied pay equals trainer's pay minus van allowance, CSV column).
-- `payroll` function: new admin-only actions `ensure_vendor` (one person) and `ensure_vendors` (all active drivers and mechanics, sequential with deadline), both reusing `vendorFor`. `createBill` loads trainer and trainee names for the descriptions and a bill PrivateNote.
+- Migration: add to `timeslips` `is_training boolean default false`, `trained_driver_id uuid` and `training_source_timeslip_id uuid` (references timeslips, unique so one trainer slip per run). Validation trigger: a training slip needs both links and the trainer cannot be the trained driver. Existing guard trigger extended so only admins / timeslip admins can set these fields. No new table, so no new grants. First build step checks whether a one-slip-per-driver-per-day rule exists and, if so, exempts training slips.
+- Creation goes through one security-definer function `timeslip_set_training(p_timeslip_id, p_trainer_id)` (admin / timeslip admin only, execute revoked from PUBLIC/anon) that creates, refreshes or removes the trainer's slip atomically, refusing removal when a bill exists.
+- The trained driver's name is returned for the trainer's own slips by a small security-definer lookup, because drivers cannot read other drivers' slips or profiles. The driver-side query never selects the training link on normal slips.
+- `_shared/payroll.ts`: `driverBillLines` takes an optional trained-driver name and words the lines as a training run; `payrollCsv` and `summarisePayroll` gain a training count. One Vitest test per rule (bill wording, copied pay equals the driver's pay minus van allowance, CSV column).
+- `payroll` function: new admin-only actions `ensure_vendor` (one person) and `ensure_vendors` (all active drivers and mechanics, sequential with deadline), both reusing `vendorFor`. `createBill` loads the trained driver's name for training slips.
 - `create-driver-user` and `manage-user-roles` call `payroll` `ensure_vendor` in the background (`EdgeRuntime.waitUntil`) after a driver or mechanic role is saved.
 - Client: `TimeslipEditDialog`, `CreateTimeslipDialog`, `TimeslipCard`, `PayrollDialog`, `payrollService`, timeslip types.
-- Privacy: update data map and registry (trainer link on timeslips; supplier created at registration rather than first pay).
+- Privacy: update data map and registry (training link between two staff on timeslips; supplier created at registration rather than first pay).
 - Bills already created are not rewritten if training is added afterwards; the card's existing "bill differs" warning covers amount changes.
