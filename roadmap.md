@@ -112,3 +112,6 @@
 
 - [x] Fleet mileage plan (3 Dec): purchase/current/with-us mileage, vehicles filter, miles since service, services on Repairs tab, due-by-miles from day-of-service mileage, fleet-wide Repairs & servicing page, reading drift check, cost per mile, miles per month + forecast, miles per gallon. 261 tests and build pass.
 - [ ] Fleet mileage plan signed-in screen check — sign-in for testing is not available on this project.
+
+- [x] Isle of Man Shopify products (iom_ew / iom_ni): categorisation, tags, orders filter, per-leg ferry partners, tracking feed fields; 24 rule tests pass.
+- [ ] IoM ↔ NI: second ferry partner is not emailed automatically and the NI-side crossing steps are not tracked — needs a decision on what each partner should receive.

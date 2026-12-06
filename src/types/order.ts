@@ -207,6 +207,10 @@ export type Order = {
   /** 'outbound' = mainland -> NI, 'inbound' = NI -> mainland */
   niDirection?: 'outbound' | 'inbound' | null;
   ferryRegion?: 'northern_ireland' | 'isle_of_man' | null;
+  /** Isle of Man categorisation (set by the database from the product and postcodes). */
+  isIsleOfMan?: boolean;
+  iomRoute?: 'iom_ew' | 'iom_ni' | null;
+  iomDirection?: 'outbound' | 'inbound' | null;
   foamStatus?: FoamStatus | null;
   foamPendingCollectionAt?: Date | null;
   foamPendingFoamingAt?: Date | null;

@@ -1,6 +1,6 @@
 import { OrderData } from "@/pages/JobScheduling";
 import { needsCollectionLeg, needsDeliveryLeg } from "@/components/scheduling/heatJobPoints";
-import { getLegContact, isFerryLeg } from "@/utils/niDelivery";
+import { getLegContact, isFerryLeg, legFerryRegion } from "@/utils/niDelivery";
 import { CITY_AIR_EXPRESS, FREIGHT_HUB, ferryPartnerFor } from "@/constants/depot";
 import { ferryRegionOf } from "@/utils/northernIreland";
 
@@ -162,7 +162,7 @@ const scoreLeg = (
 
   const names = ferry ? FERRY_NAME_ALIASES : [normalizeName(contact?.name || '')];
   const legPostcode = ferry
-    ? extractPostcode(ferryPartnerFor(ferryRegionOf(order)).address.zipCode)
+    ? extractPostcode(ferryPartnerFor(legFerryRegion(order, type)).address.zipCode)
     : extractPostcode(
         `${contact?.address?.street || ''} ${contact?.address?.city || ''} ${contact?.address?.zipCode || ''}`
       );

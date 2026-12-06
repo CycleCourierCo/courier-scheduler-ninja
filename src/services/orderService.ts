@@ -138,6 +138,8 @@ export interface OrderFilters {
   userRole?: string;
   customerId?: string;
   missingDates?: 'sender' | 'receiver' | 'either';
+  /** Only jobs touching the Isle of Man. */
+  isleOfMan?: boolean;
 }
 
 export interface OrdersResponse {
@@ -159,7 +161,8 @@ export const getOrdersWithFilters = async (filters: OrderFilters = {}): Promise<
       userId,
       userRole,
       customerId,
-      missingDates
+      missingDates,
+      isleOfMan
     } = filters;
 
     let query = supabase.from("orders").select("*", { count: "exact" });
@@ -196,6 +199,10 @@ export const getOrdersWithFilters = async (filters: OrderFilters = {}): Promise<
     // Apply status filter
     if (status.length > 0) {
       query = query.in("status", status as any);
+    }
+
+    if (isleOfMan) {
+      query = query.eq("is_isle_of_man", true);
     }
 
     // Apply bike type filter
@@ -501,10 +508,14 @@ export const createOrder = async (data: CreateOrderFormData): Promise<Order> => 
     const senderFerry = ferryRegionOfAddress(senderRegionInput);
     const receiverIsNi = receiverFerry !== null;
     const senderIsNi = senderFerry !== null;
-    const ferryRegion = receiverFerry || senderFerry;
-    const niDirection: 'outbound' | 'inbound' | null = receiverIsNi
-      ? 'outbound'
-      : (senderIsNi ? 'inbound' : null);
+    // An Isle of Man end always decides the region and direction (IoM ↔ NI is an IoM job).
+    const iomEnd = receiverFerry === 'isle_of_man' ? 'receiver' : senderFerry === 'isle_of_man' ? 'sender' : null;
+    const ferryRegion = iomEnd ? 'isle_of_man' : (receiverFerry || senderFerry);
+    const niDirection: 'outbound' | 'inbound' | null = iomEnd
+      ? (iomEnd === 'receiver' ? 'outbound' : 'inbound')
+      : receiverIsNi
+        ? 'outbound'
+        : (senderIsNi ? 'inbound' : null);
     const isNorthernIreland = niDirection !== null;
 
     // Scotland can also be either end of the journey. Detection uses the same

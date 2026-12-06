@@ -36,6 +36,13 @@ const SAFE_FIELDS = [
   "has_foam_photos", "revealed_side",
 ];
 
+// Isle of Man fields read by the retail tracking page. None of them identify a person.
+const IOM_FIELDS = [
+  "is_isle_of_man", "iom_route", "iom_direction", "iom_foamed_at", "iom_at_ferry_at", "iom_crossed_at",
+  "iom_delivered_at", "iom_inbound_collected_at", "iom_inbound_crossed_at", "iom_inbound_received_at",
+  "iom_partner_ref",
+] as const;
+
 const STATUS_LABELS: Record<string, string> = {
   created: "Created",
   sender_availability_pending: "Sender Confirmation Pending",
@@ -121,6 +128,19 @@ Deno.serve(async (req) => {
       ? d.bikes.map((b: any) => ({ brand: b?.brand ?? null, model: b?.model ?? null, type: b?.type ?? null }))
       : [];
     order.events = cleanEvents(d.tracking_events);
+
+    // Always present so the website can rely on the keys; filled in for island jobs.
+    for (const k of IOM_FIELDS) order[k] = k === "is_isle_of_man" ? false : null;
+    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    if (serviceKey && d.tracking_number) {
+      const admin = createClient(Deno.env.get("SUPABASE_URL")!, serviceKey);
+      const { data: iom, error: iomError } = await admin.from("orders")
+        .select(IOM_FIELDS.join(",")).eq("tracking_number", d.tracking_number).maybeSingle();
+      if (iomError) console.error("public-track iom lookup failed", iomError.code);
+      if (iom) for (const k of IOM_FIELDS) order[k] = (iom as Record<string, unknown>)[k] ?? (k === "is_isle_of_man" ? false : null);
+    }
+    // Isle of Man jobs are never reported as standard Northern Ireland jobs.
+    if (order.is_isle_of_man) order.is_northern_ireland = false;
 
     const status = String(d.status ?? "");
     const body = {

@@ -1,6 +1,6 @@
 import { useState, useRef, memo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Search, Filter, SortDesc, SortAsc, Check, Plus, Calendar as CalendarIcon, Users, Bike, CalendarX, X } from "lucide-react";
+import { Search, Filter, SortDesc, SortAsc, Check, Plus, Calendar as CalendarIcon, Users, Bike, CalendarX, X, Ship } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -81,6 +81,7 @@ interface OrderFiltersProps {
     customerId?: string;
     bikeType?: string[];
     missingDates?: 'sender' | 'receiver' | 'either';
+    isleOfMan?: boolean;
   }) => void;
   initialFilters?: {
     status: string[];
@@ -91,6 +92,7 @@ interface OrderFiltersProps {
     customerId?: string;
     bikeType?: string[];
     missingDates?: 'sender' | 'receiver' | 'either';
+    isleOfMan?: boolean;
   };
   userRole: string | null;
 }
@@ -108,6 +110,7 @@ const OrderFilters: React.FC<OrderFiltersProps> = ({
   const [customerId, setCustomerId] = useState<string | undefined>(initialFilters.customerId);
   const [bikeType, setBikeType] = useState<string[]>(initialFilters.bikeType || []);
   const [missingDates, setMissingDates] = useState<'sender' | 'receiver' | 'either' | undefined>(initialFilters.missingDates);
+  const [isleOfMan, setIsleOfMan] = useState<boolean>(!!initialFilters.isleOfMan);
   const [statusPopoverOpen, setStatusPopoverOpen] = useState(false);
   const [bikeTypePopoverOpen, setBikeTypePopoverOpen] = useState(false);
   const [datePopoverOpen, setDatePopoverOpen] = useState(false);
@@ -132,10 +135,10 @@ const OrderFilters: React.FC<OrderFiltersProps> = ({
   });
 
   const emit = (overrides: Partial<{
-    status: string[]; search: string; sortBy: string; dateFrom: Date | undefined; dateTo: Date | undefined; customerId?: string; bikeType: string[]; missingDates?: 'sender' | 'receiver' | 'either';
+    status: string[]; search: string; sortBy: string; dateFrom: Date | undefined; dateTo: Date | undefined; customerId?: string; bikeType: string[]; missingDates?: 'sender' | 'receiver' | 'either'; isleOfMan: boolean;
   }>) => {
     onFilterChange({
-      status, search, sortBy, dateFrom, dateTo, customerId, bikeType, missingDates,
+      status, search, sortBy, dateFrom, dateTo, customerId, bikeType, missingDates, isleOfMan,
       ...overrides,
     });
   };
@@ -195,8 +198,8 @@ const OrderFilters: React.FC<OrderFiltersProps> = ({
   const handleClearFilters = () => {
     setStatus([]); setSearch(""); setSortBy("created_desc");
     setDateFrom(undefined); setDateTo(undefined);
-    setCustomerId(undefined); setBikeType([]); setMissingDates(undefined);
-    onFilterChange({ status: [], search: "", sortBy: "created_desc", dateFrom: undefined, dateTo: undefined, customerId: undefined, bikeType: [], missingDates: undefined });
+    setCustomerId(undefined); setBikeType([]); setMissingDates(undefined); setIsleOfMan(false);
+    onFilterChange({ status: [], search: "", sortBy: "created_desc", dateFrom: undefined, dateTo: undefined, customerId: undefined, bikeType: [], missingDates: undefined, isleOfMan: false });
   };
 
   const dateLabel = () => {
@@ -220,6 +223,7 @@ const OrderFilters: React.FC<OrderFiltersProps> = ({
     (dateFrom || dateTo ? 1 : 0) +
     (customerId ? 1 : 0) +
     (missingDates ? 1 : 0) +
+    (isleOfMan ? 1 : 0) +
     (sortBy !== "created_desc" ? 1 : 0);
 
   const hasActiveFilters = activeCount > 0 || search.length > 0;
@@ -410,6 +414,18 @@ const OrderFilters: React.FC<OrderFiltersProps> = ({
             <SelectItem value="either">Either missing</SelectItem>
           </SelectContent>
         </Select>
+
+        {/* Isle of Man jobs only */}
+        <Button
+          type="button"
+          variant={isleOfMan ? "default" : "outline"}
+          className="h-10 justify-start"
+          aria-pressed={isleOfMan}
+          onClick={() => { const next = !isleOfMan; setIsleOfMan(next); emit({ isleOfMan: next }); }}
+        >
+          <Ship className="mr-2 h-4 w-4" />
+          Isle of Man
+        </Button>
 
         {/* Customer (admin only) */}
         {userRole === "admin" && (

@@ -5656,9 +5656,20 @@ export type Database = {
           held_by_driver_name: string | null
           id: string
           inspection_type: string | null
+          iom_at_ferry_at: string | null
+          iom_crossed_at: string | null
+          iom_delivered_at: string | null
+          iom_direction: string | null
+          iom_foamed_at: string | null
+          iom_inbound_collected_at: string | null
+          iom_inbound_crossed_at: string | null
+          iom_inbound_received_at: string | null
+          iom_partner_ref: string | null
+          iom_route: string | null
           is_bike_swap: boolean | null
           is_box_my_bike: boolean
           is_ebay_order: boolean | null
+          is_isle_of_man: boolean
           is_northern_ireland: boolean
           is_scotland: boolean
           is_warehouse_storage: boolean
@@ -5798,9 +5809,20 @@ export type Database = {
           held_by_driver_name?: string | null
           id?: string
           inspection_type?: string | null
+          iom_at_ferry_at?: string | null
+          iom_crossed_at?: string | null
+          iom_delivered_at?: string | null
+          iom_direction?: string | null
+          iom_foamed_at?: string | null
+          iom_inbound_collected_at?: string | null
+          iom_inbound_crossed_at?: string | null
+          iom_inbound_received_at?: string | null
+          iom_partner_ref?: string | null
+          iom_route?: string | null
           is_bike_swap?: boolean | null
           is_box_my_bike?: boolean
           is_ebay_order?: boolean | null
+          is_isle_of_man?: boolean
           is_northern_ireland?: boolean
           is_scotland?: boolean
           is_warehouse_storage?: boolean
@@ -5939,9 +5961,20 @@ export type Database = {
           held_by_driver_name?: string | null
           id?: string
           inspection_type?: string | null
+          iom_at_ferry_at?: string | null
+          iom_crossed_at?: string | null
+          iom_delivered_at?: string | null
+          iom_direction?: string | null
+          iom_foamed_at?: string | null
+          iom_inbound_collected_at?: string | null
+          iom_inbound_crossed_at?: string | null
+          iom_inbound_received_at?: string | null
+          iom_partner_ref?: string | null
+          iom_route?: string | null
           is_bike_swap?: boolean | null
           is_box_my_bike?: boolean
           is_ebay_order?: boolean | null
+          is_isle_of_man?: boolean
           is_northern_ireland?: boolean
           is_scotland?: boolean
           is_warehouse_storage?: boolean

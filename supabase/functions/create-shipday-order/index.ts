@@ -2,7 +2,7 @@ import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.41.0";
 import { corsHeaders } from "../_shared/cors.ts";
 import { initSentry, captureException } from "../_shared/sentry.ts";
-import { ferryPartnerFor, ferryRegionLabel, ferryRegionOf, ferryRegionOfAddress, formatNiReceiverBlock, formatNiSenderBlock, niDirectionOf } from "../_shared/northernIreland.ts";
+import { ferryPartnerFor, legFerryRegion, ferryRegionLabel, ferryRegionOf, ferryRegionOfAddress, formatNiReceiverBlock, formatNiSenderBlock, niDirectionOf } from "../_shared/northernIreland.ts";
 import { requireOpsAuth, createAuthErrorResponse } from "../_shared/auth.ts";
 import { trackedFetch } from "../_shared/integrationLog.ts";
 import { isRouteDate, isRouteTime, routeLegSchedule, shipdayLegBlock, shipdayLegBlockMessage } from "../_shared/shipdayLegRules.ts";
@@ -226,12 +226,24 @@ serve(async (req) => {
       source: forcedNi !== null ? "request_override" : (niDirection ? "order_direction" : (niByPostcode ? "postcode" : "none")),
     }));
 
-    const senderAddress = isInboundNI
-      ? ferryAddress
+    // Each leg has its own hand-off partner: on Isle of Man ↔ Northern Ireland jobs
+    // both ends go via a partner, and our van only moves the bike between the two.
+    const fmtPartner = (p: any) => `${p.address.street}, ${p.address.city}, ${p.address.state} ${p.address.zipCode}`;
+    const pickupRegion = isInboundNI ? ferryRegionOf(order) : (isNI ? legFerryRegion(order, true) : null);
+    const deliveryRegion = isOutboundNI ? ferryRegionOf(order) : (isNI ? legFerryRegion(order, false) : null);
+    const pickupFerry = isInboundNI || !!pickupRegion;
+    const deliveryFerry = isOutboundNI || !!deliveryRegion;
+    const PICKUP_PARTNER = pickupRegion ? ferryPartnerFor(pickupRegion) : CITY_AIR_EXPRESS;
+    const DELIVERY_PARTNER = deliveryRegion ? ferryPartnerFor(deliveryRegion) : CITY_AIR_EXPRESS;
+    const pickupRegionName = pickupRegion ? ferryRegionLabel(pickupRegion).toUpperCase() : ferryRegionName;
+    const deliveryRegionName = deliveryRegion ? ferryRegionLabel(deliveryRegion).toUpperCase() : ferryRegionName;
+
+    const senderAddress = pickupFerry
+      ? fmtPartner(PICKUP_PARTNER)
       : `${sender.address.street}, ${sender.address.city}, ${sender.address.state} ${sender.address.zipCode}`;
 
-    const receiverAddress = isOutboundNI
-      ? ferryAddress
+    const receiverAddress = deliveryFerry
+      ? fmtPartner(DELIVERY_PARTNER)
       : `${receiver.address.street}, ${receiver.address.city}, ${receiver.address.state} ${receiver.address.zipCode}`;
 
     // Parse timeslots and create 3-hour windows (same as send-timeslot-whatsapp)
@@ -316,8 +328,8 @@ serve(async (req) => {
     const senderNotes = order.sender_notes || '';
     const pickupInstructions = [
       ...orderDetails,
-      isInboundNI ? `${ferryRegionName} (inbound) — collect from the ferry hand-off point` : '',
-      isInboundNI ? formatNiSenderBlock(sender, order.tracking_number, ferryRegionOf(order)) : '',
+      pickupFerry ? `${pickupRegionName} (inbound) — collect from the ferry hand-off point` : '',
+      pickupFerry ? formatNiSenderBlock(sender, order.tracking_number, pickupRegion || ferryRegionOf(order)) : '',
       baseDeliveryInstructions,
       senderNotes
     ].filter(Boolean).join(' | ');
@@ -325,8 +337,8 @@ serve(async (req) => {
     const receiverNotes = order.receiver_notes || '';
     const deliveryInstructions = [
       ...orderDetails,
-      isOutboundNI ? `${ferryRegionName} — hand over at the ferry hand-off point` : '',
-      isOutboundNI ? formatNiReceiverBlock(receiver, order.tracking_number, ferryRegionOf(order)) : '',
+      deliveryFerry ? `${deliveryRegionName} — hand over at the ferry hand-off point` : '',
+      deliveryFerry ? formatNiReceiverBlock(receiver, order.tracking_number, deliveryRegion || ferryRegionOf(order)) : '',
       baseDeliveryInstructions,
       receiverNotes
     ].filter(Boolean).join(' | ');
@@ -337,10 +349,10 @@ serve(async (req) => {
     // Create pickup order with correct timeslot window
     const pickupOrderData: OrderRequest = {
       orderNumber: `${orderReference}-PICKUP`,
-      customerName: isInboundNI ? CITY_AIR_EXPRESS.name : sender.name,
-      customerPhoneNumber: isInboundNI ? CITY_AIR_EXPRESS.phone : sender.phone,
-      customerEmail: (isInboundNI ? CITY_AIR_EXPRESS.email : sender.email) || undefined,
-      customerAddress: (!isInboundNI && jobType === 'pickup' && ovAddress) || senderAddress,
+      customerName: pickupFerry ? PICKUP_PARTNER.name : sender.name,
+      customerPhoneNumber: pickupFerry ? PICKUP_PARTNER.phone : sender.phone,
+      customerEmail: (pickupFerry ? PICKUP_PARTNER.email : sender.email) || undefined,
+      customerAddress: (!pickupFerry && jobType === 'pickup' && ovAddress) || senderAddress,
       restaurantName: "Cycle Courier Co.",
       restaurantAddress: "Lawden road, birmingham, b100ad, united kingdom",
       orderType: "PICKUP",
@@ -348,16 +360,16 @@ serve(async (req) => {
       expectedDeliveryTime: pickupWindow.end,  // End of 3-hour window
       expectedPickupDate: expectedPickupDateFormatted,
       expectedDeliveryDate: expectedPickupDateFormatted,
-      deliveryInstruction: [jobType === 'pickup' && !isInboundNI ? ovNotes : '', pickupInstructions].filter(Boolean).join(' | ')
+      deliveryInstruction: [jobType === 'pickup' && !pickupFerry ? ovNotes : '', pickupInstructions].filter(Boolean).join(' | ')
     };
 
     // Create delivery order with correct timeslot window
     const deliveryOrderData: OrderRequest = {
       orderNumber: `${orderReference}-DELIVERY`,
-      customerName: isOutboundNI ? CITY_AIR_EXPRESS.name : receiver.name,
-      customerPhoneNumber: isOutboundNI ? CITY_AIR_EXPRESS.phone : receiver.phone,
-      customerEmail: (isOutboundNI ? CITY_AIR_EXPRESS.email : receiver.email) || undefined,
-      customerAddress: (!isOutboundNI && jobType === 'delivery' && ovAddress) || receiverAddress,
+      customerName: deliveryFerry ? DELIVERY_PARTNER.name : receiver.name,
+      customerPhoneNumber: deliveryFerry ? DELIVERY_PARTNER.phone : receiver.phone,
+      customerEmail: (deliveryFerry ? DELIVERY_PARTNER.email : receiver.email) || undefined,
+      customerAddress: (!deliveryFerry && jobType === 'delivery' && ovAddress) || receiverAddress,
 
       restaurantName: "Cycle Courier Co.",
       restaurantAddress: "Lawden road, birmingham, b100ad, united kingdom",
@@ -365,7 +377,7 @@ serve(async (req) => {
       expectedPickupTime: deliveryWindow.start,  // Start of 3-hour window
       expectedDeliveryTime: deliveryWindow.end,  // End of 3-hour window
       expectedDeliveryDate: expectedDeliveryDateFormatted,
-      deliveryInstruction: [jobType === 'delivery' && !isOutboundNI ? ovNotes : '', deliveryInstructions].filter(Boolean).join(' | ')
+      deliveryInstruction: [jobType === 'delivery' && !deliveryFerry ? ovNotes : '', deliveryInstructions].filter(Boolean).join(' | ')
     };
 
     const authHeader = `Basic ${shipdayApiKey}`;

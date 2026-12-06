@@ -3,6 +3,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { Resend } from "https://esm.sh/resend@2.0.0";
 import {
   ferryPartnerFor,
+  ferryPartnerForLeg,
   isNorthernIrelandAddress,
   niDirectionOf,
   isFerryLeg,
@@ -164,8 +165,8 @@ function isFerryRecipient(o: any, recipientType: "sender" | "receiver"): boolean
 }
 
 /** Contact we message / send to Shipday for a delivery leg on an NI order. */
-function niHandoffContact(o?: any) {
-  const CITY_AIR_EXPRESS = ferryPartnerFor(o);
+function niHandoffContact(o?: any, isPickup?: boolean) {
+  const CITY_AIR_EXPRESS = typeof isPickup === "boolean" ? ferryPartnerForLeg(o, isPickup) : ferryPartnerFor(o);
   return {
     name: CITY_AIR_EXPRESS.name,
     phone: CITY_AIR_EXPRESS.phone,
@@ -176,7 +177,7 @@ function niHandoffContact(o?: any) {
 
 /** Resolve the contact for a leg — the ferry hand-off on whichever side is in NI. */
 function resolveLegContact(o: any, isPickup: boolean) {
-  if (isFerryLeg(o, isPickup)) return niHandoffContact(o);
+  if (isFerryLeg(o, isPickup)) return niHandoffContact(o, isPickup);
   return isPickup ? o?.sender : o?.receiver;
 }
 

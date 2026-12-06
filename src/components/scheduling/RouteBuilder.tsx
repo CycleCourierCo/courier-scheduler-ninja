@@ -33,6 +33,7 @@ import { z } from "zod";
 import { format, differenceInCalendarDays } from "date-fns";
 import { cn } from "@/lib/utils";
 import { countJobsForOrders } from "@/utils/jobUtils";
+import IomBadges from "@/components/orders/IomBadges";
 import { getLegContact, getFoamBadge, resolveStopCoords, isFerryLeg, pinFerryStop, stopAddressText, isFerryHandoffAddress } from "@/utils/niDelivery";
 import { parseCSV, matchCSVToOrders, MatchResult, analyzeRouteViability, RouteAnalysis } from "@/utils/csvRouteParser";
 import { createShipdayOrder } from "@/services/shipdayService";
@@ -1006,6 +1007,7 @@ const JobItem: React.FC<JobItemProps> = ({
                               ) : null;
                             })()}
 
+                            <IomBadges order={groupedJob.orderData} className="text-xs px-1.5 py-0" />
                             {/* Inspection Badge */}
                             {(() => {
                               const inspectionBadge = getInspectionStatusBadge(groupedJob.orderData?.needs_inspection, groupedJob.orderData?.inspection_status);
@@ -1187,6 +1189,7 @@ const JobItem: React.FC<JobItemProps> = ({
                         ) : null;
                       })()}
 
+                      <IomBadges order={job.orderData} className="text-xs px-1.5 py-0" />
                       {/* Foam Badge (Northern Ireland deliveries) */}
                       {(() => {
                         const foamBadge = getFoamBadge(job.orderData, job.type);
@@ -4549,6 +4552,7 @@ const RouteBuilder: React.FC<RouteBuilderProps> = ({
                         <p className="text-xs text-muted-foreground break-words min-w-0">{job.address}</p>
                       </div>
 
+                      <IomBadges order={job.order} className="text-xs" />
                       {(() => {
                         const foamBadge = getFoamBadge(job.order, job.type);
                         if (!foamBadge) return null;

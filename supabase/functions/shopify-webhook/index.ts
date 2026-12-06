@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 import { trackedFetch, logInboundWebhook } from "../_shared/integrationLog.ts";
 import { fulfilShopifyOrder, listUnfulfilledOrderIds } from "./fulfil.ts";
+import { iomRouteForLineItems, categoriseIom } from '../_shared/iomRoutes.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -102,7 +103,7 @@ async function geocodePostcode(postcode: string): Promise<{lat?: number; lon?: n
     }
 
     const cleanPostcode = postcode.trim().toUpperCase();
-    const url = `https://api.geoapify.com/v1/geocode/search?text=${encodeURIComponent(cleanPostcode)}&filter=countrycode:gb&apiKey=${apiKey}`;
+    const url = `https://api.geoapify.com/v1/geocode/search?text=${encodeURIComponent(cleanPostcode)}&filter=countrycode:gb,im&apiKey=${apiKey}`;
     
     console.log('Geocoding postcode:', cleanPostcode);
     const response = await trackedFetch("geoapify", "geocode address", url);
@@ -425,6 +426,20 @@ const handler = async (req: Request): Promise<Response> => {
       });
     }
 
+    // Isle of Man products are recognised by product ID, then handle, then title.
+    const iomCategory = categoriseIom({
+      route: iomRouteForLineItems(transportItems.length > 0 ? transportItems : allLineItems),
+      collectionPostcode: sender?.address?.zip,
+      deliveryPostcode: receiver?.address?.zip,
+    });
+    if (iomCategory.is_isle_of_man) {
+      console.log('Isle of Man order:', JSON.stringify({
+        route: iomCategory.iom_route,
+        direction: iomCategory.iom_direction,
+        postcodeOnOtherProduct: iomCategory.postcode_on_other_product,
+      }));
+    }
+
     // Prepare data for Orders API
     const ordersApiBody = {
       shopifyOrderId,
@@ -468,6 +483,7 @@ const handler = async (req: Request): Promise<Response> => {
       collectionCode: collectionCode || undefined,
       isEbayOrder: !!collectionCode,
       needsInspection,
+      iomRoute: iomCategory.iom_route || undefined,
       customerOrderNumber: shopifyOrder.order_number?.toString() || shopifyOrder.id?.toString(),
       deliveryInstructions: shopifyOrder.note || ''
     };
