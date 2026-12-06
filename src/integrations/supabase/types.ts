@@ -4121,6 +4121,63 @@ export type Database = {
           },
         ]
       }
+      inspection_upsell_offers: {
+        Row: {
+          accepted_at: string | null
+          backfilled: boolean
+          booked_sent_at: string | null
+          collected_sent_at: string | null
+          created_at: string
+          depot_sent_at: string | null
+          invoice_error: string | null
+          invoice_id: string | null
+          invoice_number: string | null
+          invoice_started_at: string | null
+          order_id: string
+          token: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          accepted_at?: string | null
+          backfilled?: boolean
+          booked_sent_at?: string | null
+          collected_sent_at?: string | null
+          created_at?: string
+          depot_sent_at?: string | null
+          invoice_error?: string | null
+          invoice_id?: string | null
+          invoice_number?: string | null
+          invoice_started_at?: string | null
+          order_id: string
+          token?: string
+          updated_at?: string
+        }
+        Update: {
+          accepted_at?: string | null
+          backfilled?: boolean
+          booked_sent_at?: string | null
+          collected_sent_at?: string | null
+          created_at?: string
+          depot_sent_at?: string | null
+          invoice_error?: string | null
+          invoice_id?: string | null
+          invoice_number?: string | null
+          invoice_started_at?: string | null
+          order_id?: string
+          token?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "inspection_upsell_offers_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: true
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       integration_call_logs: {
         Row: {
           created_at: string
@@ -4702,6 +4759,25 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      marketing_email_optouts: {
+        Row: {
+          created_at: string
+          email_hash: string
+          source: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          email_hash: string
+          source?: string
+        }
+        Update: {
+          created_at?: string
+          email_hash?: string
+          source?: string
+        }
+        Relationships: []
       }
       mechanic_timeslips: {
         Row: {
@@ -8691,6 +8767,7 @@ export type Database = {
         Returns: unknown
       }
       _st_within: { Args: { geom1: unknown; geom2: unknown }; Returns: boolean }
+      accept_inspection_upsell: { Args: { p_token: string }; Returns: Json }
       addauth: { Args: { "": string }; Returns: boolean }
       addgeometrycolumn:
         | {
@@ -9253,6 +9330,10 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: undefined
       }
+      invoke_inspection_upsell_run: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       invoke_internal_report: { Args: { p_report: string }; Returns: undefined }
       invoke_invoice_payment_sync: {
         Args: Record<PropertyKey, never>
@@ -9363,6 +9444,7 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: string
       }
+      optout_inspection_upsell: { Args: { p_token: string }; Returns: Json }
       override_bay_slot: {
         Args: { p_bay: string; p_order_id: string; p_pos: number }
         Returns: number

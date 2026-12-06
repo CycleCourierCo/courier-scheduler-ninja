@@ -185,3 +185,9 @@ verify_jwt = false
 
 [functions.sync-invoice-payment-status]
 verify_jwt = false
+
+[functions.public-inspection-upsell]
+verify_jwt = false
+
+[functions.inspection-upsell-run]
+verify_jwt = false

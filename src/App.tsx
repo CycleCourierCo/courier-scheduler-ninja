@@ -18,6 +18,7 @@ import SenderAvailability from "./pages/SenderAvailability";
 import ReceiverAvailability from "./pages/ReceiverAvailability";
 import RepairOffer from "./pages/RepairOffer";
 import InspectionApproval from "./pages/InspectionApproval";
+import InspectionOffer from "./pages/InspectionOffer";
 import NiPartnerUpload from "./pages/NiPartnerUpload";
 import TrackingPage from "./pages/TrackingPage";
 import ScanPage from "./pages/ScanPage";
@@ -226,6 +227,7 @@ function App() {
               <Route path="/receiver-availability/:id" element={<ReceiverAvailability />} />
               <Route path="/repair-offer/:id" element={<RepairOffer />} />
               <Route path="/inspection-approval/:id" element={<InspectionApproval />} />
+              <Route path="/inspection-offer/:token" element={<InspectionOffer />} />
               <Route path="/ni-partner/:orderId" element={<NiPartnerUpload />} />
 
               <Route path="/bulk-availability" element={
