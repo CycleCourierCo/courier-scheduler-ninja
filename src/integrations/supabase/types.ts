@@ -4319,6 +4319,37 @@ export type Database = {
         }
         Relationships: []
       }
+      invoice_reminder_contacts: {
+        Row: {
+          created_at: string
+          customer_key: string
+          customer_name: string
+          phone: string
+          qb_customer_id: string | null
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          customer_key: string
+          customer_name: string
+          phone: string
+          qb_customer_id?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          created_at?: string
+          customer_key?: string
+          customer_name?: string
+          phone?: string
+          qb_customer_id?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
       kb_article_versions: {
         Row: {
           article_id: string

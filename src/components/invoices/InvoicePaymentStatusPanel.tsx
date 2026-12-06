@@ -172,7 +172,7 @@ export default function InvoicePaymentStatusPanel() {
           <Button variant="outline" size="sm" onClick={downloadCsv} disabled={total === 0}>
             <Download className="mr-2 h-4 w-4" /> CSV
           </Button>
-          {overdue.length > 0 && <InvoiceChaseAllButton />}
+          {all.length > 0 && <InvoiceChaseAllButton />}
         </div>
 
         {isLoading ? (
