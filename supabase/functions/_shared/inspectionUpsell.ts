@@ -56,3 +56,9 @@ export function nextUpsellStage(o: UpsellOrderFacts, offer: UpsellOfferFacts | n
 }
 
 export const normaliseEmail = (e: unknown) => String(e ?? "").trim().toLowerCase();
+
+/** Offer emails only go out between 08:00 and 20:00 UK time. */
+export function withinUpsellSendHours(nowMs: number): boolean {
+  const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/London", hour: "2-digit", hourCycle: "h23" }).format(new Date(nowMs)));
+  return hour >= 8 && hour < 20;
+}

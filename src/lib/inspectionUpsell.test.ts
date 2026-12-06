@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nextUpsellStage, upsellBlockedReason, UPSELL_PRICE_GROSS, UPSELL_PRICE_NET } from "../../supabase/functions/_shared/inspectionUpsell";
+import { withinUpsellSendHours, nextUpsellStage, upsellBlockedReason, UPSELL_PRICE_GROSS, UPSELL_PRICE_NET } from "../../supabase/functions/_shared/inspectionUpsell";
 
 const base = { shopify_order_id: "123", status: "collection_scheduled", receiver: { email: "buyer@example.com" }, scheduled_pickup_date: "2026-12-08T09:00:00Z" };
 const now = Date.parse("2026-12-10T12:00:00Z");
@@ -40,5 +40,12 @@ describe("buyer Inspect and Service offer", () => {
 
   it("only applies to website orders", () => {
     expect(upsellBlockedReason({ ...base, shopify_order_id: null })).toBe("not_website_order");
+  });
+
+  it("only sends between 8am and 8pm UK time", () => {
+    expect(withinUpsellSendHours(Date.parse("2026-12-07T07:59:00Z"))).toBe(false);
+    expect(withinUpsellSendHours(Date.parse("2026-12-07T08:10:00Z"))).toBe(true);
+    expect(withinUpsellSendHours(Date.parse("2026-12-06T21:10:00Z"))).toBe(false);
+    expect(withinUpsellSendHours(Date.parse("2026-07-01T07:10:00Z"))).toBe(true); // 08:10 BST
   });
 });

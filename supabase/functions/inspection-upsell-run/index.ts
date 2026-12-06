@@ -5,7 +5,7 @@ import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 import { z } from "npm:zod@3.23.8";
 import { identifyCaller } from "../_shared/staffAuth.ts";
-import { nextUpsellStage, normaliseEmail, type UpsellStage } from "../_shared/inspectionUpsell.ts";
+import { nextUpsellStage, normaliseEmail, withinUpsellSendHours, type UpsellStage } from "../_shared/inspectionUpsell.ts";
 import { buildUpsellEmail } from "../_shared/inspectionUpsellEmail.ts";
 
 const json = (b: unknown, status = 200) =>
@@ -107,6 +107,7 @@ Deno.serve(async (req) => {
     }
     return json({ dry_run: true, ...counts });
   }
+  if (!withinUpsellSendHours(now)) return json({ ...counts, waiting_for_send_hours: true });
 
   for (const { o, stage } of due) {
     if (counts.sent >= MAX_SENDS_PER_RUN) break;
