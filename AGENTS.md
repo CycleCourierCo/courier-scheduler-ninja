@@ -50,7 +50,6 @@
 
 - Fleet inspections finalise only from a draft with every expected check; the database derives the result so direct writes can't skip checks.
 - Inspection reports: staff or booking owner only; public decisions refresh them server-side. Foam photos: service-only, rate-limited postcode check.
-- IoM rules: _shared/iomRoutes.ts.
 - Isle of Man reuses the Northern Ireland ferry flow: orders.is_northern_ireland means 'ferry order' and orders.ferry_region (northern_ireland|isle_of_man) picks partner, surcharge and wording via ferryPartnerFor/ferryRegionOf/localiseFerryText (client utils + _shared/northernIreland.ts) — one flow, no duplicated pipeline.
 - Instant-response matching, confidence and auto-send rules live only in supabase/functions/_shared/cannedConfidence.ts (used by the inbox, cs-auto-reply and Vitest); staff outcomes go to cs_canned_usage and database triggers enforce the live-mode threshold and auto-switch-off — so the browser can't send what the server wouldn't, and every path is covered.
 - Shipday leg eligibility lives only in _shared/shipdayLegRules.ts (never cancelled; failed only once re-dayed or sent from a route); route "Add all to Shipday" re-reads orders/days at click time (src/lib/shipdayRoutePush.ts) so failed jobs aren't auto-resent and late-added stops aren't skipped.
