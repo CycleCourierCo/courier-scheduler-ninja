@@ -2023,6 +2023,75 @@ export type Database = {
           },
         ]
       }
+      delivery_ratings: {
+        Row: {
+          claimed_at: string | null
+          comment: string | null
+          commented_at: string | null
+          contact_hash: string | null
+          created_at: string
+          delivered_at: string
+          driver_name: string | null
+          due_at: string
+          email_sent_at: string | null
+          escalated_at: string | null
+          order_id: string
+          rated_at: string | null
+          rating: number | null
+          skipped_reason: string | null
+          token: string
+          updated_at: string
+          whatsapp_sent_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          claimed_at?: string | null
+          comment?: string | null
+          commented_at?: string | null
+          contact_hash?: string | null
+          created_at?: string
+          delivered_at?: string
+          driver_name?: string | null
+          due_at: string
+          email_sent_at?: string | null
+          escalated_at?: string | null
+          order_id: string
+          rated_at?: string | null
+          rating?: number | null
+          skipped_reason?: string | null
+          token?: string
+          updated_at?: string
+          whatsapp_sent_at?: string | null
+        }
+        Update: {
+          claimed_at?: string | null
+          comment?: string | null
+          commented_at?: string | null
+          contact_hash?: string | null
+          created_at?: string
+          delivered_at?: string
+          driver_name?: string | null
+          due_at?: string
+          email_sent_at?: string | null
+          escalated_at?: string | null
+          order_id?: string
+          rated_at?: string | null
+          rating?: number | null
+          skipped_reason?: string | null
+          token?: string
+          updated_at?: string
+          whatsapp_sent_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "delivery_ratings_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: true
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       difficult_areas: {
         Row: {
           active: boolean
@@ -9187,6 +9256,10 @@ export type Database = {
         Args: { p_from: string; p_to: string }
         Returns: Json
       }
+      delivery_ratings_data: {
+        Args: { p_from: string; p_to: string }
+        Returns: Json
+      }
       demand_forecast_data: { Args: { p_week_start: string }; Returns: Json }
       difficult_areas_geojson: {
         Args: Record<PropertyKey, never>
@@ -9566,6 +9639,10 @@ export type Database = {
         Returns: undefined
       }
       invoke_custom_email_dispatch: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      invoke_delivery_rating_run: {
         Args: Record<PropertyKey, never>
         Returns: undefined
       }

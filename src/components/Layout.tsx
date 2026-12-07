@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { ScanLine, Truck, LogOut, User, Menu, X, Shield, Home, BarChart3, FileText, Mail, Phone, Facebook, Instagram, ExternalLink, Key, Package, Package2, Calendar, CalendarClock, CalendarOff, Users, Clock, TrendingUp, Webhook, Wrench, PoundSterling, Megaphone, Upload, Warehouse, Fuel, Car, ShieldAlert, Inbox, CheckSquare, BookOpen, Store, ClipboardCheck, Lock, Boxes, KanbanSquare, Plug , MessageSquare, LineChart } from "lucide-react";
+import { ScanLine, Truck, LogOut, User, Menu, X, Shield, Home, BarChart3, FileText, Mail, Phone, Facebook, Instagram, ExternalLink, Key, Package, Package2, Calendar, CalendarClock, CalendarOff, Users, Clock, TrendingUp, Webhook, Wrench, PoundSterling, Megaphone, Upload, Warehouse, Fuel, Car, ShieldAlert, Inbox, CheckSquare, BookOpen, Store, ClipboardCheck, Lock, Boxes, KanbanSquare, Plug , MessageSquare, LineChart, Star } from "lucide-react";
 import NoticeBanner from "./NoticeBanner";
 import OverdueInvoiceBanner from "./OverdueInvoiceBanner";
 import FuelPriceReminderBanner from "./fuel/FuelPriceReminderBanner";
@@ -98,6 +98,7 @@ const ADMIN_MENU_SECTIONS: AdminMenuSection[] = [
       { to: "/route-profitability", label: "Route Profitability", icon: TrendingUp },
       { to: "/mechanic-profitability", label: "Mechanic Profitability", icon: Wrench },
       { to: "/customer-profitability", label: "Customer Profitability", icon: PoundSterling },
+      { to: "/delivery-ratings", label: "Delivery Ratings", icon: Star },
     ],
   },
   {

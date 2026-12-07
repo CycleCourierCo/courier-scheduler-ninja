@@ -1,7 +1,7 @@
 import type { ComponentType } from "react";
 import type { UserRole } from "@/types/user";
 import { ScanLine,
-  Home, Package, Package2, Upload, Truck, FileText, PoundSterling, Calendar, CalendarClock,
+  Home, Package, Package2, Upload, Truck, FileText, PoundSterling, Star, Calendar, CalendarClock,
   ClipboardCheck, Warehouse, Clock, Wrench, Car, Fuel, ShieldAlert, Boxes,
   BarChart3, TrendingUp, Inbox, CheckSquare, Megaphone, Mail, BookOpen, User, Users,
   Shield, CalendarOff, Key, Webhook, Store, Lock, KanbanSquare, MapPin,
@@ -114,6 +114,8 @@ export const APP_ROUTES: AppRoute[] = [
   { key: "mechanic-profitability", path: "/mechanic-profitability", label: "Mechanic Profitability", section: "Insight", icon: Wrench,
     defaultRoles: [] },
   { key: "customer-profitability", path: "/customer-profitability", label: "Customer Profitability", section: "Insight", icon: PoundSterling,
+    defaultRoles: [] },
+  { key: "delivery-ratings", path: "/delivery-ratings", label: "Delivery Ratings", section: "Insight", icon: Star,
     defaultRoles: [] },
 
   // Comms

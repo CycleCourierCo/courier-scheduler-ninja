@@ -13,6 +13,7 @@ export const PERSONAL_DATA_REGISTRY: PersonalDataEntry[] = [
   { table: "timeslips", find: "trained_driver_id (the driver a trainer's training timeslip was for)", erasure: "anonymise", reason: "Link is cleared when the trained driver is removed; the trainer's pay record is kept." },
   { table: "invoice_reminder_contacts", find: "customer_name / qb_customer_id (QuickBooks customer), phone", erasure: "delete", reason: "Only used to send payment reminders; delete when the customer asks or the account closes." },
   { table: "inspection_upsell_offers", find: "order_id → orders.receiver.email", erasure: "delete", reason: "Removed with the order (cascade)." },
+  { table: "delivery_ratings", find: "order_id → orders.receiver (email / phone); contact_hash = sha256(email or phone digits)", erasure: "delete", reason: "Removed with the order (cascade). Rating and comment can be deleted on request without affecting the order." },
   { table: "bike_category_exports", find: "CSV files in bike-category-exports bucket: Customer column = booking account name", erasure: "retain", reason: "Files purge after 12 months; account names only, no sender or receiver details." },
   { table: "marketing_email_optouts", find: "email_hash = sha256(lower(trim(email)))", erasure: "retain", reason: "Hash only; kept so the opt-out is honoured." },
 ];
