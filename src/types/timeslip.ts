@@ -37,7 +37,17 @@ export interface Timeslip {
   approved_at: string | null;
   approved_by: string | null;
   admin_notes: string | null;
-  
+
+  quickbooks_bill_id?: string | null;
+  quickbooks_bill_number?: string | null;
+  quickbooks_bill_url?: string | null;
+  quickbooks_bill_amount?: number | null;
+  quickbooks_bill_error?: string | null;
+
+  /** A trainer's extra timeslip for a day spent training another driver. */
+  is_training?: boolean;
+  trained_driver_id?: string | null;
+  training_source_timeslip_id?: string | null;
 
   
   // Route profitability

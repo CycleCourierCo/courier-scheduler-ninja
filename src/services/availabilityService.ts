@@ -261,6 +261,8 @@ export const updateSenderAvailability = async (orderId: string, dates: Date[], n
         toast.error("That postcode doesn't match the one on this order. Please check and try again.");
       } else if ((error as any).message?.toLowerCase().includes("too many")) {
         toast.error("Too many attempts. Please wait a few minutes and try again.");
+      } else if ((error as any).message?.toLowerCase().includes("tomorrow")) {
+        toast.error("Please choose dates from tomorrow onwards.");
       }
       return null;
     }
@@ -319,6 +321,8 @@ export const updateReceiverAvailability = async (orderId: string, dates: Date[],
         toast.error("That postcode doesn't match the one on this order. Please check and try again.");
       } else if ((error as any).message?.toLowerCase().includes("too many")) {
         toast.error("Too many attempts. Please wait a few minutes and try again.");
+      } else if ((error as any).message?.toLowerCase().includes("tomorrow")) {
+        toast.error("Please choose dates from tomorrow onwards.");
       }
       return null;
     }

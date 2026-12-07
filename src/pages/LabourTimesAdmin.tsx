@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { RowActionsMenu, TableEmptyRow, TableErrorRow, TableSkeletonRows } from "@/components/ui/table-states";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -345,22 +345,16 @@ export default function LabourTimesAdmin() {
                         {availableColumns.filter((c) => visibleCols.has(c.key)).map((c) => (
                           <TableHead key={c.key}>{c.label}</TableHead>
                         ))}
-                        {isAdmin && <TableHead className="w-10" />}
+                        {isAdmin && <TableHead className="w-10"><span className="sr-only">Actions</span></TableHead>}
                       </TableRow>
                     </TableHeader>
                     <TableBody>
                       {listQuery.isLoading ? (
-                        <TableRow>
-                          <TableCell colSpan={visibleCols.size + (isAdmin ? 1 : 0)} className="py-10 text-center text-muted-foreground">
-                            <Loader2 className="inline h-4 w-4 animate-spin mr-2" /> Loading…
-                          </TableCell>
-                        </TableRow>
+                        <TableSkeletonRows columns={visibleCols.size + (isAdmin ? 1 : 0)} rows={12} />
+                      ) : listQuery.isError ? (
+                        <TableErrorRow colSpan={visibleCols.size + (isAdmin ? 1 : 0)} message="Repair times didn't load." onRetry={() => listQuery.refetch()} />
                       ) : listQuery.data?.rows.length === 0 ? (
-                        <TableRow>
-                          <TableCell colSpan={visibleCols.size + (isAdmin ? 1 : 0)} className="py-10 text-center text-muted-foreground">
-                            No results
-                          </TableCell>
-                        </TableRow>
+                        <TableEmptyRow colSpan={visibleCols.size + (isAdmin ? 1 : 0)}>No repairs match these filters.</TableEmptyRow>
                       ) : (
                         listQuery.data?.rows.map((row) => (
                           <TableRow
@@ -375,18 +369,13 @@ export default function LabourTimesAdmin() {
                             ))}
                             {isAdmin && (
                               <TableCell onClick={(e) => e.stopPropagation()}>
-                                <DropdownMenu>
-                                  <DropdownMenuTrigger asChild>
-                                    <Button variant="ghost" size="icon"><MoreHorizontal className="h-4 w-4" /></Button>
-                                  </DropdownMenuTrigger>
-                                  <DropdownMenuContent align="end">
-                                    <DropdownMenuItem onClick={() => openEdit(row)}>Edit</DropdownMenuItem>
-                                    <DropdownMenuItem
-                                      className="text-destructive"
-                                      onClick={() => setPendingDelete(row)}
-                                    >Delete</DropdownMenuItem>
-                                  </DropdownMenuContent>
-                                </DropdownMenu>
+                                <RowActionsMenu
+                                  recordName={String((row as any).repair_name ?? "this repair")}
+                                  actions={[
+                                    { label: "Edit", onSelect: () => openEdit(row) },
+                                    { label: "Delete", destructive: true, onSelect: () => setPendingDelete(row) },
+                                  ]}
+                                />
                               </TableCell>
                             )}
                           </TableRow>
@@ -428,49 +417,41 @@ export default function LabourTimesAdmin() {
                   <TableHeader>
                     <TableRow>
                       <TableHead>Modifier</TableHead>
-                      <TableHead>Type</TableHead>
-                      <TableHead>Value</TableHead>
+                      <TableHead>Adjustment</TableHead>
                       <TableHead>Applies to</TableHead>
-                      <TableHead>Notes</TableHead>
-                      {isAdmin && <TableHead className="w-10" />}
+                      {isAdmin && <TableHead className="w-10"><span className="sr-only">Actions</span></TableHead>}
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {multipliersQuery.isLoading ? (
-                      <TableRow>
-                        <TableCell colSpan={isAdmin ? 6 : 5} className="text-center py-6 text-muted-foreground">
-                          <Loader2 className="inline h-4 w-4 animate-spin mr-2" /> Loading…
-                        </TableCell>
-                      </TableRow>
+                      <TableSkeletonRows columns={isAdmin ? 4 : 3} rows={6} lines={2} />
+                    ) : multipliersQuery.isError ? (
+                      <TableErrorRow colSpan={isAdmin ? 4 : 3} message="Multipliers didn't load." onRetry={() => multipliersQuery.refetch()} />
+                    ) : (multipliersQuery.data ?? []).length === 0 ? (
+                      <TableEmptyRow colSpan={isAdmin ? 4 : 3}>No multipliers set up yet.</TableEmptyRow>
                     ) : (multipliersQuery.data ?? []).map((row) => (
                       <TableRow
                         key={row.modifier}
                         className={isAdmin ? "cursor-pointer" : ""}
                         onClick={isAdmin ? () => { setMultiplierRow(row); setMultiplierOpen(true); } : undefined}
                       >
-                        <TableCell className="font-medium">{row.modifier}</TableCell>
                         <TableCell>
-                          <Badge variant="secondary">{row.adjustment_type}</Badge>
+                          <span className="font-medium">{row.modifier}</span>
+                          {row.notes && <span className="block max-w-md text-xs text-muted-foreground">{row.notes}</span>}
                         </TableCell>
-                        <TableCell>
+                        <TableCell className="whitespace-nowrap">
                           {row.adjustment_type === "percent" ? `${row.value}%` : `${row.value} min`}
                         </TableCell>
-                        <TableCell className="max-w-xs truncate">{row.applies_to ?? ""}</TableCell>
-                        <TableCell className="max-w-md truncate">{row.notes ?? ""}</TableCell>
+                        <TableCell className="max-w-xs">{row.applies_to ?? ""}</TableCell>
                         {isAdmin && (
                           <TableCell onClick={(e) => e.stopPropagation()}>
-                            <DropdownMenu>
-                              <DropdownMenuTrigger asChild>
-                                <Button variant="ghost" size="icon"><MoreHorizontal className="h-4 w-4" /></Button>
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent align="end">
-                                <DropdownMenuItem onClick={() => { setMultiplierRow(row); setMultiplierOpen(true); }}>Edit</DropdownMenuItem>
-                                <DropdownMenuItem
-                                  className="text-destructive"
-                                  onClick={() => setPendingMultiplierDelete(row)}
-                                >Delete</DropdownMenuItem>
-                              </DropdownMenuContent>
-                            </DropdownMenu>
+                            <RowActionsMenu
+                              recordName={row.modifier}
+                              actions={[
+                                { label: "Edit", onSelect: () => { setMultiplierRow(row); setMultiplierOpen(true); } },
+                                { label: "Delete", destructive: true, onSelect: () => setPendingMultiplierDelete(row) },
+                              ]}
+                            />
                           </TableCell>
                         )}
                       </TableRow>

@@ -9,7 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
-import { Shield, CheckCircle, XCircle, ExternalLink, Building, Clock, Filter } from "lucide-react";
+import { Shield, CheckCircle, XCircle, ExternalLink, Building, Clock, Filter, Loader2 } from "lucide-react";
 import { sendAccountApprovalEmail } from "@/services/emailService";
 import { 
   Select,
@@ -37,6 +37,10 @@ import {
 
 import BusinessAccountsMap from "@/components/admin/BusinessAccountsMap";
 import { hasRole } from "@/lib/roles";
+import { useSearchParams } from "react-router-dom";
+import { directoryWindow } from "@/lib/directoryPaging";
+import { DirectoryPager, PAGE_SIZES } from "@/components/user-management/DirectoryContacts";
+import { RowActionsMenu, TableError, TableSkeleton } from "@/components/ui/table-states";
 
 // Define the type for the business account data
 interface BusinessAccount {
@@ -63,8 +67,18 @@ interface BusinessAccount {
 const AccountApprovals = () => {
   const [businessAccounts, setBusinessAccounts] = useState<BusinessAccount[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [processingAccountIds, setProcessingAccountIds] = useState<string[]>([]);
-  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const setParams = (patch: Record<string, string | null>) =>
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      Object.entries(patch).forEach(([k, v]) => (v === null ? next.delete(k) : next.set(k, v)));
+      return next;
+    }, { replace: true });
+  const statusFilter = ["pending", "approved", "rejected"].includes(searchParams.get("status") || "") ? (searchParams.get("status") as string) : "all";
+  const setStatusFilter = (v: string) => setParams({ status: v === "all" ? null : v, page: null });
+  const pageSize = PAGE_SIZES.includes(Number(searchParams.get("size"))) ? Number(searchParams.get("size")) : 25;
   const [backfillOpen, setBackfillOpen] = useState(false);
   const [backfilling, setBackfilling] = useState(false);
   const { userProfile } = useAuth();
@@ -78,6 +92,7 @@ const AccountApprovals = () => {
   const fetchBusinessAccounts = async () => {
     try {
       setIsLoading(true);
+      setLoadFailed(false);
       console.log("Fetching business accounts...");
       
       const { data, error } = await supabase.rpc('get_business_accounts_for_admin');
@@ -93,6 +108,7 @@ const AccountApprovals = () => {
       setBusinessAccounts(data || []);
     } catch (error) {
       console.error("Error fetching business accounts:", error);
+      setLoadFailed(true);
       toast.error("Could not load business accounts");
     } finally {
       setIsLoading(false);
@@ -262,6 +278,13 @@ const AccountApprovals = () => {
     if (statusFilter === "rejected") return account.account_status === "rejected" || account.account_status === "suspended";
     return true;
   });
+  const win = directoryWindow({
+    page: Math.max(1, parseInt(searchParams.get("page") || "1", 10) || 1),
+    size: pageSize,
+    userCount: filteredAccounts.length,
+    contactCount: 0,
+  });
+  const pageAccounts = filteredAccounts.slice(win.userFrom, win.userTo);
 
   return (
     <Layout>
@@ -308,7 +331,7 @@ const AccountApprovals = () => {
               </Select>
             </div>
 
-            <div className="flex items-center gap-4">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
               <Button
                 variant="outline"
                 size="sm"
@@ -322,140 +345,126 @@ const AccountApprovals = () => {
                 )}
               </Button>
               <div className="text-sm text-muted-foreground">
-                Showing {filteredAccounts.length} of {businessAccounts.length} accounts
+                {filteredAccounts.length} of {businessAccounts.length} accounts
               </div>
             </div>
           </div>
           
           <CardContent>
             {isLoading ? (
-              <div className="flex justify-center p-6">
-                <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-primary"></div>
-              </div>
-            ) : filteredAccounts.length === 0 ? (
+              <TableSkeleton headers={["Company", "Contact", "Address", ""]} rows={8} lines={2} />
+            ) : loadFailed ? (<TableError message="Business accounts didn't load." onRetry={fetchBusinessAccounts} />) : filteredAccounts.length === 0 ? (
               <div className="text-center p-6 text-muted-foreground">
                 {statusFilter === "all" 
                   ? "No business accounts found" 
                   : `No ${statusFilter} business accounts found`}
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <Table>
+              <div>
+                <Table className="table-stack md:table-fixed">
                   <TableHeader>
                     <TableRow>
                       <TableHead>Company</TableHead>
                       <TableHead>Contact</TableHead>
-                      <TableHead>Address</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead className="text-right">Actions</TableHead>
+                      <TableHead className="md:w-[22%]">Address</TableHead>
+                      <TableHead className="text-right md:w-[260px]"><span className="sr-only">Actions</span></TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {filteredAccounts.map((account) => (
-                      <TableRow key={account.id}>
-                        <TableCell>
-                          <div className="font-medium">{account.company_name || "N/A"}</div>
-                          {account.website && (
-                            <a 
-                              href={account.website.startsWith('http') ? account.website : `https://${account.website}`}
-                              target="_blank" 
-                              rel="noopener noreferrer"
-                              className="text-xs text-muted-foreground flex items-center hover:underline mt-1"
-                            >
-                              {account.website} <ExternalLink size={12} className="ml-1" />
-                            </a>
-                          )}
-                          <div className="text-xs text-muted-foreground mt-1">
-                            Created: {new Date(account.created_at).toLocaleDateString()}
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          <div>{account.name}</div>
-                          <div className="text-xs text-muted-foreground">{account.email}</div>
-                          {account.phone && (
-                            <div className="text-xs text-muted-foreground">{account.phone}</div>
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          {account.address_line_1 ? (
-                            <div className="text-xs">
-                              <div>{account.address_line_1}</div>
-                              {account.address_line_2 && <div>{account.address_line_2}</div>}
-                              <div>
-                                {account.city}{account.postal_code ? `, ${account.postal_code}` : ''}
+                    {pageAccounts.map((account) => {
+                      const status = account.account_status || "pending";
+                      const busy = isProcessing(account.id);
+                      const recordName = account.company_name || account.name || account.email;
+                      return (
+                        <TableRow key={account.id}>
+                          <TableCell className="break-words [overflow-wrap:anywhere]">
+                            <div className="font-medium">{account.company_name || "N/A"}</div>
+                            {account.website && (
+                              <a
+                                href={account.website.startsWith('http') ? account.website : `https://${account.website}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-xs text-muted-foreground block break-all hover:underline mt-1"
+                              >
+                                {account.website} <ExternalLink size={12} className="ml-1 inline" />
+                              </a>
+                            )}
+                            <div className="text-xs text-muted-foreground mt-1">
+                              Applied {new Date(account.created_at).toLocaleDateString("en-GB")}
+                              {status !== "pending" && status !== "approved" && (
+                                <span className="ml-2 font-medium text-destructive">· {status === "suspended" ? "Suspended" : "Rejected"}</span>
+                              )}
+                            </div>
+                          </TableCell>
+                          <TableCell data-label="Contact" className="[overflow-wrap:anywhere]">
+                            <div>{account.name}</div>
+                            <div className="text-xs text-muted-foreground break-all">{account.email}</div>
+                            {account.phone && (
+                              <div className="text-xs text-muted-foreground">{account.phone}</div>
+                            )}
+                          </TableCell>
+                          <TableCell data-label="Address" className="[overflow-wrap:anywhere]">
+                            {account.address_line_1 ? (
+                              <div className="text-xs">
+                                <div>{account.address_line_1}</div>
+                                {account.address_line_2 && <div>{account.address_line_2}</div>}
+                                <div>
+                                  {account.city}{account.postal_code ? `, ${account.postal_code}` : ''}
+                                </div>
                               </div>
-                            </div>
-                          ) : (
-                            <span className="text-xs text-muted-foreground">No address provided</span>
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          {getStatusBadge(account.account_status || '')}
-                        </TableCell>
-                        <TableCell className="text-right">
-                          {account.account_status === 'pending' || !account.account_status ? (
-                            <div className="space-x-2">
-                              <Button 
-                                variant="ghost" 
-                                size="sm" 
-                                className="text-green-600"
-                                onClick={() => approveAccount(account.id)}
-                                disabled={isProcessing(account.id)}
-                              >
-                                {isProcessing(account.id) ? (
-                                  <><span className="animate-spin mr-1">◌</span> Processing</>
-                                ) : (
-                                  <><CheckCircle size={16} className="mr-1" /> Approve</>
-                                )}
-                              </Button>
-                              <Button 
-                                variant="ghost" 
-                                size="sm" 
-                                className="text-red-600"
-                                onClick={() => rejectAccount(account.id)}
-                                disabled={isProcessing(account.id)}
-                              >
-                                {isProcessing(account.id) ? (
-                                  <><span className="animate-spin mr-1">◌</span> Processing</>
-                                ) : (
-                                  <><XCircle size={16} className="mr-1" /> Reject</>
-                                )}
-                              </Button>
-                            </div>
-                          ) : account.account_status === 'approved' ? (
-                            <Button 
-                              variant="ghost" 
-                              size="sm" 
-                              className="text-red-600" 
-                              onClick={() => rejectAccount(account.id)}
-                              disabled={isProcessing(account.id)}
-                            >
-                              {isProcessing(account.id) ? (
-                                <><span className="animate-spin mr-1">◌</span> Processing</>
-                              ) : (
-                                <><XCircle size={16} className="mr-1" /> Revoke</>
-                              )}
-                            </Button>
-                          ) : (
-                            <Button 
-                              variant="ghost" 
-                              size="sm" 
-                              className="text-green-600" 
-                              onClick={() => approveAccount(account.id)}
-                              disabled={isProcessing(account.id)}
-                            >
-                              {isProcessing(account.id) ? (
-                                <><span className="animate-spin mr-1">◌</span> Processing</>
-                              ) : (
-                                <><CheckCircle size={16} className="mr-1" /> Approve</>
-                              )}
-                            </Button>
-                          )}
-                        </TableCell>
-                      </TableRow>
-                    ))}
+                            ) : (
+                              <span className="text-xs text-muted-foreground">No address provided</span>
+                            )}
+                          </TableCell>
+                          <TableCell data-actions className="text-right overflow-visible">
+                            {status === "pending" ? (
+                              <>
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  className="min-w-24"
+                                  aria-label={`Approve ${recordName}`}
+                                  onClick={() => approveAccount(account.id)}
+                                  disabled={busy}
+                                >
+                                  {busy ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <CheckCircle className="mr-1 h-4 w-4 text-status-done" />}
+                                  Approve
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className="ml-1"
+                                  aria-label={`Reject ${recordName}`}
+                                  onClick={() => rejectAccount(account.id)}
+                                  disabled={busy}
+                                >
+                                  <XCircle className="mr-1 h-4 w-4 text-destructive" /> Reject
+                                </Button>
+                              </>
+                            ) : busy ? (
+                              <Loader2 className="ml-auto h-4 w-4 animate-spin text-muted-foreground" aria-label="Saving" />
+                            ) : (
+                              <RowActionsMenu
+                                recordName={recordName}
+                                actions={
+                                  status === "approved"
+                                    ? [{ label: "Revoke approval", icon: XCircle, destructive: true, onSelect: () => rejectAccount(account.id) }]
+                                    : [{ label: "Approve account", icon: CheckCircle, onSelect: () => approveAccount(account.id) }]
+                                }
+                              />
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
                   </TableBody>
                 </Table>
+                <DirectoryPager
+                  win={win}
+                  size={pageSize}
+                  onPage={(p) => setParams({ page: p <= 1 ? null : String(p) })}
+                  onSize={(s) => setParams({ size: s === 25 ? null : String(s), page: null })}
+                />
               </div>
             )}
           </CardContent>

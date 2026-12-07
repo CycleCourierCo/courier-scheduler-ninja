@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { TableEmptyRow, TableErrorRow, TableSkeletonRows } from "@/components/ui/table-states";
 import { useQuery } from "@tanstack/react-query";
 import { format, parseISO } from "date-fns";
 import {
@@ -71,7 +72,7 @@ const IntegrationsSection = () => {
   const [days, setDays] = useState<number>(7);
   const range = useMemo(() => buildRange(days), [days]);
 
-  const { data: rows = [], isLoading } = useQuery({
+  const { data: rows = [], isLoading, isError, refetch } = useQuery({
     queryKey: ["integrationCallLogs", days],
     queryFn: () => fetchIntegrationCallLogs(range),
   });
@@ -105,7 +106,7 @@ const IntegrationsSection = () => {
           title="Total calls"
           value={totals.total.toLocaleString()}
           icon={Activity}
-          description={isLoading ? "Loading…" : "Outbound + inbound"}
+          description="Outbound + inbound"
         />
         <StatsCard
           title="Outbound"
@@ -199,12 +200,12 @@ const IntegrationsSection = () => {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {providers.length === 0 && (
-                    <TableRow>
-                      <TableCell colSpan={5} className="text-center text-sm text-muted-foreground">
-                        {isLoading ? "Loading…" : "No integration traffic recorded yet."}
-                      </TableCell>
-                    </TableRow>
+                  {isLoading ? (
+                    <TableSkeletonRows columns={5} rows={5} />
+                  ) : isError ? (
+                    <TableErrorRow colSpan={5} message="Provider health didn't load." onRetry={() => refetch()} />
+                  ) : providers.length === 0 && (
+                    <TableEmptyRow colSpan={5}>No integration traffic recorded yet.</TableEmptyRow>
                   )}
                   {providers.map((p) => (
                     <TableRow key={p.provider}>
@@ -244,12 +245,12 @@ const IntegrationsSection = () => {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {operations.length === 0 && (
-                    <TableRow>
-                      <TableCell colSpan={5} className="text-center text-sm text-muted-foreground">
-                        {isLoading ? "Loading…" : "Nothing to show yet."}
-                      </TableCell>
-                    </TableRow>
+                  {isLoading ? (
+                    <TableSkeletonRows columns={5} rows={5} />
+                  ) : isError ? (
+                    <TableErrorRow colSpan={5} message="Busiest operations didn't load." onRetry={() => refetch()} />
+                  ) : operations.length === 0 && (
+                    <TableEmptyRow colSpan={5}>Nothing to show yet.</TableEmptyRow>
                   )}
                   {operations.map((o) => (
                     <TableRow key={`${o.provider}-${o.operation}`}>
@@ -285,13 +286,13 @@ const IntegrationsSection = () => {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {failures.length === 0 && (
-                  <TableRow>
-                    <TableCell colSpan={6} className="text-center text-sm text-muted-foreground">
-                      {isLoading ? "Loading…" : "No failures in this period."}
-                    </TableCell>
-                  </TableRow>
-                )}
+                {isLoading ? (
+                    <TableSkeletonRows columns={6} rows={5} />
+                  ) : isError ? (
+                    <TableErrorRow colSpan={6} message="Recent failures didn't load." onRetry={() => refetch()} />
+                  ) : failures.length === 0 && (
+                    <TableEmptyRow colSpan={6}>No failures in this period.</TableEmptyRow>
+                  )}
                 {failures.map((f) => (
                   <TableRow key={f.id}>
                     <TableCell className="text-xs text-muted-foreground whitespace-nowrap">

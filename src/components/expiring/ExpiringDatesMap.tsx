@@ -12,18 +12,22 @@ export interface MapLeg {
   legType: "collection" | "delivery";
   dates: string[];
   daysLeft: number;
+  /** Largest hole between chosen dates, in bookable days (0 = none). */
+  worstGap?: number;
   lat: number;
   lng: number;
 }
 
-const colourFor = (daysLeft: number): MarkerColour =>
-  daysLeft < 0 ? "red" : daysLeft === 0 ? "orange" : daysLeft === 1 ? "gold" : "blue";
+// Awkward-date jobs that are not also about to expire get their own colour.
+const colourFor = (daysLeft: number, worstGap = 0): MarkerColour =>
+  daysLeft > 3 && worstGap > 0 ? "violet" : daysLeft < 0 ? "red" : daysLeft === 0 ? "orange" : daysLeft === 1 ? "gold" : "blue";
 
 const LEGEND: { colour: MarkerColour; hex: string; label: string }[] = [
   { colour: "red", hex: "#CB2B3E", label: "Expired" },
   { colour: "orange", hex: "#CB8427", label: "Last date today" },
   { colour: "gold", hex: "#FFD326", label: "Last date tomorrow" },
   { colour: "blue", hex: "#2A81CB", label: "Last date in 2–3 days" },
+  { colour: "violet", hex: "#9C2BCB", label: "Awkward dates" },
 ];
 
 const FitBounds = ({ points }: { points: [number, number][] }) => {
@@ -91,7 +95,7 @@ const ExpiringDatesMap = ({ legs }: { legs: MapLeg[] }) => {
             <Marker
               key={leg.key}
               position={[leg.lat, leg.lng]}
-              icon={colouredMarkerIcon(colourFor(leg.daysLeft))}
+              icon={colouredMarkerIcon(colourFor(leg.daysLeft, leg.worstGap))}
             >
               <Popup>
                 <div className="min-w-[180px]">
@@ -104,6 +108,11 @@ const ExpiringDatesMap = ({ legs }: { legs: MapLeg[] }) => {
                     {leg.legType === "collection" ? "Collection" : "Delivery"} ·{" "}
                     {urgencyText(leg.daysLeft)}
                   </p>
+                  {(leg.worstGap ?? 0) > 0 && (
+                    <p className="mt-1 text-xs font-medium">
+                      Awkward dates · {leg.worstGap} days missed between dates
+                    </p>
+                  )}
                   <p className="mt-1 text-xs text-muted-foreground">
                     {leg.dates.map(formatDay).join(" · ")}
                   </p>

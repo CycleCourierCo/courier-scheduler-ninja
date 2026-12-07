@@ -619,6 +619,49 @@ export type Database = {
           },
         ]
       }
+      bike_category_exports: {
+        Row: {
+          bike_count: number
+          created_at: string
+          emailed_at: string | null
+          error: string | null
+          file_path: string | null
+          id: string
+          order_count: number
+          status: string
+          updated_at: string
+          week_end: string
+          week_start: string
+        }
+        ComputedFields: never
+        Insert: {
+          bike_count?: number
+          created_at?: string
+          emailed_at?: string | null
+          error?: string | null
+          file_path?: string | null
+          id?: string
+          order_count?: number
+          status?: string
+          updated_at?: string
+          week_end: string
+          week_start: string
+        }
+        Update: {
+          bike_count?: number
+          created_at?: string
+          emailed_at?: string | null
+          error?: string | null
+          file_path?: string | null
+          id?: string
+          order_count?: number
+          status?: string
+          updated_at?: string
+          week_end?: string
+          week_start?: string
+        }
+        Relationships: []
+      }
       bike_type_spaces: {
         Row: {
           bike_type: string
@@ -1975,6 +2018,75 @@ export type Database = {
             foreignKeyName: "delivery_proofs_order_id_fkey"
             columns: ["order_id"]
             isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      delivery_ratings: {
+        Row: {
+          claimed_at: string | null
+          comment: string | null
+          commented_at: string | null
+          contact_hash: string | null
+          created_at: string
+          delivered_at: string
+          driver_name: string | null
+          due_at: string
+          email_sent_at: string | null
+          escalated_at: string | null
+          order_id: string
+          rated_at: string | null
+          rating: number | null
+          skipped_reason: string | null
+          token: string
+          updated_at: string
+          whatsapp_sent_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          claimed_at?: string | null
+          comment?: string | null
+          commented_at?: string | null
+          contact_hash?: string | null
+          created_at?: string
+          delivered_at?: string
+          driver_name?: string | null
+          due_at: string
+          email_sent_at?: string | null
+          escalated_at?: string | null
+          order_id: string
+          rated_at?: string | null
+          rating?: number | null
+          skipped_reason?: string | null
+          token?: string
+          updated_at?: string
+          whatsapp_sent_at?: string | null
+        }
+        Update: {
+          claimed_at?: string | null
+          comment?: string | null
+          commented_at?: string | null
+          contact_hash?: string | null
+          created_at?: string
+          delivered_at?: string
+          driver_name?: string | null
+          due_at?: string
+          email_sent_at?: string | null
+          escalated_at?: string | null
+          order_id?: string
+          rated_at?: string | null
+          rating?: number | null
+          skipped_reason?: string | null
+          token?: string
+          updated_at?: string
+          whatsapp_sent_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "delivery_ratings_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: true
             referencedRelation: "orders"
             referencedColumns: ["id"]
           },
@@ -4121,6 +4233,63 @@ export type Database = {
           },
         ]
       }
+      inspection_upsell_offers: {
+        Row: {
+          accepted_at: string | null
+          backfilled: boolean
+          booked_sent_at: string | null
+          collected_sent_at: string | null
+          created_at: string
+          depot_sent_at: string | null
+          invoice_error: string | null
+          invoice_id: string | null
+          invoice_number: string | null
+          invoice_started_at: string | null
+          order_id: string
+          token: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          accepted_at?: string | null
+          backfilled?: boolean
+          booked_sent_at?: string | null
+          collected_sent_at?: string | null
+          created_at?: string
+          depot_sent_at?: string | null
+          invoice_error?: string | null
+          invoice_id?: string | null
+          invoice_number?: string | null
+          invoice_started_at?: string | null
+          order_id: string
+          token?: string
+          updated_at?: string
+        }
+        Update: {
+          accepted_at?: string | null
+          backfilled?: boolean
+          booked_sent_at?: string | null
+          collected_sent_at?: string | null
+          created_at?: string
+          depot_sent_at?: string | null
+          invoice_error?: string | null
+          invoice_id?: string | null
+          invoice_number?: string | null
+          invoice_started_at?: string | null
+          order_id?: string
+          token?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "inspection_upsell_offers_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: true
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       integration_call_logs: {
         Row: {
           created_at: string
@@ -4216,6 +4385,37 @@ export type Database = {
           total_amount?: number
           updated_at?: string
           user_id?: string
+        }
+        Relationships: []
+      }
+      invoice_reminder_contacts: {
+        Row: {
+          created_at: string
+          customer_key: string
+          customer_name: string
+          phone: string
+          qb_customer_id: string | null
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          customer_key: string
+          customer_name: string
+          phone: string
+          qb_customer_id?: string | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          created_at?: string
+          customer_key?: string
+          customer_name?: string
+          phone?: string
+          qb_customer_id?: string | null
+          updated_at?: string
+          updated_by?: string | null
         }
         Relationships: []
       }
@@ -4703,6 +4903,25 @@ export type Database = {
           },
         ]
       }
+      marketing_email_optouts: {
+        Row: {
+          created_at: string
+          email_hash: string
+          source: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          email_hash: string
+          source?: string
+        }
+        Update: {
+          created_at?: string
+          email_hash?: string
+          source?: string
+        }
+        Relationships: []
+      }
       mechanic_timeslips: {
         Row: {
           admin_notes: string | null
@@ -4724,6 +4943,13 @@ export type Database = {
           id: string
           location_missing: boolean
           lunch_hours: number
+          quickbooks_bill_amount: number | null
+          quickbooks_bill_claimed_at: string | null
+          quickbooks_bill_created_at: string | null
+          quickbooks_bill_error: string | null
+          quickbooks_bill_id: string | null
+          quickbooks_bill_number: string | null
+          quickbooks_bill_url: string | null
           status: string
           total_hours: number | null
           total_pay: number | null
@@ -4750,6 +4976,13 @@ export type Database = {
           id?: string
           location_missing?: boolean
           lunch_hours?: number
+          quickbooks_bill_amount?: number | null
+          quickbooks_bill_claimed_at?: string | null
+          quickbooks_bill_created_at?: string | null
+          quickbooks_bill_error?: string | null
+          quickbooks_bill_id?: string | null
+          quickbooks_bill_number?: string | null
+          quickbooks_bill_url?: string | null
           status?: string
           total_hours?: never
           total_pay?: never
@@ -4775,6 +5008,13 @@ export type Database = {
           id?: string
           location_missing?: boolean
           lunch_hours?: number
+          quickbooks_bill_amount?: number | null
+          quickbooks_bill_claimed_at?: string | null
+          quickbooks_bill_created_at?: string | null
+          quickbooks_bill_error?: string | null
+          quickbooks_bill_id?: string | null
+          quickbooks_bill_number?: string | null
+          quickbooks_bill_url?: string | null
           status?: string
           total_hours?: never
           total_pay?: never
@@ -5537,9 +5777,20 @@ export type Database = {
           held_by_driver_name: string | null
           id: string
           inspection_type: string | null
+          iom_at_ferry_at: string | null
+          iom_crossed_at: string | null
+          iom_delivered_at: string | null
+          iom_direction: string | null
+          iom_foamed_at: string | null
+          iom_inbound_collected_at: string | null
+          iom_inbound_crossed_at: string | null
+          iom_inbound_received_at: string | null
+          iom_partner_ref: string | null
+          iom_route: string | null
           is_bike_swap: boolean | null
           is_box_my_bike: boolean
           is_ebay_order: boolean | null
+          is_isle_of_man: boolean
           is_northern_ireland: boolean
           is_scotland: boolean
           is_warehouse_storage: boolean
@@ -5679,9 +5930,20 @@ export type Database = {
           held_by_driver_name?: string | null
           id?: string
           inspection_type?: string | null
+          iom_at_ferry_at?: string | null
+          iom_crossed_at?: string | null
+          iom_delivered_at?: string | null
+          iom_direction?: string | null
+          iom_foamed_at?: string | null
+          iom_inbound_collected_at?: string | null
+          iom_inbound_crossed_at?: string | null
+          iom_inbound_received_at?: string | null
+          iom_partner_ref?: string | null
+          iom_route?: string | null
           is_bike_swap?: boolean | null
           is_box_my_bike?: boolean
           is_ebay_order?: boolean | null
+          is_isle_of_man?: boolean
           is_northern_ireland?: boolean
           is_scotland?: boolean
           is_warehouse_storage?: boolean
@@ -5820,9 +6082,20 @@ export type Database = {
           held_by_driver_name?: string | null
           id?: string
           inspection_type?: string | null
+          iom_at_ferry_at?: string | null
+          iom_crossed_at?: string | null
+          iom_delivered_at?: string | null
+          iom_direction?: string | null
+          iom_foamed_at?: string | null
+          iom_inbound_collected_at?: string | null
+          iom_inbound_crossed_at?: string | null
+          iom_inbound_received_at?: string | null
+          iom_partner_ref?: string | null
+          iom_route?: string | null
           is_bike_swap?: boolean | null
           is_box_my_bike?: boolean
           is_ebay_order?: boolean | null
+          is_isle_of_man?: boolean
           is_northern_ireland?: boolean
           is_scotland?: boolean
           is_warehouse_storage?: boolean
@@ -5920,6 +6193,102 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      payroll_runs: {
+        Row: {
+          auto_attempted_at: string | null
+          created_at: string
+          grand_total: number
+          pay_date: string
+          sent_by: string | null
+          totals: NonNullable<Json>
+          updated_at: string
+          week_start: string
+          whatsapp_sent_at: string | null
+          whatsapp_status: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          auto_attempted_at?: string | null
+          created_at?: string
+          grand_total?: number
+          pay_date: string
+          sent_by?: string | null
+          totals?: NonNullable<Json>
+          updated_at?: string
+          week_start: string
+          whatsapp_sent_at?: string | null
+          whatsapp_status?: string | null
+        }
+        Update: {
+          auto_attempted_at?: string | null
+          created_at?: string
+          grand_total?: number
+          pay_date?: string
+          sent_by?: string | null
+          totals?: NonNullable<Json>
+          updated_at?: string
+          week_start?: string
+          whatsapp_sent_at?: string | null
+          whatsapp_status?: string | null
+        }
+        Relationships: []
+      }
+      payroll_settings: {
+        Row: {
+          driver_account_id: string | null
+          driver_account_name: string | null
+          id: number
+          mechanic_account_id: string | null
+          mechanic_account_name: string | null
+          updated_at: string
+          updated_by: string | null
+          whatsapp_number: string
+        }
+        ComputedFields: never
+        Insert: {
+          driver_account_id?: string | null
+          driver_account_name?: string | null
+          id?: number
+          mechanic_account_id?: string | null
+          mechanic_account_name?: string | null
+          updated_at?: string
+          updated_by?: string | null
+          whatsapp_number?: string
+        }
+        Update: {
+          driver_account_id?: string | null
+          driver_account_name?: string | null
+          id?: number
+          mechanic_account_id?: string | null
+          mechanic_account_name?: string | null
+          updated_at?: string
+          updated_by?: string | null
+          whatsapp_number?: string
+        }
+        Relationships: []
+      }
+      payroll_vendor_links: {
+        Row: {
+          created_at: string
+          quickbooks_vendor_id: string
+          user_id: string
+          vendor_name: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          quickbooks_vendor_id: string
+          user_id: string
+          vendor_name?: string | null
+        }
+        Update: {
+          created_at?: string
+          quickbooks_vendor_id?: string
+          user_id?: string
+          vendor_name?: string | null
+        }
+        Relationships: []
       }
       profiles: {
         Row: {
@@ -7249,13 +7618,17 @@ export type Database = {
           driving_hours: number
           hourly_rate: number
           id: string
+          is_training: boolean
           job_locations: Json | null
           lunch_hours: number
           mileage: number | null
           pay_type: string
           per_mile_rate: number | null
           planned_snapshot: Json | null
+          quickbooks_bill_amount: number | null
+          quickbooks_bill_claimed_at: string | null
           quickbooks_bill_created_at: string | null
+          quickbooks_bill_error: string | null
           quickbooks_bill_id: string | null
           quickbooks_bill_number: string | null
           quickbooks_bill_url: string | null
@@ -7267,6 +7640,8 @@ export type Database = {
           total_jobs: number | null
           total_pay: number | null
           total_stops: number
+          trained_driver_id: string | null
+          training_source_timeslip_id: string | null
           updated_at: string | null
           van_allowance: number | null
           vehicle_id: string | null
@@ -7284,13 +7659,17 @@ export type Database = {
           driving_hours?: number
           hourly_rate: number
           id?: string
+          is_training?: boolean
           job_locations?: Json | null
           lunch_hours?: number
           mileage?: number | null
           pay_type?: string
           per_mile_rate?: number | null
           planned_snapshot?: Json | null
+          quickbooks_bill_amount?: number | null
+          quickbooks_bill_claimed_at?: string | null
           quickbooks_bill_created_at?: string | null
+          quickbooks_bill_error?: string | null
           quickbooks_bill_id?: string | null
           quickbooks_bill_number?: string | null
           quickbooks_bill_url?: string | null
@@ -7302,6 +7681,8 @@ export type Database = {
           total_jobs?: number | null
           total_pay?: never
           total_stops?: number
+          trained_driver_id?: string | null
+          training_source_timeslip_id?: string | null
           updated_at?: string | null
           van_allowance?: number | null
           vehicle_id?: string | null
@@ -7318,13 +7699,17 @@ export type Database = {
           driving_hours?: number
           hourly_rate?: number
           id?: string
+          is_training?: boolean
           job_locations?: Json | null
           lunch_hours?: number
           mileage?: number | null
           pay_type?: string
           per_mile_rate?: number | null
           planned_snapshot?: Json | null
+          quickbooks_bill_amount?: number | null
+          quickbooks_bill_claimed_at?: string | null
           quickbooks_bill_created_at?: string | null
+          quickbooks_bill_error?: string | null
           quickbooks_bill_id?: string | null
           quickbooks_bill_number?: string | null
           quickbooks_bill_url?: string | null
@@ -7336,6 +7721,8 @@ export type Database = {
           total_jobs?: number | null
           total_pay?: never
           total_stops?: number
+          trained_driver_id?: string | null
+          training_source_timeslip_id?: string | null
           updated_at?: string | null
           van_allowance?: number | null
           vehicle_id?: string | null
@@ -7353,6 +7740,20 @@ export type Database = {
             columns: ["saved_route_id"]
             isOneToOne: false
             referencedRelation: "saved_routes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "timeslips_trained_driver_id_fkey"
+            columns: ["trained_driver_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "timeslips_training_source_timeslip_id_fkey"
+            columns: ["training_source_timeslip_id"]
+            isOneToOne: false
+            referencedRelation: "timeslips"
             referencedColumns: ["id"]
           },
           {
@@ -8571,6 +8972,7 @@ export type Database = {
       }
     }
     Functions: {
+      _availability_dates_error: { Args: { p_dates: Json }; Returns: string }
       _build_public_order_payload: {
         Args: {
           p_reveal_side?: string
@@ -8581,6 +8983,7 @@ export type Database = {
         }
         Returns: Json
       }
+      _forecast_area: { Args: { p_addr: Json }; Returns: string }
       _free_bay_slots: {
         Args: { p_locs: Json; p_order_id: string }
         Returns: Json
@@ -8691,6 +9094,7 @@ export type Database = {
         Returns: unknown
       }
       _st_within: { Args: { geom1: unknown; geom2: unknown }; Returns: boolean }
+      accept_inspection_upsell: { Args: { p_token: string }; Returns: Json }
       addauth: { Args: { "": string }; Returns: boolean }
       addgeometrycolumn:
         | {
@@ -8848,6 +9252,15 @@ export type Database = {
         }
         Returns: boolean
       }
+      customer_profitability_data: {
+        Args: { p_from: string; p_to: string }
+        Returns: Json
+      }
+      delivery_ratings_data: {
+        Args: { p_from: string; p_to: string }
+        Returns: Json
+      }
+      demand_forecast_data: { Args: { p_week_start: string }; Returns: Json }
       difficult_areas_geojson: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -9213,6 +9626,10 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: undefined
       }
+      invoke_bike_category_export: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       invoke_caz_daily_check: {
         Args: Record<PropertyKey, never>
         Returns: undefined
@@ -9222,6 +9639,10 @@ export type Database = {
         Returns: undefined
       }
       invoke_custom_email_dispatch: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      invoke_delivery_rating_run: {
         Args: Record<PropertyKey, never>
         Returns: undefined
       }
@@ -9253,8 +9674,16 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: undefined
       }
+      invoke_inspection_upsell_run: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       invoke_internal_report: { Args: { p_report: string }; Returns: undefined }
       invoke_invoice_payment_sync: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      invoke_payroll_weekly: {
         Args: Record<PropertyKey, never>
         Returns: undefined
       }
@@ -9363,10 +9792,12 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: string
       }
+      optout_inspection_upsell: { Args: { p_token: string }; Returns: Json }
       override_bay_slot: {
         Args: { p_bay: string; p_order_id: string; p_pos: number }
         Returns: number
       }
+      payroll_invoke: { Args: { p_body: Json }; Returns: undefined }
       populate_geometry_columns:
         | { Args: { tbl_oid: unknown; use_typmod?: boolean }; Returns: number }
         | { Args: { use_typmod?: boolean }; Returns: string }
@@ -10109,6 +10540,18 @@ export type Database = {
       submit_public_repair_offer: {
         Args: { p_approved_issue_ids: string[]; p_order_id: string }
         Returns: Json
+      }
+      timeslip_pay_date: { Args: { d: string }; Returns: string }
+      timeslip_set_training: {
+        Args: { p_timeslip_id: string; p_trainer_id: string }
+        Returns: Json
+      }
+      timeslip_trained_names: {
+        Args: { p_ids: string[] }
+        Returns: {
+          timeslip_id: string
+          trained_name: string
+        }[]
       }
       undo_taken_out: { Args: { p_order_id: string }; Returns: boolean }
       unlinked_invoice_orders: {

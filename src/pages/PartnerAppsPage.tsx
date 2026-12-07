@@ -1,3 +1,4 @@
+import { CardListSkeleton } from "@/components/ui/table-states";
 import React, { useEffect, useState } from "react";
 import Layout from "@/components/Layout";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -217,7 +218,7 @@ const PartnerAppsPage: React.FC = () => {
           </CardHeader>
           <CardContent className="space-y-3">
             {loading ? (
-              <p className="text-sm text-muted-foreground">Loading...</p>
+              <CardListSkeleton rows={3} label="Loading" />
             ) : apps.length === 0 ? (
               <p className="text-sm text-muted-foreground">No apps registered yet.</p>
             ) : (

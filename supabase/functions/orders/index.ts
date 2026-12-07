@@ -2,6 +2,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1'
 import { corsHeaders } from '../_shared/cors.ts'
 import { initSentry, captureException, startSpan } from '../_shared/sentry.ts'
 import { resolveNiDirection, resolveFerryRegion } from '../_shared/northernIreland.ts'
+import { isIomRoute } from '../_shared/iomRoutes.ts'
 import { buildFerryPartnerEmail } from '../_shared/ferryPartnerEmail.ts'
 import { trackedFetch } from "../_shared/integrationLog.ts";
 import { resolveApiCaller, apiAuthErrorResponse } from "../_shared/apiAuth.ts";
@@ -446,6 +447,8 @@ const handleRequest = async (req: Request, ctx: { userId: string | null }) => {
         is_northern_ireland: isNorthernIreland,
         ferry_region: ferryRegion,
         ni_direction: niDirection,
+        // Which Isle of Man product was bought; the database works out the flag and direction from postcodes.
+        iom_route: isIomRoute(body.iomRoute ?? body.iom_route) ? (body.iomRoute ?? body.iom_route) : null,
         foam_status: niDirection === 'outbound' ? 'pending_collection' : null,
         foam_pending_collection_at: niDirection === 'outbound' ? niTimestamp : null,
         status: 'created',

@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { getPublicOrder } from "@/services/fetchOrderService";
 import { Order } from "@/types/order";
 import { format, addDays, startOfDay } from "date-fns";
+import { isTodayOrEarlier } from "@/lib/availabilityDates";
 import { fetchHolidayDates } from "@/services/holidayService";
 import { fetchAllowedFridayDates } from "@/services/allowedFridaysService";
 import { AltLocation, parseAltLocation } from "@/lib/altLocation";
@@ -74,11 +75,8 @@ export const useAvailability = ({
 
   // This function will be used to check if a date should be disabled
   const isDateDisabled = (date: Date): boolean => {
-    // Disable past dates (before today)
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    
-    if (date < today) {
+    // Customers cannot pick today or earlier (UK time)
+    if (isTodayOrEarlier(date)) {
       return true;
     }
     

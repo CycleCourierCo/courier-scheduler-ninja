@@ -1,3 +1,4 @@
+import { CardListSkeleton } from "@/components/ui/table-states";
 import React, { useState, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -8,7 +9,9 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Users, Calendar, FileText, Truck, Plus } from 'lucide-react';
+import { Users, Calendar, FileText, Truck, Plus, PoundSterling } from 'lucide-react';
+import PayrollDialog from '@/components/timeslips/PayrollDialog';
+import { payrollService } from '@/services/payrollService';
 import MechanicTimeslipCard from '@/components/timeslips/MechanicTimeslipCard';
 import { timeslipService } from '@/services/timeslipService';
 import { Timeslip } from '@/types/timeslip';
@@ -28,6 +31,7 @@ import Layout from '@/components/Layout';
 import DashboardHeader from '@/components/DashboardHeader';
 import TimeslipCard from '@/components/timeslips/TimeslipCard';
 import TimeslipEditDialog from '@/components/timeslips/TimeslipEditDialog';
+import { setTimeslipTraining, useTrainingInfo } from '@/components/timeslips/TrainingRun';
 import GenerateTimeslipsDialog from '@/components/timeslips/GenerateTimeslipsDialog';
 import BulkAssignVehicleDialog from '@/components/timeslips/BulkAssignVehicleDialog';
 import CreateTimeslipDialog, { CreateTimeslipInput } from '@/components/timeslips/CreateTimeslipDialog';
@@ -87,6 +91,7 @@ const DriverTimeslips = () => {
   const [showGenerateDialog, setShowGenerateDialog] = useState(false);
   const [showBulkVehicleDialog, setShowBulkVehicleDialog] = useState(false);
   const [showCreateDialog, setShowCreateDialog] = useState(false);
+  const [showPayroll, setShowPayroll] = useState(false);
   const [deletingTimeslipId, setDeletingTimeslipId] = useState<string | null>(null);
   const [deletingMechanicId, setDeletingMechanicId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState('draft');
@@ -252,6 +257,26 @@ const DriverTimeslips = () => {
     },
   });
 
+  // Bills are created in the background after approval, so look again shortly afterwards.
+  const refreshBillsSoon = () => {
+    window.setTimeout(() => {
+      queryClient.invalidateQueries({ queryKey: ['timeslips'] });
+      queryClient.invalidateQueries({ queryKey: ['mechanic-timeslips'] });
+    }, 8000);
+  };
+
+  const retryBillMut = useMutation({
+    mutationFn: ({ kind, id }: { kind: 'driver' | 'mechanic'; id: string }) => payrollService.createBill(kind, id),
+    onSuccess: (r) => {
+      queryClient.invalidateQueries({ queryKey: ['timeslips'] });
+      queryClient.invalidateQueries({ queryKey: ['mechanic-timeslips'] });
+      if (r.outcome === 'created' || r.outcome === 'exists') toast.success('QuickBooks bill created');
+      else if (r.outcome === 'busy') toast.info('This bill is already being created');
+      else toast.error(r.reason || 'The bill could not be created');
+    },
+    onError: (e: any) => toast.error(e.message || 'The bill could not be created'),
+  });
+
   // Update timeslip mutation
   const updateMutation = useMutation({
     mutationFn: ({ id, updates }: { id: string; updates: Partial<Timeslip> }) =>
@@ -259,6 +284,7 @@ const DriverTimeslips = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['timeslips'] });
       toast.success('Timeslip updated successfully');
+      refreshBillsSoon();
     },
     onError: () => {
       toast.error('Failed to update timeslip');
@@ -270,7 +296,8 @@ const DriverTimeslips = () => {
     mutationFn: (id: string) => timeslipService.approveTimeslip(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['timeslips'] });
-      toast.success('Timeslip approved');
+      toast.success('Timeslip approved — its QuickBooks bill is being created');
+      refreshBillsSoon();
     },
     onError: () => {
       toast.error('Failed to approve timeslip');
@@ -305,10 +332,17 @@ const DriverTimeslips = () => {
 
   // Create timeslip mutation
   const createMutation = useMutation({
-    mutationFn: (input: CreateTimeslipInput) => timeslipService.createTimeslip(input),
-    onSuccess: () => {
+    mutationFn: async ({ trainer_id, ...input }: CreateTimeslipInput) => {
+      const slip = await timeslipService.createTimeslip(input);
+      if (!trainer_id) return { trainingError: null as string | null, trained: false };
+      // The driver's timeslip is saved either way; a failed training link is reported, not hidden.
+      try { await setTimeslipTraining(slip.id, trainer_id); return { trainingError: null, trained: true }; }
+      catch (e: any) { return { trainingError: (e?.message as string) || 'The trainer\'s timeslip could not be created', trained: false }; }
+    },
+    onSuccess: (r) => {
       queryClient.invalidateQueries({ queryKey: ['timeslips'] });
-      toast.success('Timeslip created');
+      if (r.trainingError) toast.error(`Timeslip created, but the training run was not saved: ${r.trainingError}. Open the timeslip to add it.`);
+      else toast.success(r.trained ? 'Timeslip created, with a training timeslip for the trainer' : 'Timeslip created');
       setShowCreateDialog(false);
     },
     onError: (error: any) => {
@@ -323,6 +357,7 @@ const DriverTimeslips = () => {
       toast.success('Updated');
       queryClient.invalidateQueries({ queryKey: ['mechanic-timeslips'] });
       setEditingMechanic(null);
+      refreshBillsSoon();
     },
     onError: (e: any) => toast.error(e.message || 'Update failed'),
   });
@@ -335,8 +370,9 @@ const DriverTimeslips = () => {
       }
     },
     onSuccess: (_d, vars) => {
-      toast.success(vars.updates.status === 'approved' ? 'Approved' : 'Rejected');
+      toast.success(vars.updates.status === 'approved' ? 'Approved — QuickBooks bill is being created' : 'Rejected');
       queryClient.invalidateQueries({ queryKey: ['mechanic-timeslips'] });
+      if (vars.updates.status === 'approved') refreshBillsSoon();
     },
     onError: (e: any) => toast.error(e.message || 'Update failed'),
   });
@@ -451,6 +487,7 @@ const DriverTimeslips = () => {
   }, [sortedTimeslips]);
 
   const pageLoading = isLoading || (isAdmin && isLoadingMechanic);
+  const training = useTrainingInfo(timeslips, isAdmin);
 
   const renderGrid = (items: MergedTimeslip[]) => (
     <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -460,10 +497,14 @@ const DriverTimeslips = () => {
             key={`d-${item.slip.id}`}
             timeslip={item.slip}
             isAdmin={isAdmin}
+            trainedName={training.trainedNames[item.slip.id]}
+            trainerName={isAdmin ? training.trainers[item.slip.id]?.trainerName : undefined}
             onEdit={handleEdit}
             onApprove={handleApprove}
             onReject={handleReject}
             onDelete={handleDelete}
+            onRetryBill={isTrueAdmin ? (id) => retryBillMut.mutate({ kind: 'driver', id }) : undefined}
+            retryingBill={retryBillMut.isPending}
           />
         ) : (
           <MechanicTimeslipCard
@@ -475,6 +516,8 @@ const DriverTimeslips = () => {
             onReject={(ids) => mechanicBatchMut.mutate({ ids, updates: { status: 'rejected' } })}
             onEdit={handleMechanicEdit}
             onDelete={setDeletingMechanicId}
+            onRetryBill={isTrueAdmin ? (id) => retryBillMut.mutate({ kind: 'mechanic', id }) : undefined}
+            retryingBill={retryBillMut.isPending}
           />
         )
       )}
@@ -492,7 +535,7 @@ const DriverTimeslips = () => {
             <p className="text-muted-foreground">
               {isAdmin
                 ? 'Manage timeslips and payments'
-                : 'View your approved timeslips'}
+                : 'Your approved timeslips appear here on the Monday they are paid'}
             </p>
           </div>
         </DashboardHeader>
@@ -511,6 +554,12 @@ const DriverTimeslips = () => {
               <Truck className="h-4 w-4 mr-2" />
               Bulk Assign Vehicle
             </Button>
+            {isTrueAdmin && (
+              <Button variant="outline" onClick={() => setShowPayroll(true)}>
+                <PoundSterling className="h-4 w-4 mr-2" />
+                Payroll
+              </Button>
+            )}
           </div>
         )}
 
@@ -554,7 +603,7 @@ const DriverTimeslips = () => {
               {pageLoading ? (
                 <Card>
                   <CardContent className="p-6">
-                    <p className="text-center text-muted-foreground">Loading timeslips...</p>
+                    <CardListSkeleton rows={3} label="Loading timeslips" />
                   </CardContent>
                 </Card>
               ) : sortedTimeslips && sortedTimeslips.length > 0 ? (
@@ -575,7 +624,7 @@ const DriverTimeslips = () => {
             {pageLoading ? (
               <Card>
                 <CardContent className="p-6">
-                  <p className="text-center text-muted-foreground">Loading timeslips...</p>
+                  <CardListSkeleton rows={3} label="Loading timeslips" />
                 </CardContent>
               </Card>
             ) : sortedTimeslips && sortedTimeslips.length > 0 ? (
@@ -586,6 +635,7 @@ const DriverTimeslips = () => {
                       key={`d-${item.slip.id}`}
                       timeslip={item.slip}
                       isAdmin={false}
+                      trainedName={training.trainedNames[item.slip.id]}
                     />
                   ) : null
                 )}
@@ -709,6 +759,8 @@ const DriverTimeslips = () => {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {isTrueAdmin && <PayrollDialog open={showPayroll} onOpenChange={setShowPayroll} />}
 
       {/* Mechanic delete dialog */}
       <Dialog open={!!deletingMechanicId} onOpenChange={(o) => !o && setDeletingMechanicId(null)}>

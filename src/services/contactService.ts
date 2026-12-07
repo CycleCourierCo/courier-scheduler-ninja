@@ -153,3 +153,71 @@ export const upsertContact = async (
   console.log('Contact upserted successfully:', data?.id);
   return data?.id || null;
 };
+
+/* ---------- User Management directory (staff view of every address book) ---------- */
+
+const directoryFilter = (query: any, search: string) => {
+  const q = search.trim().replace(/[%,()*\\]/g, ' ').trim();
+  if (q.length < 2) return query;
+  return query.or(
+    `name.ilike.%${q}%,email.ilike.%${q}%,phone.ilike.%${q}%,postal_code.ilike.%${q}%,city.ilike.%${q}%`
+  );
+};
+
+/** How many contacts match the search (RLS decides which the caller may see). */
+export const countDirectoryContacts = async (search: string): Promise<number> => {
+  const { count, error } = await directoryFilter(
+    supabase.from('contacts').select('id', { count: 'exact', head: true }),
+    search
+  );
+  if (error) throw error;
+  return count ?? 0;
+};
+
+/** One page of contacts, in a stable name order so pages never overlap. */
+export const fetchDirectoryContacts = async (
+  search: string,
+  from: number,
+  take: number
+): Promise<Contact[]> => {
+  if (take <= 0) return [];
+  const { data, error } = await directoryFilter(supabase.from('contacts').select('*'), search)
+    .order('name')
+    .order('id')
+    .range(from, from + take - 1);
+  if (error) throw error;
+  return (data || []) as Contact[];
+};
+
+export type ContactEdit = Pick<Contact, 'name' | 'email' | 'phone' | 'street' | 'city' | 'postal_code'>;
+
+export const updateContact = async (contact: Contact, edit: ContactEdit): Promise<void> => {
+  const clean = (v: string | null) => (v && v.trim() ? v.trim() : null);
+  const patch: Record<string, unknown> = {
+    name: edit.name.trim(),
+    email: clean(edit.email)?.toLowerCase() ?? null,
+    phone: clean(edit.phone),
+    street: clean(edit.street),
+    city: clean(edit.city),
+    postal_code: clean(edit.postal_code),
+    updated_at: new Date().toISOString(),
+  };
+  // A moved address must not keep the old map position.
+  const moved =
+    patch.street !== (contact.street ?? null) ||
+    patch.city !== (contact.city ?? null) ||
+    patch.postal_code !== (contact.postal_code ?? null);
+  if (moved) {
+    patch.lat = null;
+    patch.lon = null;
+  }
+  const { data, error } = await supabase.from('contacts').update(patch as any).eq('id', contact.id).select('id');
+  if (error) throw error;
+  if (!data?.length) throw new Error('Contact was not updated');
+};
+
+export const deleteContact = async (id: string): Promise<void> => {
+  const { data, error } = await supabase.from('contacts').delete().eq('id', id).select('id');
+  if (error) throw error;
+  if (!data?.length) throw new Error('Contact was not deleted');
+};

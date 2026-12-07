@@ -14,6 +14,7 @@ import {
   useUpdateBikeSpaces,
 } from "@/lib/bikeSpaces";
 import { pricingData, BIKE_TYPE_BY_ID } from "@/constants/bikePricing";
+import { TableError, TableSkeleton } from "@/components/ui/table-states";
 
 interface VanSpacesTabProps {
   isAdmin: boolean;
@@ -24,7 +25,7 @@ const KNOWN_TYPES = Array.from(
 );
 
 export default function VanSpacesTab({ isAdmin }: VanSpacesTabProps) {
-  const { data, isLoading } = useBikeSpaces();
+  const { data, isLoading, isError, refetch } = useBikeSpaces();
   const save = useUpdateBikeSpaces();
 
   const [capacityInput, setCapacityInput] = useState<string>(String(DEFAULT_VAN_SPACES_CAPACITY));
@@ -149,8 +150,8 @@ export default function VanSpacesTab({ isAdmin }: VanSpacesTabProps) {
         </CardHeader>
         <CardContent className="overflow-x-auto">
           {isLoading ? (
-            <div className="py-8 text-center text-muted-foreground">Loading…</div>
-          ) : (
+            <TableSkeleton columns={2} rows={8} />
+          ) : isError ? (<TableError message="Van spaces didn't load." onRetry={() => refetch()} />) : (
             <Table>
               <TableHeader>
                 <TableRow>

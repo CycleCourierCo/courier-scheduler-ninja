@@ -29,6 +29,7 @@ import {
 } from '@/components/ui/dialog';
 import { UnallocatedBoxFoamCard } from './UnallocatedBoxFoamCard';
 import { getMechanicHours, type StandardMinutesSource, type QueueItem } from '@/services/mechanicHoursService';
+import { TableError, TableSkeleton } from "@/components/ui/table-states";
 
 const sourceLabel: Record<StandardMinutesSource, string> = {
   catalogue: 'Book time',
@@ -203,7 +204,7 @@ const MechanicHoursSection: React.FC = () => {
   const fromISO = new Date(`${from}T00:00:00.000Z`).toISOString();
   const toISO = new Date(`${to}T23:59:59.999Z`).toISOString();
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['mechanic-hours', fromISO, toISO],
     queryFn: () => getMechanicHours(fromISO, toISO),
   });
@@ -309,8 +310,8 @@ const MechanicHoursSection: React.FC = () => {
         )}
 
         {isLoading ? (
-          <p className="text-muted-foreground text-center py-10">Loading…</p>
-        ) : !data || data.daily.length === 0 ? (
+          <TableSkeleton columns={12} rows={8} />
+        ) : isError ? (<TableError message="Mechanic hours didn't load." onRetry={() => refetch()} />) : !data || data.daily.length === 0 ? (
           <p className="text-muted-foreground text-center py-10">No mechanic hours or workshop activity in this date range.</p>
         ) : (
           <>

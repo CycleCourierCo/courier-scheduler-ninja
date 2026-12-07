@@ -1,3 +1,4 @@
+import { CardListSkeleton } from "@/components/ui/table-states";
 import React, { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
@@ -140,7 +141,7 @@ const WorkshopQueueTab: React.FC<Props> = ({ tasks, onOpenTask, onAdded }) => {
   };
 
   if (isLoading) {
-    return <p className="text-sm text-muted-foreground py-6 text-center">Loading workshop queue…</p>;
+    return <CardListSkeleton rows={3} label="Loading workshop queue" />;
   }
 
   const toInspect = data?.toInspect ?? [];

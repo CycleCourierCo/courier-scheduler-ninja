@@ -1,3 +1,4 @@
+import { CardListSkeleton } from "@/components/ui/table-states";
 import { format } from "date-fns";
 import {
   Dialog,
@@ -40,7 +41,7 @@ const VersionHistoryDialog = ({ articleId, open, onOpenChange, onRestored }: Pro
           <DialogTitle>Version history</DialogTitle>
         </DialogHeader>
         <ScrollArea className="max-h-[60vh] pr-3">
-          {isLoading && <p className="text-sm text-muted-foreground">Loading...</p>}
+          {isLoading && <CardListSkeleton rows={3} label="Loading" />}
           {!isLoading && versions.length === 0 && (
             <p className="text-sm text-muted-foreground">No earlier versions yet.</p>
           )}

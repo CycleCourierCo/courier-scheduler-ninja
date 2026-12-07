@@ -19,4 +19,24 @@ describe("depot presence", () => {
   it("treats ferry hand-off as having left the depot", () => {
     expect(hasBeenDelivered({ status: "delivered_to_ferry" } as any)).toBe(true);
   });
+
+  it("removes an outbound ferry hand-off from van inventory even with a stale main status", () => {
+    expect(hasBeenDelivered({ status: "driver_to_delivery", orderDelivered: false, niDirection: "outbound", foamStatus: "delivered_to_ferry" })).toBe(true);
+  });
+
+  it("recognises a recorded outbound hand-off timestamp", () => {
+    expect(hasBeenDelivered({ status: "driver_to_delivery", niDirection: "outbound", foamDeliveredToFerryAt: new Date("2026-12-04T11:04:24.398Z") })).toBe(true);
+  });
+
+  it.each(["crossed_to_ni", "delivered_ni"] as const)("keeps outbound bikes off the van after %s", (foamStatus) => {
+    expect(hasBeenDelivered({ status: "driver_to_delivery", niDirection: "outbound", foamStatus })).toBe(true);
+  });
+
+  it("keeps a bike awaiting its ferry hand-off on the van", () => {
+    expect(hasBeenDelivered({ status: "driver_to_delivery", niDirection: "outbound", foamStatus: "foamed_ready" })).toBe(false);
+  });
+
+  it("does not remove inbound ferry bikes before their mainland delivery", () => {
+    expect(hasBeenDelivered({ status: "driver_to_delivery", niDirection: "inbound", foamStatus: "delivered_to_ferry" })).toBe(false);
+  });
 });

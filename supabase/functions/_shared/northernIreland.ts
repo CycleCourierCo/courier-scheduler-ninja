@@ -67,7 +67,11 @@ export function ferryRegionOfAddress(address?: Record<string, any> | null): Ferr
 }
 
 export function resolveFerryRegion(sender?: Record<string, any> | null, receiver?: Record<string, any> | null): FerryRegion | null {
-  return ferryRegionOfAddress(receiver?.address || receiver) || ferryRegionOfAddress(sender?.address || sender);
+  const r = ferryRegionOfAddress(receiver?.address || receiver);
+  const s = ferryRegionOfAddress(sender?.address || sender);
+  // An Isle of Man end always makes it an Isle of Man job, even opposite Northern Ireland.
+  if (r === 'isle_of_man' || s === 'isle_of_man') return 'isle_of_man';
+  return r || s;
 }
 
 /** Region stored on the order; older ferry orders default to Northern Ireland. */
@@ -158,8 +162,13 @@ export function resolveNiDirection(
   sender?: Record<string, any> | null,
   receiver?: Record<string, any> | null,
 ): NiDirection {
-  if (ferryRegionOfAddress(receiver?.address || receiver)) return 'outbound';
-  if (ferryRegionOfAddress(sender?.address || sender)) return 'inbound';
+  const r = ferryRegionOfAddress(receiver?.address || receiver);
+  const s = ferryRegionOfAddress(sender?.address || sender);
+  // The Isle of Man end decides the direction when both ends are off the mainland.
+  if (r === 'isle_of_man') return 'outbound';
+  if (s === 'isle_of_man') return 'inbound';
+  if (r) return 'outbound';
+  if (s) return 'inbound';
   return null;
 }
 
@@ -183,7 +192,28 @@ export function isInboundNiOrder(order: any): boolean {
 
 /** True when the ferry hand-off point is the stop for this leg. */
 export function isFerryLeg(order: any, isPickup: boolean): boolean {
-  return isPickup ? isInboundNiOrder(order) : isOutboundNiOrder(order);
+  return legFerryRegion(order, isPickup) !== null;
+}
+
+/**
+ * Which ferry partner's hand-off point the driver visits for a leg, or null for
+ * a normal door stop. When the other end is off the mainland in a different
+ * region (Isle of Man ↔ Northern Ireland) that leg goes via its own partner too.
+ * Mirrors legFerryRegion in src/utils/niDelivery.ts.
+ */
+export function legFerryRegion(order: any, isPickup: boolean): FerryRegion | null {
+  const direction = niDirectionOf(order);
+  if (!direction) return null;
+  const own: FerryRegion = ferryRegionOf(order) || 'northern_ireland';
+  if ((direction === 'inbound') === isPickup) return own;
+  const party = isPickup ? order?.sender : order?.receiver;
+  const other = ferryRegionOfAddress(party?.address || party);
+  return other && other !== own ? other : null;
+}
+
+/** Hand-off partner for one leg (falls back to the order's partner). */
+export function ferryPartnerForLeg(order: any, isPickup: boolean) {
+  return ferryPartnerFor(legFerryRegion(order, isPickup) || order);
 }
 
 /** Human-readable NI sender block for inbound jobs (Shipday notes / emails). */

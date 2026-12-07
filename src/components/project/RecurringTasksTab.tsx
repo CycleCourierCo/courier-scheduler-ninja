@@ -1,3 +1,4 @@
+import { CardListSkeleton } from "@/components/ui/table-states";
 import React, { useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -130,7 +131,7 @@ const RecurringTasksTab: React.FC = () => {
         </Button>
       </div>
 
-      {isLoading && <div className="text-sm text-muted-foreground">Loading…</div>}
+      {isLoading && <CardListSkeleton rows={3} label="Loading" />}
 
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         {recurrences.map((r) => (

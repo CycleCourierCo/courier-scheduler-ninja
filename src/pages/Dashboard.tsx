@@ -42,7 +42,8 @@ const Dashboard: React.FC = () => {
     dateTo: undefined as Date | undefined,
     customerId: undefined as string | undefined,
     bikeType: [] as string[],
-    missingDates: undefined as 'sender' | 'receiver' | 'either' | undefined
+    missingDates: undefined as 'sender' | 'receiver' | 'either' | undefined,
+    isleOfMan: false
   });
   const { user, userProfile } = useAuth();
   const isStaff = hasAnyRole(userProfile, [
@@ -95,7 +96,8 @@ const Dashboard: React.FC = () => {
         userId: user.id,
         userRole: userRole,
         customerId: filters.customerId,
-        missingDates: filters.missingDates
+        missingDates: filters.missingDates,
+        isleOfMan: filters.isleOfMan
       });
       
       setOrders(response.data);
@@ -128,6 +130,7 @@ const Dashboard: React.FC = () => {
     customerId?: string | undefined;
     bikeType?: string[];
     missingDates?: 'sender' | 'receiver' | 'either';
+    isleOfMan?: boolean;
   }) => {
     setFilters({
       status: newFilters.status,
@@ -138,12 +141,13 @@ const Dashboard: React.FC = () => {
       customerId: newFilters.customerId,
       bikeType: newFilters.bikeType || [],
       missingDates: newFilters.missingDates,
+      isleOfMan: !!newFilters.isleOfMan,
     });
     setCurrentPage(1); // Reset to first page when filters change
   }, []);
 
   const handleClearFilters = useCallback(() => {
-    setFilters({ status: [], search: "", sortBy: "created_desc", dateFrom: undefined, dateTo: undefined, customerId: undefined, bikeType: [], missingDates: undefined });
+    setFilters({ status: [], search: "", sortBy: "created_desc", dateFrom: undefined, dateTo: undefined, customerId: undefined, bikeType: [], missingDates: undefined, isleOfMan: false });
     setCurrentPage(1);
   }, []);
 

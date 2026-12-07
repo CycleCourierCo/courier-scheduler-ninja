@@ -1,3 +1,4 @@
+import { CardListSkeleton } from "@/components/ui/table-states";
 import { ferryStageLabel, ferryRefLabel, localiseFerryText } from "@/utils/northernIreland";
 import React from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -229,7 +230,7 @@ const InboundNiSection: React.FC<{ isStaff: boolean; region?: "all" | "northern_
   }
 
   if (isLoading) {
-    return <div className="text-sm text-muted-foreground">Loading…</div>;
+    return <CardListSkeleton rows={3} label="Loading" />;
   }
 
   return (

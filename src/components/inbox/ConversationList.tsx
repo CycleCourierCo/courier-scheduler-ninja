@@ -1,3 +1,4 @@
+import { CardListSkeleton } from "@/components/ui/table-states";
 import React from "react";
 import { Mail, MessageCircle, Package, Clock } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -16,7 +17,7 @@ interface Props {
 
 const ConversationList: React.FC<Props> = ({ conversations, selectedId, onSelect, isLoading, staffNames }) => {
   if (isLoading) {
-    return <div className="p-4 text-sm text-muted-foreground">Loading tickets…</div>;
+    return <CardListSkeleton rows={3} label="Loading tickets" />;
   }
   if (!conversations.length) {
     return <div className="p-4 text-sm text-muted-foreground">No tickets match your filters.</div>;

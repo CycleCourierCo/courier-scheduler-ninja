@@ -8,6 +8,7 @@ import { extractOutwardCode } from "@/utils/locationUtils";
 import JobSchedulingForm from "./JobSchedulingForm";
 import { Badge } from "@/components/ui/badge";
 import { format } from "date-fns";
+import IomBadges from "@/components/orders/IomBadges";
 import { getFoamBadge, getLegContact } from "@/utils/niDelivery";
 
 // Create a type-safe helper function to get the correct badge variant
@@ -93,6 +94,7 @@ const SchedulingCard: React.FC<SchedulingCardProps> = ({ group, onSchedule }) =>
                 P{polygonSegment}
               </Badge>
             )}
+            <IomBadges order={firstOrder} className="text-xs" />
             {(() => {
               const foamBadge = getFoamBadge(firstOrder, isPickup ? 'pickup' : 'delivery');
               return foamBadge ? (

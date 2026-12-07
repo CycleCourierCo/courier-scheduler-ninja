@@ -1,5 +1,11 @@
 # Roadmap
 
+- [x] Rename training marks to Driver Training across timeslips, payroll and new QuickBooks bills; normal driver slips and existing bills unchanged. Payroll deployed; 14 tests and build pass. Signed-in timeslip/payroll display cannot be verified on the external backend.
+
+- [x] Training slips: copy stops, jobs, locations and Google Maps links on creation/refresh; backfill existing slips without changing vehicle, saved route, pay or bill. Database readback verified; signed-in UI check unavailable on the external backend.
+
+- [x] Ferry hand-offs: clear van-loaded state automatically for outbound NI/IoM orders; corrected CCC754270837833RICBT4 and verified database readback, trigger assertions, 10 depot tests and build. Final delivery flag and loading timestamp preserved; signed-in Loading screen check unavailable on external authentication.
+
 - [x] Knowledge Base: driver-only staff see only Published SOPs in the Drivers section, read-only (database + screen); rule test passes.
 
 - [x] Bikes in Storage: sort filter Bay / A-Z / Z-A / Newest / Oldest; 8 sort tests pass and the buttons were checked in the live preview at 360px with no sideways scrolling.
@@ -110,3 +116,13 @@
 
 - [x] Fleet mileage plan (3 Dec): purchase/current/with-us mileage, vehicles filter, miles since service, services on Repairs tab, due-by-miles from day-of-service mileage, fleet-wide Repairs & servicing page, reading drift check, cost per mile, miles per month + forecast, miles per gallon. 261 tests and build pass.
 - [ ] Fleet mileage plan signed-in screen check — sign-in for testing is not available on this project.
+
+- [x] Isle of Man Shopify products (iom_ew / iom_ni): categorisation, tags, orders filter, per-leg ferry partners, tracking feed fields; 24 rule tests pass.
+- [ ] IoM ↔ NI: second ferry partner is not emailed automatically and the NI-side crossing steps are not tracked — needs a decision on what each partner should receive.
+
+- [x] Customer Profitability page (Insight menu, admin only): profit per account after stop costs, failed visits and settled claims; real average cost per stop, every failed visit costed; 8 rule tests pass.
+- [ ] Customer Profitability signed-in screen check — needs an admin login on the external backend.
+
+- [x] Table and loading standards: both guides saved as skills and memory; shared table states built; User Management and Damage Claims rebuilt (merged cells, to-do chips, row menu, phone cards); steady placeholders on 31 table screens and "didn't load — Retry" on 24. Build passes; signed-in screens unchecked.
+- [x] Table standards, second pass (7 Dec): merged cells, exception-only flags, row menus and phone cards on Account Approvals, Storage Bays, Fleet Repairs, Warehouse Stock, Equipment, Clean Air Zones, API keys, Webhooks, Notices, Insurance, Labour Times, scheduled emails, Shipday carriers, van service history, Tasks, both invoice panels, unlinked jobs, Customer and Mechanic profitability; placeholders and Retry on Trunk Runs, Fuel, Invoice vs Cost, Integrations, weekly bike exports and 37 other lists. Phone-card layout checked in a browser at 390px and 1280px; 331 tests and build pass.
+- [ ] Table standards, left as they are: comparison tables that people read across (Route Profitability, Mechanic Hours, fuel and driver analytics, leaderboards, revenue check) stay as tables that scroll inside their own box; the bulk-upload preview keeps its 14 spreadsheet columns. Signed-in screen check not available on this project — needs the owner to look through the pages.

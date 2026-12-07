@@ -18,6 +18,8 @@ import SenderAvailability from "./pages/SenderAvailability";
 import ReceiverAvailability from "./pages/ReceiverAvailability";
 import RepairOffer from "./pages/RepairOffer";
 import InspectionApproval from "./pages/InspectionApproval";
+import InspectionOffer from "./pages/InspectionOffer";
+import DeliveryRating from "./pages/DeliveryRating";
 import NiPartnerUpload from "./pages/NiPartnerUpload";
 import TrackingPage from "./pages/TrackingPage";
 import ScanPage from "./pages/ScanPage";
@@ -52,6 +54,9 @@ const DriverTimeslips = lazy(() => import("./pages/DriverTimeslips"));
 const MechanicClock = lazy(() => import("./pages/MechanicClock"));
 const RouteProfitabilityPage = lazy(() => import("./pages/RouteProfitabilityPage"));
 const MechanicProfitabilityPage = lazy(() => import("./pages/MechanicProfitabilityPage"));
+const CustomerProfitabilityPage = lazy(() => import("./pages/CustomerProfitabilityPage"));
+const DeliveryRatingsPage = lazy(() => import("./pages/DeliveryRatingsPage"));
+const DemandForecastPage = lazy(() => import("./pages/DemandForecastPage"));
 const BicycleInspections = lazy(() => import("./pages/BicycleInspections"));
 const HolidaysPage = lazy(() => import("./pages/HolidaysPage"));
 const PricingPage = lazy(() => import("./pages/PricingPage"));
@@ -226,6 +231,8 @@ function App() {
               <Route path="/receiver-availability/:id" element={<ReceiverAvailability />} />
               <Route path="/repair-offer/:id" element={<RepairOffer />} />
               <Route path="/inspection-approval/:id" element={<InspectionApproval />} />
+              <Route path="/inspection-offer/:token" element={<InspectionOffer />} />
+              <Route path="/rate/:token" element={<DeliveryRating />} />
               <Route path="/ni-partner/:orderId" element={<NiPartnerUpload />} />
 
               <Route path="/bulk-availability" element={
@@ -237,6 +244,11 @@ function App() {
               <Route path="/timeslips" element={
                 <ProtectedRoute>
                   <DriverTimeslips />
+                </ProtectedRoute>
+              } />
+              <Route path="/demand-forecast" element={
+                <ProtectedRoute>
+                  <DemandForecastPage />
                 </ProtectedRoute>
               } />
               <Route path="/drivers-rota" element={
@@ -267,6 +279,16 @@ function App() {
               <Route path="/mechanic-profitability" element={
                 <ProtectedRoute adminOnly={true}>
                   <MechanicProfitabilityPage />
+                </ProtectedRoute>
+              } />
+              <Route path="/customer-profitability" element={
+                <ProtectedRoute adminOnly={true}>
+                  <CustomerProfitabilityPage />
+                </ProtectedRoute>
+              } />
+              <Route path="/delivery-ratings" element={
+                <ProtectedRoute adminOnly={true}>
+                  <DeliveryRatingsPage />
                 </ProtectedRoute>
               } />
 

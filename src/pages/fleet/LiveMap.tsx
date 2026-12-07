@@ -1,3 +1,4 @@
+import { CardListSkeleton } from "@/components/ui/table-states";
 import { formatSpaces } from "@/lib/bikeSpaces";
 import { normaliseReg } from "@/lib/fleet/liveTracking";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -331,7 +332,7 @@ export default function LiveMap() {
             {!routeDay.isLoading && routeDay.analyses.length === 0 && <p className="text-xs text-muted-foreground">No saved routes for this date.</p>}
             {isToday && <h2 className="text-sm font-semibold pt-2">Live vans</h2>}
             {!isToday && <p className="text-xs text-muted-foreground">{date < today ? "Live pins are hidden for past dates." : "Live pins appear on the day itself once routes start."}</p>}
-            {positions.isLoading && <p className="text-sm text-muted-foreground">Loading vans…</p>}
+            {positions.isLoading && <CardListSkeleton rows={3} label="Loading vans" />}
             {isToday && rows.filter((r) => vanFilter === "all" || r.position.registration === vanFilter).map(({ position: p, vehicle }) => {
               const st = liveStatus(p);
               const stale = isStale(p.timestamp);

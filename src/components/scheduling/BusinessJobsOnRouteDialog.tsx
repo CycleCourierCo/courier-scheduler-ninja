@@ -1,3 +1,4 @@
+import { CardListSkeleton } from "@/components/ui/table-states";
 import React, { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { MapContainer, Marker, Polyline, Popup, TileLayer, useMap } from "react-leaflet";
@@ -123,7 +124,7 @@ const BusinessJobsOnRouteDialog: React.FC<Props> = ({ open, onOpenChange, orders
             <p className="text-xs text-muted-foreground">Blue pins are stops already in the route, green are collections and red are deliveries you could add.</p>
 
             {loadingBusinesses ? (
-              <p className="text-muted-foreground">Loading business jobs…</p>
+              <CardListSkeleton rows={3} label="Loading business jobs" />
             ) : groups.length === 0 ? (
               <p className="text-muted-foreground">No ready business jobs within {miles} mile{miles === 1 ? "" : "s"} of this route. Try a wider distance.</p>
             ) : (

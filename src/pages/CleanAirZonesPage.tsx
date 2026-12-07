@@ -15,6 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
+import { TableError, TableErrorRow, TableSkeleton, TableSkeletonRows } from "@/components/ui/table-states";
 
 const db = supabase as any;
 const ymd = (d: Date) => format(d, "yyyy-MM-dd");
@@ -185,13 +186,13 @@ const CleanAirZonesPage = () => {
                 </div>
               </CardHeader>
               <CardContent>
-                {chargesQ.isLoading ? <div className="py-8 text-center text-sm text-muted-foreground">Loading…</div>
-                  : !charges.length ? <div className="py-8 text-center text-sm text-muted-foreground">No zone entries this week</div>
+                {chargesQ.isLoading ? <TableSkeleton headers={["Driver", "Day", "Zone", "Charge", "Paid"]} rows={8} lines={2} />
+                  : chargesQ.isError ? (<TableError message="Zone entries didn't load." onRetry={() => chargesQ.refetch()} />) : !charges.length ? <div className="py-8 text-center text-sm text-muted-foreground">No zone entries this week</div>
                   : (
                     <div className="overflow-x-auto">
-                      <Table>
+                      <Table className="table-stack">
                         <TableHeader><TableRow>
-                          <TableHead>Day</TableHead><TableHead>Driver</TableHead><TableHead>Van</TableHead>
+                          <TableHead>Driver</TableHead><TableHead>Day</TableHead>
                           <TableHead>Zone</TableHead><TableHead className="text-right">Charge</TableHead><TableHead>Paid</TableHead>
                         </TableRow></TableHeader>
                         <TableBody>
@@ -199,18 +200,20 @@ const CleanAirZonesPage = () => {
                             const due = !c.exempt && Number(c.charge) > 0;
                             return (
                               <TableRow key={c.id} className={due && !c.paid_at ? "bg-destructive/5" : ""}>
-                                <TableCell className="whitespace-nowrap">{format(new Date(`${c.date}T00:00:00`), "EEE d MMM")}</TableCell>
-                                <TableCell>{c.driverName}</TableCell>
-                                <TableCell>{vehicleReg(c.vehicle_id)}</TableCell>
-                                <TableCell>{zoneName(c.zone_slug)}</TableCell>
-                                <TableCell className="text-right">£{Number(c.charge).toFixed(2)}</TableCell>
                                 <TableCell>
-                                  {c.exempt ? <Badge variant="secondary">Exempt</Badge>
-                                    : !due ? <Badge variant="secondary">No charge</Badge>
-                                    : <label className="flex items-center gap-2 text-sm">
-                                        <Checkbox checked={!!c.paid_at} onCheckedChange={() => togglePaid(c)} />
-                                        {c.paid_at ? `Paid ${format(new Date(c.paid_at), "d MMM")}` : <span className="text-destructive font-medium">Unpaid</span>}
-                                      </label>}
+                                  <span className="font-medium">{c.driverName}</span>
+                                  <span className="block text-xs text-muted-foreground">{vehicleReg(c.vehicle_id)}</span>
+                                </TableCell>
+                                <TableCell data-label="Day" className="whitespace-nowrap">{format(new Date(`${c.date}T00:00:00`), "EEE d MMM")}</TableCell>
+                                <TableCell data-label="Zone">{zoneName(c.zone_slug)}</TableCell>
+                                <TableCell data-label="Charge" className="text-right">{due ? `£${Number(c.charge).toFixed(2)}` : <span className="text-muted-foreground">{c.exempt ? "Exempt" : "No charge"}</span>}</TableCell>
+                                <TableCell data-label="Paid">
+                                  {due && (
+                                    <label className="flex items-center gap-2 text-sm">
+                                      <Checkbox aria-label={`Paid: ${c.driverName}, ${zoneName(c.zone_slug)}, ${c.date}`} checked={!!c.paid_at} onCheckedChange={() => togglePaid(c)} />
+                                      {c.paid_at ? `Paid ${format(new Date(c.paid_at), "d MMM")}` : <span className="text-destructive font-medium">Pay charge</span>}
+                                    </label>
+                                  )}
                                 </TableCell>
                               </TableRow>
                             );
@@ -252,11 +255,13 @@ const CleanAirZonesPage = () => {
                 <Table>
                   <TableHeader><TableRow><TableHead>Zone</TableHead><TableHead>Daily van charge (£)</TableHead><TableHead>Pay</TableHead></TableRow></TableHeader>
                   <TableBody>
+                    {zonesQ.isLoading && <TableSkeletonRows columns={3} rows={7} />}
+                    {zonesQ.isError && <TableErrorRow colSpan={3} message="Zones didn't load." onRetry={() => zonesQ.refetch()} />}
                     {(zonesQ.data || []).map((z: any) => (
                       <TableRow key={z.slug}>
                         <TableCell className="font-medium">{z.name}</TableCell>
                         <TableCell>
-                          <Input type="number" step="0.01" min="0" defaultValue={z.daily_charge} className="w-28 h-8"
+                          <Input type="number" step="0.01" min="0" aria-label={`Daily van charge for ${z.name}`} defaultValue={z.daily_charge} className="w-28 h-8"
                             onBlur={(e) => Number(e.target.value) !== Number(z.daily_charge) && saveCharge(z.slug, e.target.value)} />
                         </TableCell>
                         <TableCell>
@@ -299,6 +304,8 @@ const CleanAirZonesPage = () => {
                     })}
                   </TableRow></TableHeader>
                   <TableBody>
+                    {vehiclesQ.isLoading && <TableSkeletonRows columns={CLEAN_AIR_ZONES.length + 2} rows={8} />}
+                    {vehiclesQ.isError && <TableErrorRow colSpan={CLEAN_AIR_ZONES.length + 2} message="Vans didn't load." onRetry={() => vehiclesQ.refetch()} />}
                     {listedVans.map((v: any) => {
                       const rowAll = isAll([v.id], allSlugs);
                       return (
@@ -307,7 +314,7 @@ const CleanAirZonesPage = () => {
                         <TableCell className="text-center"><Checkbox aria-label={`All zones for ${v.registration}`} checked={rowAll} onCheckedChange={() => setExemptBulk([v.id], allSlugs, !rowAll)} /></TableCell>
                         {CLEAN_AIR_ZONES.map((z) => {
                           const on = vehiclesQ.data!.exempt.has(`${v.id}:${z.slug}`);
-                          return <TableCell key={z.slug} className="text-center"><Checkbox checked={on} onCheckedChange={() => toggleExempt(v.id, z.slug, !on)} /></TableCell>;
+                          return <TableCell key={z.slug} className="text-center"><Checkbox aria-label={`${v.registration} exempt in ${z.name}`} checked={on} onCheckedChange={() => toggleExempt(v.id, z.slug, !on)} /></TableCell>;
                         })}
                       </TableRow>
                       );

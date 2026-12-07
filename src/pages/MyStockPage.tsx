@@ -1,3 +1,4 @@
+import { CardListSkeleton } from "@/components/ui/table-states";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
@@ -104,7 +105,7 @@ const MyStockPage = () => {
         </div>
 
         {isLoading ? (
-          <p className="text-muted-foreground">Loading your stock...</p>
+          <CardListSkeleton rows={3} label="Loading your stock" />
         ) : stock.length === 0 ? (
           <Card>
             <CardContent className="p-8 text-center">

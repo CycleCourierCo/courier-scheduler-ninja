@@ -1,7 +1,7 @@
 import type { Order } from "@/types/order";
 import { hasLeftDepot } from "@/utils/storageLocation";
 
-type DepotOrder = Pick<Order, "status" | "orderCollected" | "orderDelivered" | "trackingEvents">;
+type DepotOrder = Pick<Order, "status" | "orderCollected" | "orderDelivered" | "trackingEvents" | "niDirection" | "foamStatus" | "foamDeliveredToFerryAt">;
 
 const shipdayUpdates = (order: DepotOrder): any[] =>
   ((order.trackingEvents as any)?.shipday?.updates as any[]) || [];
@@ -26,6 +26,12 @@ export function hasBeenCollected(order: DepotOrder): boolean {
 export function hasBeenDelivered(order: DepotOrder): boolean {
   if (order.orderDelivered === true) return true;
   if (hasLeftDepot(order.status)) return true;
+  // Outbound hand-off ends our van leg, not the customer's final delivery.
+  // Inbound ferry orders still need our van for the mainland delivery.
+  if (order.niDirection === "outbound" && (
+    order.foamDeliveredToFerryAt != null ||
+    ["delivered_to_ferry", "crossed_to_ni", "delivered_ni"].includes(order.foamStatus ?? "")
+  )) return true;
   return shipdayUpdates(order).some((u) =>
     u?.description?.toLowerCase().includes("delivered") ||
     u?.event === "DELIVERY_POD_UPLOAD" ||

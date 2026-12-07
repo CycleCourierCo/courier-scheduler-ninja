@@ -14,6 +14,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { getRoles } from "@/lib/roles";
 import { Loader2, Save, RotateCcw } from "lucide-react";
 import type { UserRole } from "@/types/user";
+import { TableSkeleton } from "@/components/ui/table-states";
 
 const roleLabel = (role: UserRole) =>
   ALL_ROLES.find(r => r.value === role)?.label ?? role;
@@ -115,7 +116,7 @@ const RoutePermissionsPage: React.FC = () => {
         </div>
 
         {isLoading ? (
-          <div className="flex justify-center py-12"><Loader2 className="h-8 w-8 animate-spin text-muted-foreground" /></div>
+          <TableSkeleton columns={2} rows={8} />
         ) : (
           ROUTE_SECTIONS.map(section => {
             const routes = APP_ROUTES.filter(r => r.section === section);

@@ -12,6 +12,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { estimateOrderNet, clearSpecialRatePriceCache } from "@/services/profitabilityService";
+import { TableEmptyRow, TableError, TableSkeleton } from "@/components/ui/table-states";
 
 type UnlinkedOrder = {
   order_id: string;
@@ -44,7 +45,7 @@ const UnlinkedInvoicesPanel = ({ onChanged }: { onChanged: () => void }) => {
   const [busy, setBusy] = useState(false);
   const [openMonths, setOpenMonths] = useState<Set<string>>(new Set());
 
-  const { data: orders = [], isLoading, refetch } = useQuery({
+  const { data: orders = [], isLoading, isError, refetch } = useQuery({
     queryKey: ["unlinked-invoice-orders"],
     enabled: open,
     queryFn: async () => {
@@ -195,7 +196,7 @@ const UnlinkedInvoicesPanel = ({ onChanged }: { onChanged: () => void }) => {
               </TableHeader>
               <TableBody>
                 {unmatched.length === 0 && (
-                  <TableRow><TableCell colSpan={4} className="text-muted-foreground">None saved yet. Run Sync order invoice links to fill this list.</TableCell></TableRow>
+                  <TableEmptyRow colSpan={4}>None saved yet. Run Sync order invoice links to fill this list.</TableEmptyRow>
                 )}
                 {unmatched.map((u) => (
                   <TableRow key={u.quickbooks_invoice_id}>
@@ -242,8 +243,8 @@ const UnlinkedInvoicesPanel = ({ onChanged }: { onChanged: () => void }) => {
             </div>
 
             {isLoading ? (
-              <p className="text-sm text-muted-foreground">Loading jobs…</p>
-            ) : months.length === 0 ? (
+              <TableSkeleton headers={["", "Job", "Customer", "Estimate"]} rows={8} lines={2} />
+            ) : isError ? (<TableError message="Unlinked jobs didn't load." onRetry={() => refetch()} />) : months.length === 0 ? (
               <p className="text-sm text-muted-foreground">No unlinked jobs.</p>
             ) : (
               <div className="space-y-2">
@@ -271,6 +272,7 @@ const UnlinkedInvoicesPanel = ({ onChanged }: { onChanged: () => void }) => {
                               <TableRow>
                                 <TableHead className="w-8">
                                   <Checkbox
+                                    aria-label={`Tick every job in ${format(new Date(`${month}-15T12:00:00`), "MMMM yyyy")}`}
                                     checked={allTicked}
                                     onCheckedChange={() => {
                                       const n = new Set(selected);
@@ -279,18 +281,19 @@ const UnlinkedInvoicesPanel = ({ onChanged }: { onChanged: () => void }) => {
                                     }}
                                   />
                                 </TableHead>
-                                <TableHead>Tracking</TableHead><TableHead>Customer</TableHead><TableHead>Booked</TableHead>
-                                <TableHead>Why</TableHead><TableHead className="text-right">Estimate</TableHead>
+                                <TableHead>Job</TableHead><TableHead>Customer</TableHead>
+                                <TableHead className="text-right">Estimate</TableHead>
                               </TableRow>
                             </TableHeader>
                             <TableBody>
                               {rows.map((o) => (
                                 <TableRow key={o.order_id}>
-                                  <TableCell><Checkbox checked={selected.has(o.order_id)} onCheckedChange={() => toggle(o.order_id)} /></TableCell>
-                                  <TableCell><Link className="underline" to={`/orders/${o.order_id}`}>{o.tracking_number || "—"}</Link></TableCell>
+                                  <TableCell><Checkbox aria-label={`Tick ${o.tracking_number || "job"}`} checked={selected.has(o.order_id)} onCheckedChange={() => toggle(o.order_id)} /></TableCell>
+                                  <TableCell>
+                                    <Link className="underline" to={`/orders/${o.order_id}`}>{o.tracking_number || "—"}</Link>
+                                    <span className="block text-xs text-muted-foreground">Booked {format(new Date(o.created_at), "d MMM yyyy")} · {tagFor(o)}</span>
+                                  </TableCell>
                                   <TableCell>{o.customer_name || "Unknown"}</TableCell>
-                                  <TableCell>{format(new Date(o.created_at), "d MMM yyyy")}</TableCell>
-                                  <TableCell><Badge variant="secondary">{tagFor(o)}</Badge></TableCell>
                                   <TableCell className="text-right">{gbp(o.estimate)}</TableCell>
                                 </TableRow>
                               ))}

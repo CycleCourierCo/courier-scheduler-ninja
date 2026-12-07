@@ -1,3 +1,4 @@
+import { CardListSkeleton } from "@/components/ui/table-states";
 import React from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -618,7 +619,7 @@ const FoamMyBikeSection: React.FC<{ isStaff: boolean; userId?: string; region?: 
     );
   };
 
-  if (isLoading) return <div className="text-sm text-muted-foreground">Loading…</div>;
+  if (isLoading) return <CardListSkeleton rows={3} label="Loading" />;
 
   if (!isStaff) {
     return orders.length === 0 ? (

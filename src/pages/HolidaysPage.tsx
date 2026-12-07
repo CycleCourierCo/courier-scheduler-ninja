@@ -16,12 +16,15 @@ import {
   deleteAllowedFriday,
   AllowedFriday,
 } from "@/services/allowedFridaysService";
+import { TableError, TableSkeleton } from "@/components/ui/table-states";
 
 const HolidaysPage: React.FC = () => {
   const [holidays, setHolidays] = useState<Holiday[]>([]);
   const [selectedDates, setSelectedDates] = useState<Date[]>([]);
   const [holidayName, setHolidayName] = useState("");
   const [isLoading, setIsLoading] = useState(true);
+  const [holidaysFailed, setHolidaysFailed] = useState(false);
+  const [fridaysFailed, setFridaysFailed] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [allowedFridays, setAllowedFridays] = useState<AllowedFriday[]>([]);
@@ -34,8 +37,9 @@ const HolidaysPage: React.FC = () => {
     try {
       const data = await fetchHolidays();
       setHolidays(data);
+      setHolidaysFailed(false);
     } catch {
-      toast.error("Couldn't load holidays. Refresh the page to try again.");
+      setHolidaysFailed(true);
     } finally {
       setIsLoading(false);
     }
@@ -45,8 +49,9 @@ const HolidaysPage: React.FC = () => {
     try {
       const data = await fetchAllowedFridays();
       setAllowedFridays(data);
+      setFridaysFailed(false);
     } catch {
-      toast.error("Couldn't load allowed Fridays. Refresh the page to try again.");
+      setFridaysFailed(true);
     } finally {
       setIsLoadingFridays(false);
     }
@@ -223,7 +228,9 @@ const HolidaysPage: React.FC = () => {
             </CardHeader>
             <CardContent>
               {isLoading ? (
-                <p className="text-muted-foreground">Loading...</p>
+                <TableSkeleton headers={["Date", "Name", ""]} rows={8} />
+              ) : holidaysFailed ? (
+                <TableError message="Holidays didn't load." onRetry={loadHolidays} />
               ) : holidays.length === 0 ? (
                 <p className="text-muted-foreground italic">No holidays added yet.</p>
               ) : (
@@ -233,7 +240,7 @@ const HolidaysPage: React.FC = () => {
                       <TableRow>
                         <TableHead>Date</TableHead>
                         <TableHead>Name</TableHead>
-                        <TableHead className="w-[60px]"></TableHead>
+                        <TableHead className="w-[60px]"><span className="sr-only">Actions</span></TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -247,6 +254,7 @@ const HolidaysPage: React.FC = () => {
                             <Button
                               variant="ghost"
                               size="icon"
+                              aria-label={`Delete ${holiday.name}`}
                               onClick={() => handleDelete(holiday.id)}
                               className="text-destructive hover:text-destructive"
                             >
@@ -331,7 +339,9 @@ const HolidaysPage: React.FC = () => {
             </CardHeader>
             <CardContent>
               {isLoadingFridays ? (
-                <p className="text-muted-foreground">Loading...</p>
+                <TableSkeleton headers={["Date", "Note", ""]} rows={8} />
+              ) : fridaysFailed ? (
+                <TableError message="Allowed Fridays didn't load." onRetry={loadAllowedFridays} />
               ) : allowedFridays.length === 0 ? (
                 <p className="text-muted-foreground italic">No Fridays allowed yet.</p>
               ) : (
@@ -341,7 +351,7 @@ const HolidaysPage: React.FC = () => {
                       <TableRow>
                         <TableHead>Date</TableHead>
                         <TableHead>Note</TableHead>
-                        <TableHead className="w-[60px]"></TableHead>
+                        <TableHead className="w-[60px]"><span className="sr-only">Actions</span></TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -355,6 +365,7 @@ const HolidaysPage: React.FC = () => {
                             <Button
                               variant="ghost"
                               size="icon"
+                              aria-label={`Delete allowed Friday ${friday.date}`}
                               onClick={() => handleDeleteFriday(friday.id)}
                               className="text-destructive hover:text-destructive"
                             >

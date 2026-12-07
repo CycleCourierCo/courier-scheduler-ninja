@@ -1,6 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import FleetVehicleWarnings from "@/components/fleet/FleetVehicleWarnings";
 import SavedRoutePicker from "./SavedRoutePicker";
+import { TrainerPicker } from "./TrainingRun";
+import { Switch } from '@/components/ui/switch';
+import { GraduationCap } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { format } from 'date-fns';
 import { Calendar as CalendarIcon, Plus, X } from 'lucide-react';
@@ -52,6 +55,8 @@ export interface CreateTimeslipInput {
   custom_addon_hours: number;
   admin_notes: string | null;
   route_links: string[];
+  /** Training run: this driver gets their own timeslip for the day, paid the same without van allowance. */
+  trainer_id?: string | null;
 }
 
 interface Props {
@@ -76,6 +81,8 @@ const defaultForm = () => ({
   admin_notes: '',
   custom_addons: [] as CustomAddon[],
   route_links: [] as string[],
+  training: false,
+  trainer_id: null as string | null,
 });
 
 const CreateTimeslipDialog: React.FC<Props> = ({ isOpen, onClose, onCreate, submitting }) => {
@@ -128,7 +135,8 @@ const CreateTimeslipDialog: React.FC<Props> = ({ isOpen, onClose, onCreate, subm
   const totalHours = form.driving_hours + stop_hours + form.lunch_hours + customAddonHours;
   const totalPay = totalHours * form.hourly_rate + form.van_allowance;
 
-  const canSubmit = !!form.driver_id && !!form.date && !!form.saved_route_id && !submitting;
+  const canSubmit = !!form.driver_id && !!form.date && !!form.saved_route_id && !submitting
+    && (!form.training || (!!form.trainer_id && form.trainer_id !== form.driver_id));
 
   const handleAddAddon = () => {
     if (newAddon.title.trim() && newAddon.hours > 0) {
@@ -173,6 +181,7 @@ const CreateTimeslipDialog: React.FC<Props> = ({ isOpen, onClose, onCreate, subm
       saved_route_id: form.saved_route_id,
       custom_addons: form.custom_addons,
       custom_addon_hours: customAddonHours,
+      trainer_id: form.training ? form.trainer_id : null,
       admin_notes: form.admin_notes?.trim() ? form.admin_notes.trim() : null,
       route_links: form.route_links,
     });
@@ -331,6 +340,26 @@ const CreateTimeslipDialog: React.FC<Props> = ({ isOpen, onClose, onCreate, subm
                 onChange={(id) => setForm((f) => ({ ...f, saved_route_id: id }))}
                 onPlanned={(p) => setForm((f) => ({ ...f, driving_hours: p.drivingHours, mileage: p.miles }))}
               />
+            </div>
+            <div className="space-y-2 rounded-lg border p-3 sm:col-span-2">
+              <div className="flex items-center justify-between gap-3">
+                <Label htmlFor="create-training-run" className="flex items-center gap-2">
+                  <GraduationCap className="h-4 w-4" /> Driver training
+                </Label>
+                <Switch id="create-training-run" checked={form.training}
+                  onCheckedChange={(v) => setForm((f) => ({ ...f, training: v, trainer_id: v ? f.trainer_id : null }))} />
+              </div>
+              {form.training && (
+                <>
+                  <Label htmlFor="create-training-trainer">Trainer</Label>
+                  <TrainerPicker id="create-training-trainer" value={form.trainer_id} excludeId={form.driver_id || null}
+                    onChange={(id) => setForm((f) => ({ ...f, trainer_id: id }))} />
+                  <p className="text-xs text-muted-foreground">
+                    The trainer gets their own timeslip for this day, paid the same as this one without van allowance.
+                    Only the trainer's timeslip shows the training mark.
+                  </p>
+                </>
+              )}
             </div>
             <div className="space-y-2">
               <Label>Vehicle</Label>

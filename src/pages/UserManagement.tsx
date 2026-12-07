@@ -9,8 +9,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
-import { UserPlus, Trash2, Pencil, Search, Truck } from "lucide-react";
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
+import { UserPlus, Trash2, Pencil, Search, Truck, Loader2 } from "lucide-react";
+import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { CardListSkeleton, RefreshMask, RowActionsMenu, TableEmptyRow, TableError, TableErrorRow, TableSkeleton, TableSkeletonRows } from "@/components/ui/table-states";
 import { UserProfile, UserRole } from "@/types/user";
 import { AbsenceApprovalsCard } from "@/components/user-management/AbsenceApprovalsCard";
 import { EditUserDialog } from "@/components/user-management/EditUserDialog";
@@ -19,16 +20,43 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Checkbox } from "@/components/ui/checkbox";
 import { ALL_ROLES } from "@/lib/roles";
 import { daysUntil } from "@/components/user-management/DriverLicenceTab";
+import { useSearchParams } from "react-router-dom";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { directoryWindow } from "@/lib/directoryPaging";
+import { countDirectoryContacts, deleteContact, fetchDirectoryContacts, updateContact, type Contact, type ContactEdit } from "@/services/contactService";
+import { ContactCard, ContactRow, DirectoryPager, EditContactDialog, PAGE_SIZES, PersonCell, TodoChip } from "@/components/user-management/DirectoryContacts";
 import PendingLicenceUploads, { LICENCE_BUCKET, LICENCE_SLOTS, type PendingLicenceFiles } from "@/components/user-management/PendingLicenceUploads";
 
 const UserManagement: React.FC = () => {
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [rolesByUser, setRolesByUser] = useState<Record<string, UserRole[]>>({});
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [deleting, setDeleting] = useState<{ kind: "user" | "contact"; id: string; name: string; savedBy: string | null } | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [filterRole, setFilterRole] = useState<string>("all");
   const [filterStatus, setFilterStatus] = useState<string>("all");
   const [editingUser, setEditingUser] = useState<UserProfile | null>(null);
+  const [editingContact, setEditingContact] = useState<Contact | null>(null);
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const queryClient = useQueryClient();
+  const showType = (["users", "contacts"].includes(searchParams.get("show") || "") ? searchParams.get("show") : "all") as "all" | "users" | "contacts";
+  const pageSize = PAGE_SIZES.includes(Number(searchParams.get("size"))) ? Number(searchParams.get("size")) : 50;
+  const requestedPage = Math.max(1, parseInt(searchParams.get("page") || "1", 10) || 1);
+  const setParams = (patch: Record<string, string | null>) =>
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      Object.entries(patch).forEach(([k, v]) => (v === null ? next.delete(k) : next.set(k, v)));
+      return next;
+    }, { replace: true });
+  const goToPage = (p: number) => setParams({ page: p <= 1 ? null : String(p) });
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(searchTerm), 300);
+    return () => clearTimeout(t);
+  }, [searchTerm]);
   const [carriersDialogOpen, setCarriersDialogOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [licenceFiles, setLicenceFiles] = useState<PendingLicenceFiles>({});
@@ -61,6 +89,7 @@ const UserManagement: React.FC = () => {
   const fetchUsers = async () => {
     try {
       setLoading(true);
+      setLoadError(false);
       const [{ data, error }, { data: rolesData, error: rolesErr }] = await Promise.all([
         supabase.from('profiles').select('*').order('created_at', { ascending: false }).limit(1000),
         supabase.from('user_roles').select('user_id, role'),
@@ -78,7 +107,8 @@ const UserManagement: React.FC = () => {
       setUsers((data || []) as UserProfile[]);
     } catch (error) {
       console.error("Error fetching users:", error);
-      toast.error("Couldn't load users. Refresh the page to try again.");
+      setLoadError(true);
+      if (users.length > 0) toast.error("Couldn't refresh users. Showing the last list that loaded.");
     } finally {
       setLoading(false);
     }
@@ -304,19 +334,10 @@ const UserManagement: React.FC = () => {
     }
   };
 
-  const getStatusBadgeVariant = (status: string | null) => {
-    switch (status) {
-      case 'approved': return 'default';
-      case 'pending': return 'secondary';
-      case 'rejected': return 'destructive';
-      case 'suspended': return 'outline';
-      default: return 'secondary';
-    }
-  };
-
   const filteredUsers = users.filter(user => {
     const matchesSearch = !searchTerm || 
       user.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      user.phone?.toLowerCase().includes(searchTerm.toLowerCase()) ||
       user.email?.toLowerCase().includes(searchTerm.toLowerCase()) ||
       user.company_name?.toLowerCase().includes(searchTerm.toLowerCase());
     
@@ -325,6 +346,169 @@ const UserManagement: React.FC = () => {
     
     return matchesSearch && matchesRole && matchesStatus;
   });
+
+  // Users come first, then address-book contacts (who have no role or status to filter on).
+  const usersIncluded = showType !== "contacts";
+  const contactsIncluded = showType !== "users" && filterRole === "all" && filterStatus === "all";
+  const contactsHiddenByFilter = showType !== "users" && !contactsIncluded;
+
+  const contactCountQuery = useQuery({
+    queryKey: ["directory-contacts", "count", debouncedSearch],
+    queryFn: () => countDirectoryContacts(debouncedSearch),
+    enabled: contactsIncluded,
+    placeholderData: keepPreviousData,
+  });
+  const contactCount = contactsIncluded ? contactCountQuery.data ?? 0 : 0;
+  const win = directoryWindow({
+    page: requestedPage,
+    size: pageSize,
+    userCount: usersIncluded ? filteredUsers.length : 0,
+    contactCount,
+  });
+  const pageUsers = usersIncluded ? filteredUsers.slice(win.userFrom, win.userTo) : [];
+
+  const contactPageQuery = useQuery({
+    queryKey: ["directory-contacts", "page", debouncedSearch, win.contactFrom, win.contactTake],
+    queryFn: () => fetchDirectoryContacts(debouncedSearch, win.contactFrom, win.contactTake),
+    enabled: contactsIncluded && win.contactTake > 0,
+    placeholderData: keepPreviousData,
+  });
+  const pageContacts = contactsIncluded && win.contactTake > 0 ? contactPageQuery.data ?? [] : [];
+
+  const userEmails = new Set(users.map((u) => u.email?.toLowerCase()).filter(Boolean));
+  const savedByLabel = (ownerId: string) => {
+    const owner = users.find((u) => u.id === ownerId);
+    return owner ? owner.company_name || owner.name || owner.email || null : null;
+  };
+
+  const saveContactMut = useMutation({
+    mutationFn: ({ contact, edit }: { contact: Contact; edit: ContactEdit }) => updateContact(contact, edit),
+    onSuccess: () => {
+      toast.success("Contact updated");
+      setEditingContact(null);
+      queryClient.invalidateQueries({ queryKey: ["directory-contacts"] });
+    },
+    onError: (error: any) => {
+      console.error("Error updating contact:", error?.code || "unknown");
+      toast.error(
+        error?.code === "23505"
+          ? "That address book already has a contact with this email."
+          : "Couldn't save this contact. Try again in a moment."
+      );
+    },
+  });
+  const deleteContactMut = useMutation({
+    mutationFn: (id: string) => deleteContact(id),
+    onSuccess: () => {
+      toast.success("Contact deleted");
+      queryClient.invalidateQueries({ queryKey: ["directory-contacts"] });
+    },
+    onError: () => toast.error("Couldn't delete this contact. Try again in a moment."),
+  });
+
+  const confirmDelete = async () => {
+    if (!deleting) return;
+    setDeleteBusy(true);
+    try {
+      if (deleting.kind === "user") await handleDeleteUser(deleting.id);
+      else await deleteContactMut.mutateAsync(deleting.id).catch(() => undefined);
+    } finally {
+      setDeleteBusy(false);
+      setDeleting(null);
+    }
+  };
+
+  const contactsFailed = contactsIncluded && (contactCountQuery.isError || contactPageQuery.isError);
+  const contactsFirstLoad = contactsIncluded && win.contactTake > 0 && contactPageQuery.isLoading;
+  const nothingMatches = win.total === 0 && !contactCountQuery.isLoading && !contactCountQuery.isError;
+  const emptyMessage = searchTerm
+    ? `Nobody matches "${searchTerm}". Check the spelling or clear the search.`
+    : filterRole !== "all" || filterStatus !== "all"
+      ? "Nobody matches these filters."
+      : "No users or contacts yet.";
+  const retryContacts = () => {
+    contactCountQuery.refetch();
+    contactPageQuery.refetch();
+  };
+
+  /** Quiet line under the name: only the unusual states, never "approved" or "active". */
+  const userNote = (user: UserProfile): string | null => {
+    const notes: string[] = [];
+    if (user.account_status === "suspended") notes.push("Suspended");
+    if (user.account_status === "rejected") notes.push("Rejected");
+    if (getUserRoles(user).includes("driver") && user.is_active === false) notes.push("Inactive driver");
+    return notes.join(" · ") || null;
+  };
+
+  /** Jobs the row implies, each starting with a verb; pressing one opens the user. */
+  const userTodos = (user: UserProfile): string[] => {
+    const todos: string[] = [];
+    if (user.account_status === "pending") todos.push("Review account");
+    if (getUserRoles(user).includes("driver") && user.is_active !== false) {
+      const days = daysUntil(user.licence_expiry);
+      if (days !== null && days < 0) todos.push("Renew licence");
+      else if (!user.licence_front_path || !user.licence_back_path || !user.licence_check_code_path) todos.push("Add licence documents");
+    }
+    return todos;
+  };
+
+  const userActions = (user: UserProfile) => [
+    { label: "Edit details", icon: Pencil, onSelect: () => setEditingUser(user) },
+    {
+      label: "Delete user",
+      icon: Trash2,
+      destructive: true,
+      onSelect: () => setDeleting({ kind: "user" as const, id: user.id, name: user.name || user.email || "this user", savedBy: null }),
+    },
+  ];
+
+  const renderRoles = (user: UserProfile) => {
+    const current = getUserRoles(user);
+    return (
+      <Popover>
+        <PopoverTrigger asChild>
+          <Button
+            variant="outline"
+            size="sm"
+            aria-label={`Change roles for ${user.name || user.email || "user"}`}
+            className="h-auto min-h-9 py-1 px-2 flex flex-wrap gap-1 max-w-[260px] justify-start"
+          >
+            {current.length === 0 ? (
+              <span className="text-muted-foreground">No role</span>
+            ) : (
+              current.map(r => (
+                <Badge key={r} variant="secondary" className="text-xs">
+                  {ALL_ROLES.find(o => o.value === r)?.label || r}
+                </Badge>
+              ))
+            )}
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent className="w-56 p-2" align="start">
+          <div className="text-xs font-medium px-2 py-1 text-muted-foreground">Assign roles</div>
+          <div className="space-y-1">
+            {ALL_ROLES.map(opt => {
+              const checked = current.includes(opt.value);
+              return (
+                <label key={opt.value} className="flex items-center gap-2 px-2 py-1 rounded hover:bg-accent cursor-pointer">
+                  <Checkbox
+                    checked={checked}
+                    onCheckedChange={(v) => {
+                      const next = v
+                        ? Array.from(new Set([...current, opt.value]))
+                        : current.filter(r => r !== opt.value);
+                      handleRolesChange(user.id, next);
+                    }}
+                  />
+                  <span className="text-sm">{opt.label}</span>
+                </label>
+              );
+            })}
+          </div>
+        </PopoverContent>
+      </Popover>
+    );
+  };
 
   return (
     <Layout>
@@ -470,7 +654,7 @@ const UserManagement: React.FC = () => {
               )}
 
               <Button type="submit" disabled={creating}>
-                <UserPlus className="mr-2 h-4 w-4" />
+                {creating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <UserPlus className="mr-2 h-4 w-4" />}
                 {creating ? 'Creating…' : 'Create User'}
               </Button>
             </form>
@@ -480,8 +664,8 @@ const UserManagement: React.FC = () => {
         {/* Users Table */}
         <Card>
           <CardHeader>
-            <CardTitle>All Users</CardTitle>
-            <CardDescription>Manage existing users and their roles</CardDescription>
+            <CardTitle>Users and contacts</CardTitle>
+            <CardDescription>Everyone with a login, followed by address-book contacts who have none</CardDescription>
           </CardHeader>
           <CardContent>
             {/* Filters */}
@@ -489,13 +673,23 @@ const UserManagement: React.FC = () => {
               <div className="flex-1 relative">
                 <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
-                  placeholder="Search by name, email, or company..."
+                  placeholder="Search by name, email, phone, company or postcode..."
                   value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
+                  onChange={(e) => { setSearchTerm(e.target.value); goToPage(1); }}
                   className="pl-10"
                 />
               </div>
-              <Select value={filterRole} onValueChange={setFilterRole}>
+              <Select value={showType} onValueChange={(v) => setParams({ show: v === "all" ? null : v, page: null })}>
+                <SelectTrigger className="w-full md:w-48" aria-label="Show users or contacts">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Users and contacts</SelectItem>
+                  <SelectItem value="users">Users only</SelectItem>
+                  <SelectItem value="contacts">Contacts only</SelectItem>
+                </SelectContent>
+              </Select>
+              <Select value={filterRole} onValueChange={(v) => { setFilterRole(v); goToPage(1); }}>
                 <SelectTrigger className="w-full md:w-48">
                   <SelectValue placeholder="Filter by role" />
                 </SelectTrigger>
@@ -511,7 +705,7 @@ const UserManagement: React.FC = () => {
                     <SelectItem value="b2c_customer">B2C Customer</SelectItem>
                   </SelectContent>
               </Select>
-              <Select value={filterStatus} onValueChange={setFilterStatus}>
+              <Select value={filterStatus} onValueChange={(v) => { setFilterStatus(v); goToPage(1); }}>
                 <SelectTrigger className="w-full md:w-48">
                   <SelectValue placeholder="Filter by status" />
                 </SelectTrigger>
@@ -525,145 +719,141 @@ const UserManagement: React.FC = () => {
               </Select>
             </div>
 
-            {loading ? (
-              <div className="flex justify-center py-8">
-                <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-primary"></div>
-              </div>
+            {contactsHiddenByFilter && (
+              <p className="text-sm text-muted-foreground mb-3">
+                Contacts have no role or status, so they are hidden while one of those filters is on.
+              </p>
+            )}
+            {loadError && users.length === 0 ? (
+              <TableError message="Users didn't load." onRetry={fetchUsers} retrying={loading} />
+            ) : loading && users.length === 0 ? (
+              <>
+                <div className="md:hidden"><CardListSkeleton rows={8} label="Loading users" /></div>
+                <TableSkeleton
+                  className="hidden md:block"
+                  headers={["Person", "Role", "Company", "To do", "Joined", ""]}
+                  rows={pageSize}
+                  lines={2}
+                  label="Loading users"
+                />
+              </>
             ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Name</TableHead>
-                    <TableHead>Email</TableHead>
-                    <TableHead>Phone</TableHead>
-                    <TableHead>Role</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Company</TableHead>
-                    <TableHead>Active</TableHead>
-                    <TableHead>Created</TableHead>
-                    <TableHead className="text-right">Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {filteredUsers.map((user) => (
-                    <TableRow key={user.id}>
-                      <TableCell className="font-medium">
-                        <span className="inline-flex items-center gap-1.5">
-                          {user.name || "N/A"}
-                          {(() => {
-                            if (!getUserRoles(user).includes('driver')) return null;
-                            const missing = !user.licence_front_path || !user.licence_back_path || !user.licence_check_code_path;
-                            const days = daysUntil(user.licence_expiry);
-                            const expired = days !== null && days < 0;
-                            if (!missing && !expired) return null;
-                            return (
-                              <span
-                                title={expired ? "Driving licence has expired" : "Driving licence documents missing"}
-                                className={`inline-block h-2 w-2 rounded-full ${expired ? 'bg-destructive' : 'bg-status-waiting'}`}
-                              />
-                            );
-                          })()}
-                        </span>
-                      </TableCell>
-                      <TableCell>{user.email || "N/A"}</TableCell>
-                      <TableCell>{user.phone || "—"}</TableCell>
-                      <TableCell>
-                        {(() => {
-                          const current = getUserRoles(user);
-                          return (
-                            <Popover>
-                              <PopoverTrigger asChild>
-                                <Button variant="outline" size="sm" className="h-auto min-h-9 py-1 px-2 flex flex-wrap gap-1 max-w-[260px] justify-start">
-                                  {current.length === 0 ? (
-                                    <span className="text-muted-foreground">No role</span>
-                                  ) : (
-                                    current.map(r => (
-                                      <Badge key={r} variant="secondary" className="text-xs">
-                                        {ALL_ROLES.find(o => o.value === r)?.label || r}
-                                      </Badge>
-                                    ))
-                                  )}
-                                </Button>
-                              </PopoverTrigger>
-                              <PopoverContent className="w-56 p-2" align="start">
-                                <div className="text-xs font-medium px-2 py-1 text-muted-foreground">Assign roles</div>
-                                <div className="space-y-1">
-                                  {ALL_ROLES.map(opt => {
-                                    const checked = current.includes(opt.value);
-                                    return (
-                                      <label key={opt.value} className="flex items-center gap-2 px-2 py-1 rounded hover:bg-accent cursor-pointer">
-                                        <Checkbox
-                                          checked={checked}
-                                          onCheckedChange={(v) => {
-                                            const next = v
-                                              ? Array.from(new Set([...current, opt.value]))
-                                              : current.filter(r => r !== opt.value);
-                                            handleRolesChange(user.id, next);
-                                          }}
-                                        />
-                                        <span className="text-sm">{opt.label}</span>
-                                      </label>
-                                    );
-                                  })}
-                                </div>
-                              </PopoverContent>
-                            </Popover>
-                          );
-                        })()}
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant={getStatusBadgeVariant(user.account_status)}>
-                          {user.account_status || 'N/A'}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>{user.company_name || "—"}</TableCell>
-                      <TableCell>
-                        {getUserRoles(user).includes('driver') ? (
-                          <Badge variant={user.is_active ? 'default' : 'secondary'}>
-                            {user.is_active ? 'Yes' : 'No'}
-                          </Badge>
-                        ) : '—'}
-                      </TableCell>
-                      <TableCell>{new Date(user.created_at).toLocaleDateString()}</TableCell>
-                      <TableCell className="text-right">
-                        <div className="flex justify-end gap-2">
-                          <Button 
-                            variant="outline" 
-                            size="sm"
-                            onClick={() => setEditingUser(user)}
-                          >
-                            <Pencil className="h-4 w-4" />
-                          </Button>
-                          <AlertDialog>
-                            <AlertDialogTrigger asChild>
-                              <Button variant="destructive" size="sm">
-                                <Trash2 className="h-4 w-4" />
-                              </Button>
-                            </AlertDialogTrigger>
-                            <AlertDialogContent>
-                              <AlertDialogHeader>
-                                <AlertDialogTitle>Delete User</AlertDialogTitle>
-                                <AlertDialogDescription>
-                                  Are you sure you want to delete this user? This action cannot be undone.
-                                </AlertDialogDescription>
-                              </AlertDialogHeader>
-                              <AlertDialogFooter>
-                                <AlertDialogCancel>Cancel</AlertDialogCancel>
-                                <AlertDialogAction onClick={() => handleDeleteUser(user.id)}>
-                                  Delete
-                                </AlertDialogAction>
-                              </AlertDialogFooter>
-                            </AlertDialogContent>
-                          </AlertDialog>
-                        </div>
-                      </TableCell>
-                    </TableRow>
+              <RefreshMask active={loading || (contactsIncluded && contactPageQuery.isPlaceholderData && contactPageQuery.isFetching)}>
+                {/* Phones: one card per person, nothing wider than the screen */}
+                <ul className="divide-y md:hidden">
+                  {pageUsers.map((user) => (
+                    <li key={user.id} className="space-y-2 py-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <PersonCell name={user.name} email={user.email} phone={user.phone} note={userNote(user)} />
+                        <RowActionsMenu recordName={user.name || user.email || "user"} actions={userActions(user)} />
+                      </div>
+                      {user.company_name && <div className="text-sm text-muted-foreground">{user.company_name}</div>}
+                      <div className="flex flex-wrap items-center gap-2">
+                        {renderRoles(user)}
+                        {userTodos(user).map((t) => (
+                          <TodoChip key={t} label={t} onClick={() => setEditingUser(user)} recordName={user.name || user.email || "user"} />
+                        ))}
+                      </div>
+                    </li>
                   ))}
-                </TableBody>
-              </Table>
+                  {pageContacts.map((contact) => (
+                    <ContactCard
+                      key={`contact-${contact.id}`}
+                      contact={contact}
+                      savedBy={savedByLabel(contact.user_id)}
+                      hasLogin={!!contact.email && userEmails.has(contact.email.toLowerCase())}
+                      onEdit={() => setEditingContact(contact)}
+                      onDelete={() => setDeleting({ kind: "contact", id: contact.id, name: contact.name || "this contact", savedBy: savedByLabel(contact.user_id) })}
+                    />
+                  ))}
+                  {contactsFailed && (
+                    <li className="py-3"><TableError message="Contacts didn't load." onRetry={retryContacts} retrying={contactPageQuery.isFetching || contactCountQuery.isFetching} className="min-h-24 py-5" /></li>
+                  )}
+                  {contactsFirstLoad && <li><CardListSkeleton rows={Math.min(win.contactTake, 8)} label="Loading contacts" /></li>}
+                  {nothingMatches && <li className="py-8 text-center text-sm text-muted-foreground">{emptyMessage}</li>}
+                </ul>
+
+                <div className="hidden md:block">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Person</TableHead>
+                        <TableHead>Role</TableHead>
+                        <TableHead>Company</TableHead>
+                        <TableHead>To do</TableHead>
+                        <TableHead>Joined</TableHead>
+                        <TableHead className="w-12"><span className="sr-only">Actions</span></TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {pageUsers.map((user) => (
+                        <TableRow key={user.id}>
+                          <TableCell>
+                            <PersonCell name={user.name} email={user.email} phone={user.phone} note={userNote(user)} />
+                          </TableCell>
+                          <TableCell>{renderRoles(user)}</TableCell>
+                          <TableCell>{user.company_name || <span className="text-muted-foreground">—</span>}</TableCell>
+                          <TableCell>
+                            <div className="flex flex-wrap gap-1.5">
+                              {userTodos(user).map((t) => (
+                                <TodoChip key={t} label={t} onClick={() => setEditingUser(user)} recordName={user.name || user.email || "user"} />
+                              ))}
+                            </div>
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap text-muted-foreground">{new Date(user.created_at).toLocaleDateString("en-GB")}</TableCell>
+                          <TableCell className="text-right">
+                            <RowActionsMenu recordName={user.name || user.email || "user"} actions={userActions(user)} />
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                      {pageContacts.map((contact) => (
+                        <ContactRow
+                          key={`contact-${contact.id}`}
+                          contact={contact}
+                          savedBy={savedByLabel(contact.user_id)}
+                          hasLogin={!!contact.email && userEmails.has(contact.email.toLowerCase())}
+                          onEdit={() => setEditingContact(contact)}
+                          onDelete={() => setDeleting({ kind: "contact", id: contact.id, name: contact.name || "this contact", savedBy: savedByLabel(contact.user_id) })}
+                        />
+                      ))}
+                      {contactsFailed && (
+                        <TableErrorRow colSpan={6} message="Contacts didn't load." onRetry={retryContacts} retrying={contactPageQuery.isFetching || contactCountQuery.isFetching} />
+                      )}
+                      {contactsFirstLoad && <TableSkeletonRows columns={6} rows={win.contactTake} lines={2} />}
+                      {nothingMatches && <TableEmptyRow colSpan={6}>{emptyMessage}</TableEmptyRow>}
+                    </TableBody>
+                  </Table>
+                </div>
+                <DirectoryPager
+                  win={win}
+                  size={pageSize}
+                  onPage={goToPage}
+                  onSize={(s) => setParams({ size: s === 50 ? null : String(s), page: null })}
+                />
+              </RefreshMask>
             )}
           </CardContent>
         </Card>
+
+        <AlertDialog open={!!deleting} onOpenChange={(open) => !open && !deleteBusy && setDeleting(null)}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Delete {deleting?.name}?</AlertDialogTitle>
+              <AlertDialogDescription>
+                {deleting?.kind === "contact"
+                  ? `This removes ${deleting.name} from ${deleting.savedBy ? `${deleting.savedBy}'s` : "the"} address book. Existing orders keep their own copy of the details. This cannot be undone.`
+                  : `This deletes ${deleting?.name}'s login and profile. This cannot be undone.`}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={deleteBusy}>Cancel</AlertDialogCancel>
+              <Button variant="destructive" disabled={deleteBusy} onClick={confirmDelete}>
+                {deleteBusy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                {deleteBusy ? "Deleting…" : `Delete ${deleting?.name ?? ""}`}
+              </Button>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
 
         <EditUserDialog
           user={editingUser}
@@ -671,6 +861,13 @@ const UserManagement: React.FC = () => {
           onClose={() => setEditingUser(null)}
           onSave={handleEditUser}
           roles={editingUser ? getUserRoles(editingUser) : undefined}
+        />
+
+        <EditContactDialog
+          contact={editingContact}
+          saving={saveContactMut.isPending}
+          onClose={() => setEditingContact(null)}
+          onSave={(edit) => editingContact && saveContactMut.mutate({ contact: editingContact, edit })}
         />
 
         <ShipdayCarriersDialog

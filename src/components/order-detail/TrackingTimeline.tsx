@@ -287,7 +287,8 @@ const TrackingTimeline: React.FC<TrackingTimelineProps> = ({ order, orderIdentif
           
           let title = "";
           let icon = <Truck className="h-4 w-4 text-primary" />;
-          let description = update.description || "";
+          // The ferry-partner wording is not shown on the timeline.
+          let description = /collected from our ferry partner/i.test(update.description || "") ? "" : (update.description || "");
           
           // Determine the event title and icon based on the event type
           if (update.event === "ORDER_ONTHEWAY") {
@@ -304,7 +305,7 @@ const TrackingTimeline: React.FC<TrackingTimelineProps> = ({ order, orderIdentif
             if (isPickup) {
               title = "Bike Collected";
               icon = <Check className="h-4 w-4 text-primary" />;
-              if (!description) description = "Driver has collected the bike";
+              if (!description && !/collected from our ferry partner/i.test(update.description || "")) description = "Driver has collected the bike";
             } else if (isDelivery) {
               if (isNorthernIrelandOrder) {
                 // NI deliveries end at the ferry port, not at the customer.
@@ -523,7 +524,6 @@ const TrackingTimeline: React.FC<TrackingTimelineProps> = ({ order, orderIdentif
     if (isInboundNiOrder) {
       const collectedAt = (order as any).niInboundCollectedAt;
       const crossedAt = (order as any).niInboundFerryCrossedAt;
-      const receivedAt = (order as any).niInboundReceivedAt;
       const bfs = (order as any).niBfsNumber;
 
       if (collectedAt) {
@@ -546,14 +546,6 @@ const TrackingTimeline: React.FC<TrackingTimelineProps> = ({ order, orderIdentif
         } as any);
       }
 
-      if (receivedAt) {
-        events.push({
-          title: "Received from partner",
-          date: receivedAt,
-          icon: <CheckCircle className="h-4 w-4 text-green-600" />,
-          description: "Bike has been collected from the ferry partner and will continue to its destination",
-        } as any);
-      }
     }
 
 

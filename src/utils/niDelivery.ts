@@ -1,5 +1,5 @@
 import { ferryPartnerFor } from "@/constants/depot";
-import { ferryRegionOfAddress, ferryRegionOf } from "@/utils/northernIreland";
+import { ferryRegionOfAddress, ferryRegionOf, type FerryRegion } from "@/utils/northernIreland";
 
 /**
  * Northern Ireland jobs never have a driver at the Northern Irish door.
@@ -36,6 +36,9 @@ export const getNiDirection = (order: any): NiDirection => {
   if (!order) return null;
   const stored = order.ni_direction ?? order.niDirection ?? null;
   if (stored === "outbound" || stored === "inbound") return stored;
+  // The Isle of Man end decides the direction when both ends are off the mainland.
+  if (ferryRegionOfAddress(order.receiver?.address) === "isle_of_man") return "outbound";
+  if (ferryRegionOfAddress(order.sender?.address) === "isle_of_man") return "inbound";
   if (ferryRegionOfAddress(order.receiver?.address)) return "outbound";
   if (ferryRegionOfAddress(order.sender?.address)) return "inbound";
   if (order.is_northern_ireland === true || order.isNorthernIreland === true) return "outbound";
@@ -48,14 +51,28 @@ export const isInboundNi = (order: any): boolean => getNiDirection(order) === "i
 export const isNiOrder = (order: any): boolean => getNiDirection(order) !== null;
 
 /** True when the ferry hand-off point is the stop the driver actually visits. */
-export const isFerryLeg = (order: any, type: "pickup" | "delivery" | string): boolean => {
-  if (type === "pickup") return isInboundNi(order);
-  if (type === "delivery") return isOutboundNi(order);
-  return false;
+export const isFerryLeg = (order: any, type: "pickup" | "delivery" | string): boolean =>
+  legFerryRegion(order, type) !== null;
+
+/**
+ * Which ferry partner's hand-off point the driver visits for a leg, or null for
+ * a normal door stop. The order's own ferry leg uses the order's region. When the
+ * other end is off the mainland in a different region (Isle of Man ↔ Northern
+ * Ireland), that leg goes via its own partner too: our van only ever moves the
+ * bike between the two hand-off points.
+ */
+export const legFerryRegion = (order: any, type: "pickup" | "delivery" | string): FerryRegion | null => {
+  if (type !== "pickup" && type !== "delivery") return null;
+  const direction = getNiDirection(order);
+  if (!direction) return null;
+  const own: FerryRegion = ferryRegionOf(order) || "northern_ireland";
+  if ((direction === "inbound") === (type === "pickup")) return own;
+  const other = ferryRegionOfAddress((type === "pickup" ? order?.sender : order?.receiver)?.address);
+  return other && other !== own ? other : null;
 };
 
-const ferryContact = (order: any, finalDestination: string | null): DeliveryDestination => {
-  const p = ferryPartnerFor(ferryRegionOf(order));
+const ferryContact = (order: any, finalDestination: string | null, region?: FerryRegion | null): DeliveryDestination => {
+  const p = ferryPartnerFor(region || ferryRegionOf(order));
   return {
     name: p.displayName,
     phone: p.phone,
@@ -73,7 +90,8 @@ const ferryContact = (order: any, finalDestination: string | null): DeliveryDest
  */
 export const getDeliveryDestination = (order: any): DeliveryDestination => {
   const receiver = order?.receiver || {};
-  if (!isOutboundNi(order)) {
+  const region = legFerryRegion(order, "delivery");
+  if (!region) {
     return {
       name: receiver.name,
       phone: receiver.phone,
@@ -87,7 +105,8 @@ export const getDeliveryDestination = (order: any): DeliveryDestination => {
   }
 
   return ferryContact(order,
-    `${receiver.name ? receiver.name + " — " : ""}${formatSimple(receiver.address)}`
+    `${receiver.name ? receiver.name + " — " : ""}${formatSimple(receiver.address)}`,
+    region
   );
 };
 
@@ -100,8 +119,9 @@ export const resolveStopCoords = (
   type: "pickup" | "delivery" | "break" | string
 ): { lat: number | null; lon: number | null } => {
   if (!order || type === "break") return { lat: null, lon: null };
-  if (isFerryLeg(order, type)) {
-    const p = ferryPartnerFor(ferryRegionOf(order));
+  const region = legFerryRegion(order, type);
+  if (region) {
+    const p = ferryPartnerFor(region);
     return { lat: p.lat, lon: p.lon };
   }
   const a = (type === "pickup" ? order?.sender?.address : order?.receiver?.address) || {};
@@ -112,9 +132,11 @@ export const resolveStopCoords = (
 export const getLegContact = (order: any, type: "pickup" | "delivery") => {
   if (type === "pickup") {
     const sender = order?.sender || {};
-    if (isInboundNi(order)) {
+    const region = legFerryRegion(order, "pickup");
+    if (region) {
       return ferryContact(order,
-        `${sender.name ? sender.name + " — " : ""}${formatSimple(sender.address)}`
+        `${sender.name ? sender.name + " — " : ""}${formatSimple(sender.address)}`,
+        region
       );
     }
     return {
@@ -171,7 +193,7 @@ const formatStopAddress = (a: any) =>
 export const pinFerryStop = <T extends Record<string, any>>(job: T): T => {
   const order = job?.orderData ?? job?.order;
   if (!job || job.type === "break" || !order || typeof order !== "object" || !isFerryLeg(order, job.type)) return job;
-  const p = ferryPartnerFor(ferryRegionOf(order));
+  const p = ferryPartnerFor(legFerryRegion(order, job.type));
   return {
     ...job,
     address: formatStopAddress(p.address),
@@ -204,9 +226,16 @@ export const stopAddressText = (job: any): string => {
 
 /** True when a driver-app job address is this order's ferry hand-off depot. */
 export const isFerryHandoffAddress = (order: any, address: string): boolean => {
-  const p = ferryPartnerFor(ferryRegionOf(order));
   const a = (address || "").toLowerCase().replace(/\s+/g, "");
-  const outward = String(p.address.zipCode).split(" ")[0].toLowerCase();
-  const streetParts = String(p.address.street).toLowerCase().split(",").map((x) => x.replace(/\s+/g, "")).filter((x) => x.length >= 10);
-  return a.includes(outward) || streetParts.some((x) => a.includes(x));
+  const regions = new Set<FerryRegion>([ferryRegionOf(order) || "northern_ireland"]);
+  for (const type of ["pickup", "delivery"] as const) {
+    const r = legFerryRegion(order, type);
+    if (r) regions.add(r);
+  }
+  return [...regions].some((region) => {
+    const p = ferryPartnerFor(region);
+    const outward = String(p.address.zipCode).split(" ")[0].toLowerCase();
+    const streetParts = String(p.address.street).toLowerCase().split(",").map((x) => x.replace(/\s+/g, "")).filter((x) => x.length >= 10);
+    return a.includes(outward) || streetParts.some((x) => a.includes(x));
+  });
 };

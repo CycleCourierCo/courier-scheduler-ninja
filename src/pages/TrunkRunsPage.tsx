@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from "react";
+import { CardListSkeleton, TableError } from "@/components/ui/table-states";
 import * as Sentry from "@sentry/react";
 import { toast } from "sonner";
 import { format } from "date-fns";
@@ -313,7 +314,9 @@ const TrunkRunsPage: React.FC = () => {
               </CardHeader>
               <CardContent className="space-y-2">
                 {candidatesQuery.isLoading ? (
-                  <p className="text-sm text-muted-foreground py-4">Loading waiting bikes…</p>
+                  <CardListSkeleton rows={4} label="Loading waiting bikes" />
+                ) : candidatesQuery.isError ? (
+                  <TableError message="Waiting bikes didn't load." onRetry={() => candidatesQuery.refetch()} />
                 ) : directionCandidates.length === 0 ? (
                   <p className="text-sm text-muted-foreground py-4">
                     Nothing waiting in this direction.
@@ -361,7 +364,9 @@ const TrunkRunsPage: React.FC = () => {
         {/* Runs */}
         <h2 className="text-lg font-semibold mb-3">Runs</h2>
         {runsQuery.isLoading ? (
-          <p className="text-sm text-muted-foreground">Loading runs…</p>
+          <CardListSkeleton rows={4} label="Loading runs" />
+        ) : runsQuery.isError ? (
+          <TableError message="Trunk runs didn't load." onRetry={() => runsQuery.refetch()} />
         ) : runs.length === 0 ? (
           <Card>
             <CardContent className="py-10 text-center text-muted-foreground text-sm">

@@ -1,3 +1,4 @@
+import { CardListSkeleton } from "@/components/ui/table-states";
 import { useCallback, useEffect, useState } from "react";
 import { ExternalLink, FileText, Loader2, Receipt } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -137,7 +138,7 @@ export default function OrderInvoiceLinks({ orderId, canInvoice = false }: { ord
       </CardHeader>
       <CardContent className="space-y-3">
         {loading ? (
-          <p className="text-sm text-muted-foreground">Loading invoices…</p>
+          <CardListSkeleton rows={3} label="Loading invoices" />
         ) : links.length === 0 ? (
           <p className="text-sm text-muted-foreground">No linked invoice</p>
         ) : (

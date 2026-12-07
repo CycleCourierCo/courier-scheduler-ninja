@@ -1,3 +1,4 @@
+import { CardListSkeleton } from "@/components/ui/table-states";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, Search, ShieldAlert, Wrench } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -135,7 +136,7 @@ export function RepairPicker({ bikeType, value, onSelect, disabled, placeholder,
           onTouchMove={(event) => event.stopPropagation()}
           onWheel={(event) => event.stopPropagation()}
         >
-          {loading && <p className="p-3 text-xs text-muted-foreground">Loading…</p>}
+          {loading && <CardListSkeleton rows={3} label="Loading" />}
           {!loading && loadError && (
             <p className="p-3 text-xs text-destructive">Couldn't load the repair catalogue. Check your connection and reopen this list.</p>
           )}

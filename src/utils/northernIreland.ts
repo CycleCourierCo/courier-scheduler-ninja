@@ -59,7 +59,9 @@ export function ferryRegionOf(order: any): FerryRegion | null {
   if (!order) return null;
   const stored = order.ferry_region ?? order.ferryRegion;
   if (stored === 'isle_of_man' || stored === 'northern_ireland') return stored;
-  const fromAddr = ferryRegionOfAddress(order.receiver?.address) || ferryRegionOfAddress(order.sender?.address);
+  const ends = [ferryRegionOfAddress(order.receiver?.address), ferryRegionOfAddress(order.sender?.address)];
+  // An Isle of Man end always makes it an Isle of Man job, even opposite Northern Ireland.
+  const fromAddr = ends.includes('isle_of_man') ? 'isle_of_man' : ends[0] || ends[1];
   if (fromAddr) return fromAddr;
   return order.is_northern_ireland || order.isNorthernIreland ? 'northern_ireland' : null;
 }

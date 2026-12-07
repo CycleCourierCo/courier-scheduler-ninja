@@ -39,6 +39,7 @@ import YearlyProfitabilityChart from "@/components/analytics/YearlyProfitability
 import UnitEconomicsCard from "@/components/analytics/UnitEconomicsCard";
 import RevenueReconciliationCard from "@/components/analytics/RevenueReconciliationCard";
 import InvoiceVsCostComparison from "@/components/analytics/InvoiceVsCostComparison";
+import { TableError, TableSkeleton } from "@/components/ui/table-states";
 
 
 const RouteProfitabilityPage = () => {
@@ -113,7 +114,7 @@ const RouteProfitabilityPage = () => {
     enabled: weekTimeslips.length > 0,
   });
 
-  const { data: timeslips = [], isLoading } = useQuery({
+  const { data: timeslips = [], isLoading, isError, refetch } = useQuery({
     queryKey: ['profitability-timeslips', dateString],
     queryFn: () => getTimeslipsForDate(dateString),
   });
@@ -528,8 +529,8 @@ const RouteProfitabilityPage = () => {
           </CardHeader>
           <CardContent>
             {isLoading ? (
-              <div className="text-center py-8 text-muted-foreground">Loading...</div>
-            ) : timeslips.length === 0 ? (
+              <TableSkeleton columns={9} rows={8} />
+            ) : isError ? (<TableError message="Timeslips didn't load." onRetry={() => refetch()} />) : timeslips.length === 0 ? (
               <div className="text-center py-8 text-muted-foreground">
                 No timeslips found for this date
               </div>

@@ -148,6 +148,19 @@
 }
 
 @layer components {
+  /* Phone cards for record tables: add `table-stack` to <Table> and data-label="Column" to each cell
+     that needs its heading shown. Cells without a label (identity, actions) take the full width. */
+  @media (max-width: 767px) {
+    .table-stack thead { @apply sr-only; }
+    .table-stack, .table-stack tbody { display: block; }
+    .table-stack tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 1rem; row-gap: 0.375rem; height: auto; padding: 0.75rem; }
+    .table-stack tbody td { display: block; padding: 0; text-align: left; max-width: none; white-space: normal; min-width: 0; }
+    .table-stack tbody td:not([data-label]) { grid-column: 1 / -1; }
+    .table-stack tbody td[data-label]::before { content: attr(data-label); display: block; font-size: 0.6875rem; font-weight: 700; text-transform: uppercase; color: hsl(var(--muted-foreground)); }
+    .table-stack tbody td[data-actions] { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.25rem; }
+    .table-stack tbody td:empty { display: none; }
+  }
+
   .signboard { @apply rounded-md bg-primary px-5 py-6 text-primary-foreground; }
   .signboard h1, .signboard h2 { @apply text-primary-foreground; }
   .chevron-tape {

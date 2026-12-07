@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { CardListSkeleton } from "@/components/ui/table-states";
 import { FunctionsHttpError } from "@supabase/supabase-js";
 import { MessageCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -8,7 +9,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { supabase } from "@/integrations/supabase/client";
 import { notify } from "@/lib/notify";
 
-async function invoke(body: Record<string, unknown>) {
+export async function invoke(body: Record<string, unknown>) {
   const { data, error } = await supabase.functions.invoke("send-invoice-chaser", { body });
   if (error) {
     let msg = error.message;
@@ -58,7 +59,7 @@ export default function InvoiceChaserButton({ invoiceId, customerName }: { invoi
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
           <DialogHeader><DialogTitle>Send payment reminder</DialogTitle></DialogHeader>
-          {loading ? <p className="text-sm text-muted-foreground">Loading…</p> : (
+          {loading ? <CardListSkeleton rows={2} label="Loading reminder" /> : (
             <div className="space-y-3">
               <div className="space-y-1">
                 <Label htmlFor="chase-phone">WhatsApp number</Label>

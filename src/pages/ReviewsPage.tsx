@@ -1,3 +1,4 @@
+import { CardListSkeleton } from "@/components/ui/table-states";
 import React, { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import Layout from "@/components/Layout";
@@ -87,7 +88,7 @@ const ReviewsPage: React.FC = () => {
         </div>
 
         {isLoading ? (
-          <p className="text-sm text-muted-foreground">Loading reviews…</p>
+          <CardListSkeleton rows={3} label="Loading reviews" />
         ) : reviews.length === 0 ? (
           <Card><CardContent className="py-10 text-center text-sm text-muted-foreground">
             No reviews match these filters.

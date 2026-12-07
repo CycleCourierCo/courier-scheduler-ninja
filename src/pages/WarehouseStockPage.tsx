@@ -28,12 +28,13 @@ import { format } from "date-fns";
 import { useStorageBays } from "@/hooks/useStorageBays";
 import { useSites, defaultSite, findSite, DEFAULT_SITE_CODE } from "@/hooks/useSites";
 import { COMPONENT_CATEGORIES } from "@/constants/bikeComponents";
+import { RowActionsMenu, TableError, TableSkeleton } from "@/components/ui/table-states";
 
-const statusColors: Record<string, string> = {
-  stored: "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200",
-  reserved: "bg-status-waiting/10 text-status-waiting dark:bg-status-waiting/20 dark:text-status-waiting",
-  dispatched: "bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200",
-  returned: "bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200",
+// Only unusual states are flagged; "stored" is the normal state and shows nothing.
+const STATUS_BADGE: Record<string, "waiting" | "transit" | "failed"> = {
+  reserved: "waiting",
+  dispatched: "transit",
+  returned: "failed",
 };
 
 const emptyForm: WarehouseStockFormData = {
@@ -62,6 +63,7 @@ const WarehouseStockPage: React.FC = () => {
   const [stock, setStock] = useState<WarehouseStock[]>([]);
   const [customers, setCustomers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<WarehouseStock | null>(null);
   const [formData, setFormData] = useState<WarehouseStockFormData>(emptyForm);
@@ -73,6 +75,7 @@ const WarehouseStockPage: React.FC = () => {
   const fetchData = async () => {
     try {
       setLoading(true);
+      setLoadFailed(false);
       const [stockData, customerData] = await Promise.all([
         getWarehouseStock(activeSiteId),
         getCustomerList(),
@@ -81,6 +84,7 @@ const WarehouseStockPage: React.FC = () => {
       setCustomers(customerData);
     } catch (err) {
       Sentry.captureException(err);
+      setLoadFailed(true);
       toast.error("Couldn't load warehouse stock right now. Refresh the page to try again.");
     } finally {
       setLoading(false);
@@ -281,10 +285,8 @@ const WarehouseStockPage: React.FC = () => {
 
         {/* Table */}
         {loading ? (
-          <div className="flex justify-center py-12">
-            <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-primary"></div>
-          </div>
-        ) : filtered.length === 0 ? (
+          <TableSkeleton headers={["Item", "Customer", "Location", ""]} rows={8} lines={2} />
+        ) : loadFailed ? (<TableError message="Warehouse stock didn't load." onRetry={fetchData} />) : filtered.length === 0 ? (
           <Card>
             <CardContent className="flex flex-col items-center justify-center py-12">
               <Package className="h-12 w-12 text-muted-foreground mb-4" />
@@ -293,97 +295,76 @@ const WarehouseStockPage: React.FC = () => {
           </Card>
         ) : (
           <div className="rounded-md border">
-            <Table>
+            <Table className="table-stack">
               <TableHeader>
                 <TableRow>
-                  <TableHead>Customer</TableHead>
                   <TableHead>Item</TableHead>
+                  <TableHead>Customer</TableHead>
                   <TableHead>Location</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Deposited</TableHead>
-                  <TableHead className="w-[120px]">Actions</TableHead>
+                  <TableHead className="text-right"><span className="sr-only">Actions</span></TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filtered.map((item) => (
-                  <TableRow key={item.id}>
-                    <TableCell className="font-medium">
-                      {item.customer_name}
-                    </TableCell>
-                    <TableCell>
-                      <div className="text-sm flex items-center gap-2">
-                        {[item.bike_brand, item.bike_model].filter(Boolean).join(" ") || item.component_category || "—"}
-                        {item.item_kind === "component" && (
-                          <Badge variant="secondary" className="text-[10px]">Part</Badge>
-                        )}
-                        {item.item_kind === "component" && Number(item.quantity || 0) === 0 && (
-                          <Badge variant="outline" className="text-[10px] text-muted-foreground">
-                            Out of stock
-                          </Badge>
-                        )}
-                      </div>
-                      {item.item_kind === "component" ? (
-                        <div className="text-xs text-muted-foreground">
-                          {[item.component_category, item.frame_size ? `Size ${item.frame_size}` : null, item.spec, item.quantity > 1 ? `x${item.quantity}` : null]
-                            .filter(Boolean)
-                            .join(" · ")}
+                {filtered.map((item) => {
+                  const itemName = [item.bike_brand, item.bike_model].filter(Boolean).join(" ") || item.component_category || "—";
+                  return (
+                    <TableRow key={item.id}>
+                      <TableCell>
+                        <div className="text-sm font-medium flex flex-wrap items-center gap-2">
+                          {itemName}
+                          {item.item_kind === "component" && (
+                            <Badge variant="secondary" className="text-[10px]">Part</Badge>
+                          )}
+                          {item.item_kind === "component" && Number(item.quantity || 0) === 0 && (
+                            <Badge variant="outline" className="text-[10px] text-muted-foreground">
+                              Out of stock
+                            </Badge>
+                          )}
+                          {item.status !== "stored" && (
+                            <Badge variant={STATUS_BADGE[item.status] ?? "outline"} className="text-[10px] capitalize">{item.status}</Badge>
+                          )}
                         </div>
-                      ) : (
-                        (item.bike_type || item.frame_size) && (
+                        {item.item_kind === "component" ? (
                           <div className="text-xs text-muted-foreground">
-                            {[item.bike_type, item.frame_size ? `Size ${item.frame_size}` : null]
+                            {[item.component_category, item.frame_size ? `Size ${item.frame_size}` : null, item.spec, item.quantity > 1 ? `x${item.quantity}` : null]
                               .filter(Boolean)
                               .join(" · ")}
                           </div>
-                        )
-                      )}
-                      {item.sku && (
-                        <div className="text-xs text-muted-foreground">SKU: <code className="bg-muted px-1 rounded">{item.sku}</code></div>
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant="outline">
+                        ) : (
+                          (item.bike_type || item.frame_size) && (
+                            <div className="text-xs text-muted-foreground">
+                              {[item.bike_type, item.frame_size ? `Size ${item.frame_size}` : null]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </div>
+                          )
+                        )}
+                        {item.sku && (
+                          <div className="text-xs text-muted-foreground">SKU: <code className="bg-muted px-1 rounded">{item.sku}</code></div>
+                        )}
+                      </TableCell>
+                      <TableCell data-label="Customer">{item.customer_name}</TableCell>
+                      <TableCell data-label="Location" className="whitespace-nowrap">
                         Bay {item.bay} · Pos {item.position}
-                      </Badge>
-                    </TableCell>
-                    <TableCell>
-                      <span className={`px-2 py-1 rounded-full text-xs font-medium ${statusColors[item.status] || ""}`}>
-                        {item.status}
-                      </span>
-                    </TableCell>
-                    <TableCell className="text-sm text-muted-foreground">
-                      {format(new Date(item.deposited_at), "dd MMM yyyy")}
-                    </TableCell>
-                    <TableCell>
-                      {item.item_kind === "component" && (
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          title="Receive stock"
-                          onClick={() => setReceiveItem(item)}
-                        >
-                          <PackagePlus className="h-4 w-4" />
-                        </Button>
-                      )}
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        title="Edit item"
-                        onClick={() => openEdit(item)}
-                      >
-                        <Edit className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => handleDelete(item.id)}
-                        className="text-destructive hover:text-destructive"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))}
+                        <span className="block text-xs text-muted-foreground">since {format(new Date(item.deposited_at), "dd MMM yyyy")}</span>
+                      </TableCell>
+                      <TableCell data-actions className="text-right whitespace-nowrap">
+                        {item.item_kind === "component" && (
+                          <Button variant="outline" size="sm" aria-label={`Receive stock for ${itemName}`} onClick={() => setReceiveItem(item)}>
+                            <PackagePlus className="mr-1 h-4 w-4" /> Receive
+                          </Button>
+                        )}
+                        <RowActionsMenu
+                          recordName={itemName}
+                          actions={[
+                            { label: "Edit item", icon: Edit, onSelect: () => openEdit(item) },
+                            { label: "Remove item", icon: Trash2, destructive: true, onSelect: () => handleDelete(item.id) },
+                          ]}
+                        />
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
               </TableBody>
             </Table>
           </div>

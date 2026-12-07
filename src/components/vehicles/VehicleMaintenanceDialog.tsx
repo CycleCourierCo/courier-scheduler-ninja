@@ -30,6 +30,7 @@ import MaintenanceIntervalsDialog from "./MaintenanceIntervalsDialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { effectiveOdometer, expectedAtReading, odometerAt, readingDrift, serviceMileage, type TimeslipMiles } from "@/lib/odometer";
+import { TableSkeleton } from "@/components/ui/table-states";
 
 interface Props {
   vehicleId: string;
@@ -159,7 +160,7 @@ const VehicleMaintenanceDialog = ({ vehicleId, vehicleReg, baselineMileage, open
         </div>
 
         {loading ? (
-          <div className="flex justify-center py-10"><Loader2 className="animate-spin text-muted-foreground" /></div>
+          <TableSkeleton columns={4} rows={8} />
         ) : (
           <Tabs defaultValue="status" className="space-y-3">
             <TabsList>
@@ -216,62 +217,54 @@ const VehicleMaintenanceDialog = ({ vehicleId, vehicleReg, baselineMileage, open
                     No services logged yet.
                   </div>
                 ) : (
-                  <Table>
+                  <Table className="table-stack">
                     <TableHeader>
                       <TableRow>
-                        <TableHead>Date</TableHead>
                         <TableHead>Service</TableHead>
                         <TableHead className="text-right">Mileage</TableHead>
-                        <TableHead>Brand / Model</TableHead>
-                        <TableHead>Vendor</TableHead>
                         <TableHead className="text-right">Cost</TableHead>
-                        <TableHead>Notes</TableHead>
-                        <TableHead></TableHead>
+                        <TableHead><span className="sr-only">Actions</span></TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {logs.map((log) => (
-                        <TableRow key={log.id}>
-                          <TableCell className="text-xs whitespace-nowrap">
-                            {new Date(log.service_date).toLocaleDateString("en-GB")}
-                          </TableCell>
-                          <TableCell className="text-sm">
-                            {formatServiceLabel(log.service_type, log.position, log.custom_name)}
-                          </TableCell>
-                          <TableCell className="text-right text-xs">
-                            <div>{milesText(log).at}</div>
-                            <div className="text-muted-foreground">{milesText(log).ago}</div>
-                          </TableCell>
-                          <TableCell className="text-xs">
-                            {[log.brand, log.model].filter(Boolean).join(" / ") || "—"}
-                            {log.part_number && <div className="text-muted-foreground">{log.part_number}</div>}
-                          </TableCell>
-                          <TableCell className="text-xs">{log.vendor || "—"}</TableCell>
-                          <TableCell className="text-right text-xs">
-                            {log.cost != null ? `£${Number(log.cost).toFixed(2)}` : "—"}
-                          </TableCell>
-                          <TableCell className="text-xs max-w-xs truncate" title={log.notes ?? ""}>
-                            {log.notes || "—"}
-                          </TableCell>
-                          <TableCell>
-                            <AlertDialog>
-                              <AlertDialogTrigger asChild>
-                                <Button size="icon" variant="ghost"><Trash2 className="h-4 w-4 text-destructive" /></Button>
-                              </AlertDialogTrigger>
-                              <AlertDialogContent>
-                                <AlertDialogHeader>
-                                  <AlertDialogTitle>Delete this service log?</AlertDialogTitle>
-                                  <AlertDialogDescription>This cannot be undone.</AlertDialogDescription>
-                                </AlertDialogHeader>
-                                <AlertDialogFooter>
-                                  <AlertDialogCancel>Cancel</AlertDialogCancel>
-                                  <AlertDialogAction onClick={() => handleDelete(log.id)}>Delete</AlertDialogAction>
-                                </AlertDialogFooter>
-                              </AlertDialogContent>
-                            </AlertDialog>
-                          </TableCell>
-                        </TableRow>
-                      ))}
+                      {logs.map((log) => {
+                        const label = formatServiceLabel(log.service_type, log.position, log.custom_name);
+                        const when = new Date(log.service_date).toLocaleDateString("en-GB");
+                        const detail = [[log.brand, log.model].filter(Boolean).join(" / "), log.part_number, log.vendor].filter(Boolean).join(" · ");
+                        return (
+                          <TableRow key={log.id}>
+                            <TableCell className="text-sm">
+                              <span className="font-medium">{label}</span>
+                              <span className="block text-xs text-muted-foreground">{when}{detail ? ` · ${detail}` : ""}</span>
+                              {log.notes && <span className="block max-w-md text-xs text-muted-foreground">{log.notes}</span>}
+                            </TableCell>
+                            <TableCell data-label="Mileage" className="text-right text-xs whitespace-nowrap">
+                              <div>{milesText(log).at}</div>
+                              <div className="text-muted-foreground">{milesText(log).ago}</div>
+                            </TableCell>
+                            <TableCell data-label="Cost" className="text-right text-xs">
+                              {log.cost != null ? `£${Number(log.cost).toFixed(2)}` : "—"}
+                            </TableCell>
+                            <TableCell data-actions className="text-right">
+                              <AlertDialog>
+                                <AlertDialogTrigger asChild>
+                                  <Button size="icon" variant="ghost" aria-label={`Delete ${label} on ${when}`}><Trash2 className="h-4 w-4 text-destructive" /></Button>
+                                </AlertDialogTrigger>
+                                <AlertDialogContent>
+                                  <AlertDialogHeader>
+                                    <AlertDialogTitle>Delete {label} on {when}?</AlertDialogTitle>
+                                    <AlertDialogDescription>This cannot be undone.</AlertDialogDescription>
+                                  </AlertDialogHeader>
+                                  <AlertDialogFooter>
+                                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                    <AlertDialogAction onClick={() => handleDelete(log.id)}>Delete</AlertDialogAction>
+                                  </AlertDialogFooter>
+                                </AlertDialogContent>
+                              </AlertDialog>
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
                     </TableBody>
                   </Table>
                 )}
@@ -307,7 +300,7 @@ const VehicleMaintenanceDialog = ({ vehicleId, vehicleReg, baselineMileage, open
                 ) : (
                   <Table>
                     <TableHeader>
-                      <TableRow><TableHead>Date</TableHead><TableHead>Mileage</TableHead><TableHead>Against timeslips</TableHead><TableHead>Note</TableHead><TableHead /></TableRow>
+                      <TableRow><TableHead>Date</TableHead><TableHead>Mileage</TableHead><TableHead>Against timeslips</TableHead><TableHead>Note</TableHead><TableHead><span className="sr-only">Actions</span></TableHead></TableRow>
                     </TableHeader>
                     <TableBody>
                       {readings.map((r) => (
@@ -323,7 +316,7 @@ const VehicleMaintenanceDialog = ({ vehicleId, vehicleReg, baselineMileage, open
                           </TableCell>
                           <TableCell className="text-muted-foreground">{r.note ?? "—"}</TableCell>
                           <TableCell className="text-right">
-                            <Button size="icon" variant="ghost" onClick={() => removeReading(r.id)} aria-label="Delete reading">
+                            <Button size="icon" variant="ghost" onClick={() => removeReading(r.id)} aria-label={`Delete reading of ${r.odometer_mi.toLocaleString("en-GB")} mi on ${r.reading_date}`}>
                               <Trash2 className="h-4 w-4 text-destructive" />
                             </Button>
                           </TableCell>

@@ -1,3 +1,4 @@
+import { CardListSkeleton } from "@/components/ui/table-states";
 import React from "react";
 import { useNavigate } from "react-router-dom";
 import Layout from "@/components/Layout";
@@ -35,7 +36,7 @@ const MyReviewsPage: React.FC = () => {
         )}
 
         {isLoading ? (
-          <p className="text-sm text-muted-foreground">Loading your reviews…</p>
+          <CardListSkeleton rows={3} label="Loading your reviews" />
         ) : reviews.length === 0 ? (
           <Card><CardContent className="py-10 text-center text-sm text-muted-foreground">
             You do not have any reviews yet.

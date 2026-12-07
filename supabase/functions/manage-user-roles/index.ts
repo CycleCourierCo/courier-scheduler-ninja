@@ -1,4 +1,11 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
+import { ensurePayrollSupplier, SUPPLIER_ROLES } from "../_shared/payrollSupplier.ts";
+
+declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void };
+/** Drivers and mechanics get their QuickBooks supplier as soon as they hold the role. */
+const queueSupplier = (userId: string, roles: string[]) => {
+  if (roles.some((r) => SUPPLIER_ROLES.includes(r))) EdgeRuntime.waitUntil(ensurePayrollSupplier(userId, 30000));
+};
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -94,6 +101,7 @@ Deno.serve(async (req) => {
         .eq('id', userId);
       if (profileError) throw profileError;
 
+      queueSupplier(userId, uniqueRoles);
       return new Response(
         JSON.stringify({ success: true, roles: uniqueRoles, primary }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
@@ -140,6 +148,7 @@ Deno.serve(async (req) => {
         throw profileError;
       }
 
+      queueSupplier(userId, [role]);
       return new Response(
         JSON.stringify({ success: true, message: 'Role updated successfully' }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }

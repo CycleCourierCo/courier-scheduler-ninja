@@ -370,6 +370,7 @@ const handler = async (req: Request): Promise<Response> => {
         .select('id, status, vehicle_id')
         .eq('driver_id', driver.id)
         .eq('date', date)
+        .eq('is_training', false)
         .maybeSingle();
       if (existingSlip?.status === 'approved') {
         warnings.push(`Skipped ${driverName}: timeslip already approved`);
@@ -394,10 +395,9 @@ const handler = async (req: Request): Promise<Response> => {
         defaultVehicleId: driver.default_vehicle_id,
       });
 
-      // Create or update timeslip (upsert on driver_id, date)
-      const { data: timeslip, error: timeslipError } = await supabaseClient
-        .from('timeslips')
-        .upsert({
+      // Create the day's timeslip, or update the existing one. Training timeslips are separate
+      // rows (a trainer may have one beside their own), so this never matches or overwrites them.
+      const slipValues = {
           driver_id: driver.id,
           date: date,
           status: 'draft',
@@ -414,9 +414,11 @@ const handler = async (req: Request): Promise<Response> => {
           job_locations: uniqueStops,
           custom_addons: [],
           custom_addon_hours: 0
-        }, {
-          onConflict: 'driver_id,date'
-        })
+        };
+      const slipWrite = existingSlip?.id
+        ? supabaseClient.from('timeslips').update(slipValues).eq('id', existingSlip.id)
+        : supabaseClient.from('timeslips').insert(slipValues);
+      const { data: timeslip, error: timeslipError } = await slipWrite
         .select()
         .single();
 

@@ -1,7 +1,9 @@
-import { useState, useEffect } from "react";
+import React, { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useSearchParams } from "react-router-dom";
 import { format } from "date-fns";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -14,6 +16,7 @@ import { notify } from "@/lib/notify";
 import Layout from "@/components/Layout";
 import UnlinkedInvoicesPanel from "@/components/invoices/UnlinkedInvoicesPanel";
 import CancelledInvoicedPanel from "@/components/invoices/CancelledInvoicedPanel";
+import BikeCategoryExportPanel from "@/components/invoices/BikeCategoryExportPanel";
 import InvoicePaymentStatusPanel from "@/components/invoices/InvoicePaymentStatusPanel";
 import PaymentStatusBadge from "@/components/invoices/PaymentStatusBadge";
 import { useInvoicePaymentStatuses } from "@/hooks/useInvoicePaymentStatuses";
@@ -85,6 +88,29 @@ type UnlinkedInvoiceSummary = {
   latest_date: string | null;
 };
 
+const SECTION_IDS = ["payments", "unlinked", "cancelled", "export", "create", "history"];
+
+/** One collapsible part of the page. A panel's own card frame and title are flattened so the heading isn't shown twice. */
+const InvoiceSection = ({ id, title, hint, flatten, children }: { id: string; title: string; hint?: React.ReactNode; flatten?: boolean; children: React.ReactNode }) => (
+  <AccordionItem value={id} className="rounded-md border bg-card text-card-foreground shadow-card">
+    <AccordionTrigger className="gap-3 px-4 py-4 text-left hover:no-underline sm:px-6">
+      <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-1">
+        <span className="text-lg font-semibold">{title}</span>
+        {hint && <span className="text-sm font-normal text-muted-foreground">{hint}</span>}
+      </span>
+    </AccordionTrigger>
+    <AccordionContent
+      className={
+        flatten
+          ? "pb-0 [&>div]:border-0 [&>div]:shadow-none [&>div]:bg-transparent [&>div>div:first-child_h3]:sr-only"
+          : "space-y-6 px-4 pb-6 sm:px-6"
+      }
+    >
+      {children}
+    </AccordionContent>
+  </AccordionItem>
+);
+
 export default function InvoicesPage() {
   const [selectedCustomer, setSelectedCustomer] = useState<string>("");
   const [startDate, setStartDate] = useState<Date>();
@@ -116,6 +142,15 @@ export default function InvoicesPage() {
   const [historyStartDate, setHistoryStartDate] = useState<Date>();
   const [historyEndDate, setHistoryEndDate] = useState<Date>();
   const [historyPage, setHistoryPage] = useState(1);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const openSections = (searchParams.get("open") || "").split(",").filter((id) => SECTION_IDS.includes(id));
+  const setOpenSections = (ids: string[]) =>
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (ids.length) next.set("open", ids.join(","));
+      else next.delete("open");
+      return next;
+    }, { replace: true });
   const HISTORY_PAGE_SIZE = 25;
   useEffect(() => { setHistoryPage(1); }, [historyCustomerFilter, historyStartDate, historyEndDate]);
   
@@ -491,7 +526,7 @@ export default function InvoicesPage() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0">
             <FileText className="h-8 w-8 text-primary shrink-0" />
-            <h1 className="text-2xl sm:text-3xl font-bold break-words">Create Invoice</h1>
+            <h1 className="text-2xl sm:text-3xl font-bold break-words">Invoices</h1>
           </div>
           
           {!quickBooksConnected && (
@@ -538,7 +573,7 @@ export default function InvoicesPage() {
                 {" "}to {format(new Date(`${unlinkedSummary.latest_date}T12:00:00`), "d MMM yyyy")}
               </span>
             )}
-            . No QuickBooks invoice mentions these jobs by tracking number, so syncing again won't link them. Open the list below to link them by hand or mark them as not to be invoiced.
+            . No QuickBooks invoice mentions these jobs by tracking number, so syncing again won't link them. Open "Jobs with no linked invoice" below to link them by hand or mark them as not to be invoiced.
           </div>
         )}
 
@@ -548,12 +583,33 @@ export default function InvoicesPage() {
           </p>
         )}
 
-        <InvoicePaymentStatusPanel />
+        <Accordion type="multiple" value={openSections} onValueChange={setOpenSections} className="space-y-3">
+        <InvoiceSection id="payments" title="Invoice payments" hint="What customers still owe, and reminders" flatten>
+          <InvoicePaymentStatusPanel />
+        </InvoiceSection>
 
-        <UnlinkedInvoicesPanel onChanged={() => refetchUnlinkedSummary()} />
+        <InvoiceSection
+          id="unlinked"
+          title="Jobs with no linked invoice"
+          hint={unlinkedSummary && unlinkedSummary.unlinked_count > 0 ? `${unlinkedSummary.unlinked_count.toLocaleString()} to sort out` : undefined}
+          flatten
+        >
+          <UnlinkedInvoicesPanel onChanged={() => refetchUnlinkedSummary()} />
+        </InvoiceSection>
 
-        <CancelledInvoicedPanel />
+        <InvoiceSection id="cancelled" title="Cancelled but invoiced" hint="Cancelled jobs that are on an invoice" flatten>
+          <CancelledInvoicedPanel />
+        </InvoiceSection>
 
+        <InvoiceSection id="export" title="Bike category export" hint="Weekly files and one-off exports" flatten>
+          <BikeCategoryExportPanel />
+        </InvoiceSection>
+
+        <InvoiceSection
+          id="create"
+          title="Create invoices"
+          hint={isCreatingAllInvoices ? "Invoice run in progress…" : isRetryingFailed ? "Retrying failed invoices…" : "One customer, or everyone for a date range"}
+        >
         <Card>
           <CardHeader>
             <CardTitle>Invoice Configuration</CardTitle>
@@ -773,15 +829,10 @@ export default function InvoicesPage() {
           </div>
         </div>
 
+        </InvoiceSection>
+
         {/* Invoice History Section */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <FileText className="h-5 w-5" />
-              Invoice History
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-6">
+        <InvoiceSection id="history" title="Invoice history" hint={historyResult?.count ? `${historyResult.count.toLocaleString()} invoices` : undefined}>
             {/* History Filters */}
             <div className="border-b pb-4">
               <div className="flex items-center gap-2 mb-4">
@@ -965,8 +1016,8 @@ export default function InvoicesPage() {
                 </p>
               </div>
             )}
-          </CardContent>
-        </Card>
+        </InvoiceSection>
+        </Accordion>
       </div>
     </Layout>
   );

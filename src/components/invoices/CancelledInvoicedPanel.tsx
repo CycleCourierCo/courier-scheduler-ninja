@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -10,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { supabase } from "@/integrations/supabase/client";
 import { notify } from "@/lib/notify";
 import { Download, ExternalLink, RefreshCw } from "lucide-react";
+import { TableError, TableSkeleton } from "@/components/ui/table-states";
 
 type Row = {
   order_id: string;
@@ -55,7 +57,7 @@ export default function CancelledInvoicedPanel() {
   const [page, setPage] = useState(1);
   const PAGE_SIZE = 25;
 
-  const { data: rows = [], isLoading, refetch } = useQuery({
+  const { data: rows = [], isLoading, isError, refetch } = useQuery({
     queryKey: ["cancelled-invoiced-orders"],
     queryFn: async () => {
       const all: Row[] = [];
@@ -184,61 +186,58 @@ export default function CancelledInvoicedPanel() {
         </p>
 
         {isLoading ? (
-          <p className="text-sm text-muted-foreground">Loading…</p>
-        ) : filtered.length === 0 ? (
+          <TableSkeleton headers={["Job", "Invoice", "Amount", "Cancelled", ""]} rows={8} lines={2} />
+        ) : isError ? (<TableError message="Cancelled jobs didn't load." onRetry={() => refetch()} />) : filtered.length === 0 ? (
           <p className="text-sm text-muted-foreground">Nothing to review.</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="text-left text-muted-foreground">
-                <tr>
-                  <th className="p-2">Job</th><th className="p-2">Customer</th><th className="p-2">Invoice</th>
-                  <th className="p-2">Amount</th><th className="p-2">Cancelled</th><th className="p-2">Timing</th>
-                  <th className="p-2">QuickBooks</th><th className="p-2"></th>
-                </tr>
-              </thead>
-              <tbody>
+            <Table className="table-stack">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Job</TableHead><TableHead>Invoice</TableHead><TableHead className="text-right">Amount</TableHead>
+                  <TableHead>Cancelled</TableHead><TableHead className="text-right"><span className="sr-only">Actions</span></TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {pageRows.map((r) => {
                   const s = qb[r.quickbooks_invoice_id];
                   return (
-                    <tr key={`${r.order_id}:${r.quickbooks_invoice_id}`} className="border-t align-top">
-                      <td className="p-2">
-                        <a className="underline" href={`/orders/${r.order_id}`}>{r.tracking_number}</a>
-                        <div className="text-xs text-muted-foreground">Ordered {fmt(r.order_created_at)}</div>
-                      </td>
-                      <td className="p-2">{r.customer_name || "—"}</td>
-                      <td className="p-2">
+                    <TableRow key={`${r.order_id}:${r.quickbooks_invoice_id}`} className="align-top">
+                      <TableCell>
+                        <a className="font-medium underline" href={`/orders/${r.order_id}`}>{r.tracking_number}</a>
+                        <div className="text-xs text-muted-foreground">{r.customer_name || "—"} · ordered {fmt(r.order_created_at)}</div>
+                      </TableCell>
+                      <TableCell data-label="Invoice">
                         {r.quickbooks_invoice_url ? (
                           <a className="inline-flex items-center gap-1 underline" href={r.quickbooks_invoice_url} target="_blank" rel="noreferrer">
                             #{r.quickbooks_invoice_number || r.quickbooks_invoice_id} <ExternalLink className="h-3 w-3" />
                           </a>
                         ) : `#${r.quickbooks_invoice_number || r.quickbooks_invoice_id}`}
-                        <div className="text-xs text-muted-foreground">{fmt(r.invoice_date)}</div>
-                      </td>
-                      <td className="p-2">{money(Number(r.transport_net_amount || 0))}</td>
-                      <td className="p-2">{fmt(r.cancelled_at)}</td>
-                      <td className="p-2">
-                        <Badge variant={r.timing === "unknown" ? "secondary" : "destructive"}>{TIMING_LABEL[r.timing]}</Badge>
-                        {r.had_failed_collection && (
-                          <div className="mt-1"><Badge variant="outline">Failed collection{r.last_failed_collection_at ? ` · ${fmt(r.last_failed_collection_at)}` : ""}</Badge></div>
-                        )}
-                      </td>
-                      <td className="p-2">{s ? QB_LABEL[s.status] || s.status : "—"}</td>
-                      <td className="p-2">
+                        <div className="text-xs text-muted-foreground">{fmt(r.invoice_date)}{s ? ` · ${QB_LABEL[s.status] || s.status}` : ""}</div>
+                      </TableCell>
+                      <TableCell data-label="Amount" className="text-right">{money(Number(r.transport_net_amount || 0))}</TableCell>
+                      <TableCell data-label="Cancelled">
+                        {fmt(r.cancelled_at)}
+                        <div className="mt-1 text-xs text-muted-foreground">
+                          <span className={r.timing === "unknown" ? "" : "font-medium text-destructive"}>{TIMING_LABEL[r.timing]}</span>
+                          {r.had_failed_collection && <span className="block">Failed collection{r.last_failed_collection_at ? ` · ${fmt(r.last_failed_collection_at)}` : ""}</span>}
+                        </div>
+                      </TableCell>
+                      <TableCell data-actions className="text-right">
                         {r.resolved_at ? (
                           <div className="space-y-1">
                             <div className="text-xs text-muted-foreground">Resolved: {r.resolution_note || "—"}</div>
-                            <Button size="sm" variant="ghost" onClick={() => reopen(r)}>Reopen</Button>
+                            <Button size="sm" variant="ghost" aria-label={`Reopen ${r.tracking_number}`} onClick={() => reopen(r)}>Reopen</Button>
                           </div>
                         ) : (
-                          <Button size="sm" variant="outline" onClick={() => resolve(r)}>Mark resolved</Button>
+                          <Button size="sm" variant="outline" aria-label={`Mark ${r.tracking_number} resolved`} onClick={() => resolve(r)}>Mark resolved</Button>
                         )}
-                      </td>
-                    </tr>
+                      </TableCell>
+                    </TableRow>
                   );
                 })}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
             <div className="flex items-center justify-between pt-3 text-sm">
               <span className="text-muted-foreground">Page {safePage} of {pageCount}</span>
               <div className="flex gap-2">

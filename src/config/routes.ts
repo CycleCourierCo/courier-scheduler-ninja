@@ -1,11 +1,11 @@
 import type { ComponentType } from "react";
 import type { UserRole } from "@/types/user";
 import { ScanLine,
-  Home, Package, Package2, Upload, Truck, FileText, PoundSterling, Calendar, CalendarClock,
+  Home, Package, Package2, Upload, Truck, FileText, PoundSterling, Star, Calendar, CalendarClock,
   ClipboardCheck, Warehouse, Clock, Wrench, Car, Fuel, ShieldAlert, Boxes,
   BarChart3, TrendingUp, Inbox, CheckSquare, Megaphone, Mail, BookOpen, User, Users,
   Shield, CalendarOff, Key, Webhook, Store, Lock, KanbanSquare, MapPin,
-  MessageSquare,
+  MessageSquare, LineChart,
 } from "lucide-react";
 
 export type AppRouteSection =
@@ -69,6 +69,8 @@ export const APP_ROUTES: AppRoute[] = [
     defaultRoles: ["mechanic", "loader", ...CUSTOMERS] },
   { key: "drivers-rota", path: "/drivers-rota", label: "Drivers Rota", section: "Operations", icon: CalendarOff,
     defaultRoles: ["route_planner"] },
+  { key: "demand-forecast", path: "/demand-forecast", label: "Demand Forecast", section: "Operations", icon: LineChart,
+    defaultRoles: ["route_planner"] },
   { key: "bulk-availability", path: "/bulk-availability", label: "Bulk Availability", section: "Operations", icon: Clock,
     defaultRoles: [...CUSTOMERS] },
   { key: "my-stock", path: "/my-stock", label: "My Stock", section: "Operations", icon: Warehouse,
@@ -110,6 +112,10 @@ export const APP_ROUTES: AppRoute[] = [
   { key: "route-profitability", path: "/route-profitability", label: "Route Profitability", section: "Insight", icon: TrendingUp,
     defaultRoles: [] },
   { key: "mechanic-profitability", path: "/mechanic-profitability", label: "Mechanic Profitability", section: "Insight", icon: Wrench,
+    defaultRoles: [] },
+  { key: "customer-profitability", path: "/customer-profitability", label: "Customer Profitability", section: "Insight", icon: PoundSterling,
+    defaultRoles: [] },
+  { key: "delivery-ratings", path: "/delivery-ratings", label: "Delivery Ratings", section: "Insight", icon: Star,
     defaultRoles: [] },
 
   // Comms

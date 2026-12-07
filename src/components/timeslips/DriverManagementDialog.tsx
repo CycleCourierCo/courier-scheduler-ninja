@@ -1,3 +1,4 @@
+import { CardListSkeleton } from "@/components/ui/table-states";
 import React, { useState } from 'react';
 import FleetVehicleWarnings from "@/components/fleet/FleetVehicleWarnings";
 import { UserProfile } from '@/types/user';
@@ -97,7 +98,7 @@ const DriverManagementDialog: React.FC<DriverManagementDialogProps> = ({
         </DialogHeader>
 
         {isLoading ? (
-          <p className="text-center text-muted-foreground">Loading drivers...</p>
+          <CardListSkeleton rows={3} label="Loading drivers" />
         ) : (
           <div className="space-y-4">
             {drivers?.map((driver) => (

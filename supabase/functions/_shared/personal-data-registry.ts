@@ -1,0 +1,19 @@
+// Where personal data lives and what erasure does, for export/erasure tooling.
+// First entries only — run /gdpr-audit to fill in the rest of the schema.
+export interface PersonalDataEntry {
+  table: string;
+  find: string;
+  erasure: "delete" | "anonymise" | "retain";
+  reason?: string;
+}
+
+export const PERSONAL_DATA_REGISTRY: PersonalDataEntry[] = [
+  { table: "payroll_runs", find: "totals[].user_id / totals[].name (staff paid that week)", erasure: "retain", reason: "Weekly pay totals; kept 6 years as pay records." },
+  { table: "payroll_vendor_links", find: "user_id", erasure: "delete", reason: "Only links a staff member to their QuickBooks supplier record." },
+  { table: "timeslips", find: "driver_id / trained_driver_id; job_locations and route_links copied from training_source_timeslip_id can identify customers via addresses and coordinates", erasure: "anonymise", reason: "Clear training links and identifying job locations/map links when no longer needed; retain the trainer's financial pay record under existing pay retention." },
+  { table: "invoice_reminder_contacts", find: "customer_name / qb_customer_id (QuickBooks customer), phone", erasure: "delete", reason: "Only used to send payment reminders; delete when the customer asks or the account closes." },
+  { table: "inspection_upsell_offers", find: "order_id → orders.receiver.email", erasure: "delete", reason: "Removed with the order (cascade)." },
+  { table: "delivery_ratings", find: "order_id → orders.receiver (email / phone); contact_hash = sha256(email or phone digits)", erasure: "delete", reason: "Removed with the order (cascade). Rating and comment can be deleted on request without affecting the order." },
+  { table: "bike_category_exports", find: "CSV files in bike-category-exports bucket: Customer column = booking account name", erasure: "retain", reason: "Files purge after 12 months; account names only, no sender or receiver details." },
+  { table: "marketing_email_optouts", find: "email_hash = sha256(lower(trim(email)))", erasure: "retain", reason: "Hash only; kept so the opt-out is honoured." },
+];

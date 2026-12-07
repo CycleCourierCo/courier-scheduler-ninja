@@ -55,7 +55,7 @@ const DriverWeeklyPayslipsTable = ({ weeks }: Props) => {
                   <Fragment key={w.week}>
                     <TableRow className="cursor-pointer" onClick={() => setOpen((o) => ({ ...o, [w.week]: !o[w.week] }))}>
                       <TableCell className="font-medium whitespace-nowrap">
-                        <Button variant="ghost" size="sm" className="h-6 w-6 p-0 mr-1">
+                        <Button variant="ghost" size="sm" className="h-6 w-6 p-0 mr-1" aria-expanded={!!open[w.week]} aria-label={`Show days for week commencing ${w.label}`}>
                           {open[w.week] ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
                         </Button>
                         w/c {w.label}

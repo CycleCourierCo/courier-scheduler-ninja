@@ -1,3 +1,4 @@
+import { CardListSkeleton } from "@/components/ui/table-states";
 import React, { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -93,7 +94,7 @@ const CannedResponseManager: React.FC = () => {
         </CardContent>
       </Card>
 
-      {isLoading && <p className="text-sm text-muted-foreground">Loading instant responses…</p>}
+      {isLoading && <CardListSkeleton rows={3} label="Loading instant responses" />}
 
       {responses.map((r: CsCannedResponse) => (
         <Card key={r.id}>

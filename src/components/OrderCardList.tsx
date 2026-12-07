@@ -1,3 +1,4 @@
+import IomBadges from "@/components/orders/IomBadges";
 import React, { useEffect, useState, memo } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { format } from "date-fns";
@@ -96,13 +97,14 @@ const OrderCardList: React.FC<OrderCardListProps> = memo(({ orders, userRole }) 
               <p className="truncate text-xs text-muted-foreground">
                 {creatorNames[order.user_id] || "Unknown"}
               </p>
-              {(order.isNorthernIreland || order.guaranteedDelivery || order.isBoxMyBike || order.needsInspection || order.isEbayOrder) && (
+              {(order.isNorthernIreland || order.isIsleOfMan || order.guaranteedDelivery || order.isBoxMyBike || order.needsInspection || order.isEbayOrder) && (
                 <div className="mt-1.5 flex flex-wrap items-center gap-1">
-                  {order.isNorthernIreland && (
+                  {order.isNorthernIreland && !order.isIsleOfMan && (
                     <Badge variant="ni">
                       NI
                     </Badge>
                   )}
+                  <IomBadges order={order} />
                   {order.guaranteedDelivery && (
                     <Badge variant="booked">
                       Guaranteed

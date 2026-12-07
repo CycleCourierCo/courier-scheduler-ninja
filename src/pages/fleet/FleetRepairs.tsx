@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ChevronLeft, Download, Loader2, Wrench } from "lucide-react";
 import { loadFleetOverview } from "@/services/fleetService";
+import { TableError, TableSkeleton } from "@/components/ui/table-states";
 
 const money = (n: number) => n.toLocaleString("en-GB", { style: "currency", currency: "GBP" });
 const day = (d: string) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
@@ -17,7 +18,7 @@ const mi = (n: number | null) => (n == null ? "—" : `${n.toLocaleString("en-GB
 const FILTER_KEYS = ["van", "type", "status", "garage", "from", "to", "q"];
 
 const FleetRepairs = () => {
-  const { data, isLoading, error } = useQuery({ queryKey: ["fleet-overview"], queryFn: loadFleetOverview });
+  const { data, isLoading, error, refetch } = useQuery({ queryKey: ["fleet-overview"], queryFn: loadFleetOverview });
   const [params, setParams] = useSearchParams();
   const get = (k: string) => params.get(k) ?? "";
   const set = (k: string, v: string) => setParams((prev) => { const n = new URLSearchParams(prev); if (!v || v === "all") n.delete(k); else n.set(k, v); return n; }, { replace: true });
@@ -54,9 +55,9 @@ const FleetRepairs = () => {
         </div>
 
         {isLoading ? (
-          <div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
+          <TableSkeleton headers={["Van", "Work", "Mileage on the day", "Cost"]} rows={8} lines={2} />
         ) : error ? (
-          <Card className="p-4 text-sm text-destructive">Couldn't load repairs and servicing — {(error as Error).message}</Card>
+          <TableError message="Repairs and servicing didn't load." onRetry={() => refetch()} />
         ) : (
           <>
             <Card className="p-3 space-y-3">
@@ -87,26 +88,30 @@ const FleetRepairs = () => {
 
             <Card className="overflow-x-auto">
               {rows.length === 0 ? <p className="p-6 text-center text-sm text-muted-foreground">No repairs or services match.</p> : (
-                <Table>
+                <Table className="table-stack">
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Date</TableHead><TableHead>Van</TableHead><TableHead>Type</TableHead><TableHead>Work</TableHead>
-                      <TableHead className="text-right">Mileage on the day</TableHead><TableHead className="text-right">Miles since</TableHead>
-                      <TableHead>Garage</TableHead><TableHead className="text-right">Cost</TableHead><TableHead>Status</TableHead>
+                      <TableHead>Van</TableHead><TableHead>Work</TableHead>
+                      <TableHead className="text-right">Mileage on the day</TableHead><TableHead className="text-right">Cost</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {rows.map((w) => (
                       <TableRow key={w.key}>
-                        <TableCell className="whitespace-nowrap text-xs">{day(w.date)}</TableCell>
-                        <TableCell><Link to={`/fleet/vehicles/${w.vehicle_id}`} className="font-mono font-bold hover:underline">{w.registration}</Link></TableCell>
-                        <TableCell><Badge variant={w.kind === "Repair" ? "secondary" : "outline"}>{w.kind}</Badge></TableCell>
-                        <TableCell className="text-sm">{w.title}</TableCell>
-                        <TableCell className="text-right text-xs whitespace-nowrap">{mi(w.mileageOnDay)}{w.mileageEstimated && <span className="block text-muted-foreground">worked out</span>}</TableCell>
-                        <TableCell className="text-right text-xs whitespace-nowrap">{mi(w.milesSince)}</TableCell>
-                        <TableCell className="text-xs">{w.garage ?? "—"}</TableCell>
-                        <TableCell className="text-right text-xs">{w.cost ? money(w.cost) : "—"}</TableCell>
-                        <TableCell className="text-xs">{w.status}</TableCell>
+                        <TableCell className="whitespace-nowrap">
+                          <Link to={`/fleet/vehicles/${w.vehicle_id}`} className="font-mono font-bold hover:underline">{w.registration}</Link>
+                          <span className="block text-xs text-muted-foreground">{day(w.date)}</span>
+                        </TableCell>
+                        <TableCell className="text-sm">
+                          {w.title}
+                          <span className="block text-xs text-muted-foreground">{[w.kind, w.garage].filter(Boolean).join(" · ")}</span>
+                          {w.open && <span className="block text-xs font-medium text-status-waiting">Outstanding · {w.status}</span>}
+                        </TableCell>
+                        <TableCell data-label="Mileage on the day" className="text-right text-xs whitespace-nowrap">
+                          {mi(w.mileageOnDay)}{w.mileageEstimated && " (worked out)"}
+                          {w.milesSince != null && <span className="block text-muted-foreground">{mi(w.milesSince)} since</span>}
+                        </TableCell>
+                        <TableCell data-label="Cost" className="text-right text-xs">{w.cost ? money(w.cost) : "—"}</TableCell>
                       </TableRow>
                     ))}
                   </TableBody>

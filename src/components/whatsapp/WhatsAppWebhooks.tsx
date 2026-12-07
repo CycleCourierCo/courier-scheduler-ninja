@@ -1,3 +1,4 @@
+import { CardListSkeleton } from "@/components/ui/table-states";
 import { useEffect, useState } from "react";
 import { FunctionsHttpError } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
@@ -96,7 +97,7 @@ export default function WhatsAppWebhooks() {
           <Button onClick={newForm}><Plus className="h-4 w-4 mr-1" />New webhook</Button>
         </div>
       </div>
-      {loading ? <p className="text-muted-foreground">Loading…</p> : items.length === 0 ? <p className="text-muted-foreground">No webhooks set up.</p> : (
+      {loading ? <CardListSkeleton rows={3} label="Loading" /> : items.length === 0 ? <p className="text-muted-foreground">No webhooks set up.</p> : (
         <div className="grid gap-3 md:grid-cols-2">
           {items.map((w) => (
             <Card key={w.id}>

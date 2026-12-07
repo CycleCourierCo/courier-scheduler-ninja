@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import { Truck, Loader2, Link } from "lucide-react";
+import { TableError, TableSkeleton } from "@/components/ui/table-states";
 
 interface ShipdayCarrier {
   id: number;
@@ -27,6 +28,7 @@ interface ShipdayCarriersDialogProps {
 const ShipdayCarriersDialog: React.FC<ShipdayCarriersDialogProps> = ({ open, onOpenChange, onLinkCarrier }) => {
   const [carriers, setCarriers] = useState<ShipdayCarrier[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [fetched, setFetched] = useState(false);
 
   const fetchCarriers = async () => {
@@ -36,8 +38,10 @@ const ShipdayCarriersDialog: React.FC<ShipdayCarriersDialogProps> = ({ open, onO
       if (error) throw error;
       setCarriers(data || []);
       setFetched(true);
+      setLoadFailed(false);
     } catch (error: any) {
       console.error("Error fetching carriers:", error);
+      setLoadFailed(true);
       toast.error("Failed to fetch Shipday carriers");
     } finally {
       setLoading(false);
@@ -66,47 +70,40 @@ const ShipdayCarriersDialog: React.FC<ShipdayCarriersDialogProps> = ({ open, onO
         </DialogHeader>
 
         {loading ? (
-          <div className="flex justify-center py-8">
-            <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-          </div>
-        ) : carriers.length === 0 ? (
+          <TableSkeleton headers={["Carrier", "Contact", ""]} rows={8} lines={2} />
+        ) : loadFailed ? (<TableError message="Shipday carriers didn't load." onRetry={fetchCarriers} />) : carriers.length === 0 ? (
           <p className="text-center text-muted-foreground py-8">No carriers found.</p>
         ) : (
-          <Table>
+          <Table className="table-stack">
             <TableHeader>
               <TableRow>
-                <TableHead>ID</TableHead>
-                <TableHead>Name</TableHead>
-                <TableHead>Phone</TableHead>
-                <TableHead>Email</TableHead>
-                <TableHead>Active</TableHead>
-                <TableHead>On Shift</TableHead>
-                {onLinkCarrier && <TableHead className="text-right">Actions</TableHead>}
+                <TableHead>Carrier</TableHead>
+                <TableHead>Contact</TableHead>
+                {onLinkCarrier && <TableHead className="text-right"><span className="sr-only">Actions</span></TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
               {carriers.map((carrier) => (
-                <TableRow key={carrier.id}>
-                  <TableCell className="font-mono">{carrier.id}</TableCell>
-                  <TableCell className="font-medium">{carrier.name}</TableCell>
-                  <TableCell>{carrier.phoneNumber || "—"}</TableCell>
-                  <TableCell>{carrier.email || "—"}</TableCell>
+                <TableRow key={carrier.id} className={carrier.isActive ? "" : "text-muted-foreground"}>
                   <TableCell>
-                    <Badge variant={carrier.isActive ? "default" : "secondary"}>
-                      {carrier.isActive ? "Yes" : "No"}
-                    </Badge>
+                    <span className="font-medium">{carrier.name}</span>
+                    <span className="block text-xs text-muted-foreground">
+                      <span className="font-mono">ID {carrier.id}</span>
+                      {!carrier.isActive && <span className="font-medium text-destructive"> · Not active in Shipday</span>}
+                      {carrier.isOnShift && <span className="font-medium text-status-done"> · On shift now</span>}
+                    </span>
                   </TableCell>
-                  <TableCell>
-                    <Badge variant={carrier.isOnShift ? "default" : "outline"}>
-                      {carrier.isOnShift ? "Yes" : "No"}
-                    </Badge>
+                  <TableCell data-label="Contact">
+                    {carrier.phoneNumber || "—"}
+                    {carrier.email && <span className="block text-xs text-muted-foreground break-all">{carrier.email}</span>}
                   </TableCell>
                   {onLinkCarrier && (
-                    <TableCell className="text-right">
+                    <TableCell data-actions className="text-right">
                       <div className="flex flex-wrap justify-end gap-1.5">
                         <Button
                           variant="outline"
                           size="sm"
+                          aria-label={`Link ${carrier.name} to a driver`}
                           onClick={() => onLinkCarrier(carrier.id, carrier.name, 'main')}
                         >
                           <Link className="h-4 w-4 mr-1" />
@@ -115,6 +112,7 @@ const ShipdayCarriersDialog: React.FC<ShipdayCarriersDialogProps> = ({ open, onO
                         <Button
                           variant="ghost"
                           size="sm"
+                          aria-label={`Link ${carrier.name} as a temporary driver`}
                           onClick={() => onLinkCarrier(carrier.id, carrier.name, 'temp')}
                         >
                           Link as Temp
@@ -122,7 +120,6 @@ const ShipdayCarriersDialog: React.FC<ShipdayCarriersDialogProps> = ({ open, onO
                       </div>
                     </TableCell>
                   )}
-
                 </TableRow>
               ))}
             </TableBody>

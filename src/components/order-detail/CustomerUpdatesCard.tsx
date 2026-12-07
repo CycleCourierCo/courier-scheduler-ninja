@@ -1,3 +1,4 @@
+import { CardListSkeleton } from "@/components/ui/table-states";
 import { useCallback, useEffect, useState } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -108,7 +109,7 @@ const CustomerUpdatesCard = ({ orderId }: { orderId: string }) => {
       </CardHeader>
       <CardContent>
         {loading ? (
-          <p className="text-sm text-muted-foreground">Loading…</p>
+          <CardListSkeleton rows={3} label="Loading" />
         ) : rows.length === 0 ? (
           <p className="text-sm text-muted-foreground">
             No proactive updates sent yet. Updates go out automatically each morning while the job is live.

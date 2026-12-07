@@ -1,3 +1,4 @@
+import { CardListSkeleton } from "@/components/ui/table-states";
 import React from "react";
 import { useQuery } from "@tanstack/react-query";
 import Layout from "@/components/Layout";
@@ -76,7 +77,7 @@ const OrderList: React.FC<{ title: string; orders: NiOrder[]; side: "sender" | "
 
 const TrunkRunsSection: React.FC<{ region: string }> = ({ region }) => {
   const { data: all = [], isLoading, error } = useQuery({ queryKey: ["ireland-trunk-counts"], queryFn: loadNiOrders });
-  if (isLoading) return <div className="text-sm text-muted-foreground">Loading…</div>;
+  if (isLoading) return <CardListSkeleton rows={3} label="Loading" />;
   if (error) return <div className="text-sm text-destructive">Couldn't load ferry bikes.</div>;
   const data = region === "all" ? all : all.filter((o) => (o.ferry_region || "northern_ireland") === region);
   const toCollect = data.filter((o) => !o.order_collected && o.sender_confirmed_at);

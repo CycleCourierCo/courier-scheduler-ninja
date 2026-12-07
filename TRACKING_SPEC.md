@@ -302,6 +302,10 @@ POST /functions/v1/public-track   {"ref":"CCC754425087236PETN11","postcode":"B13
     "foam_foamed_at": null, "foam_delivered_to_ferry_at": null, "foam_crossed_to_ni_at": null, "foam_delivered_ni_at": null,
     "ni_inbound_status": null, "ni_inbound_collected_at": null, "ni_inbound_ferry_crossed_at": null, "ni_inbound_received_at": null,
     "has_foam_photos": false,
+    "is_isle_of_man": false, "iom_route": null, "iom_direction": null,
+    "iom_foamed_at": null, "iom_at_ferry_at": null, "iom_crossed_at": null, "iom_delivered_at": null,
+    "iom_inbound_collected_at": null, "iom_inbound_crossed_at": null, "iom_inbound_received_at": null,
+    "iom_partner_ref": null,
     "is_box_my_bike": false, "box_my_bike_status": null, "box_tracking_url": null,
     "box_in_depot_at": null, "box_boxed_at": null, "box_label_printed_at": null,
     "box_collected_by_3p_at": null, "box_delivered_by_3p_at": null,
@@ -325,3 +329,7 @@ POST /functions/v1/public-track   {"ref":"CCC754425087236PETN11","postcode":"B13
 - Journey strip: the rules in section 3.
 - Proof: if an event has `has_pod` / `has_signature` but no URLs, show the lock button. On submit, call again with `postcode`. If `postcode_verified` is true, show `pod_urls` / `signature_url` for the leg matching `revealed_side` (`sender` = pickup, `receiver` = delivery).
 - NI foam photos are not returned by this endpoint. They need `get-foam-photo-urls`, which is not yet open to the retail site.
+
+## Isle of Man fields
+
+Always present in `order`. `is_isle_of_man` is true for any job with an IM postcode at either end or booked through an Isle of Man product; `iom_route` is `iom_ew` (England & Wales) or `iom_ni` (Northern Ireland), or null when an IM postcode arrived on another product; `iom_direction` is `outbound` (delivered on the island) or `inbound` (collected on the island). Outbound milestones: `iom_foamed_at`, `iom_at_ferry_at`, `iom_crossed_at`, `iom_delivered_at`. Inbound milestones: `iom_inbound_collected_at`, `iom_inbound_crossed_at`, `iom_inbound_received_at`. `iom_partner_ref` is the ferry partner's reference. Isle of Man jobs always report `is_northern_ireland: false`, including `iom_ni`.
