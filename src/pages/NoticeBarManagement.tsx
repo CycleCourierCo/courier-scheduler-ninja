@@ -201,56 +201,45 @@ const NoticeBarManagement = () => {
           </CardHeader>
           <CardContent>
             {loading ? (
-              <TableSkeleton columns={6} rows={8} />
+              <TableSkeleton headers={["Notice", "Showing", ""]} rows={4} lines={2} />
             ) : loadFailed ? (<TableError message="Notices didn't load." onRetry={fetchNotices} />) : notices.length === 0 ? (
               <p className="text-muted-foreground">No notices yet.</p>
             ) : (
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Message</TableHead>
-                    <TableHead>Type</TableHead>
-                    <TableHead>Roles</TableHead>
-                    <TableHead>Active</TableHead>
-                    <TableHead>Expires</TableHead>
-                    <TableHead>Actions</TableHead>
+                    <TableHead>Notice</TableHead>
+                    <TableHead>Showing</TableHead>
+                    <TableHead className="text-right"><span className="sr-only">Actions</span></TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {notices.map((notice) => (
                     <TableRow key={notice.id}>
-                      <TableCell className="max-w-xs truncate">{notice.message}</TableCell>
                       <TableCell>
-                        <Badge variant={typeBadgeVariant(notice.type)}>{notice.type}</Badge>
-                      </TableCell>
-                      <TableCell>
-                        {notice.restricted_to_roles && notice.restricted_to_roles.length > 0 ? (
-                          <div className="flex flex-wrap gap-1">
-                            {notice.restricted_to_roles.map((role) => (
-                              <Badge key={role} variant="outline" className="text-xs">
-                                {role}
-                              </Badge>
-                            ))}
-                          </div>
-                        ) : (
-                          <span className="text-sm text-muted-foreground">All users</span>
-                        )}
+                        <div className="line-clamp-2" title={notice.message}>{notice.message}</div>
+                        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                          <Badge variant={typeBadgeVariant(notice.type)}>{notice.type}</Badge>
+                          <span>
+                            {notice.restricted_to_roles && notice.restricted_to_roles.length > 0
+                              ? `Only ${notice.restricted_to_roles.join(", ")}`
+                              : "All users"}
+                          </span>
+                          {notice.expires_at && <span>· Expires {new Date(notice.expires_at).toLocaleString("en-GB")}</span>}
+                        </div>
                       </TableCell>
                       <TableCell>
                         <Switch
+                          aria-label={`Show notice: ${notice.message.slice(0, 40)}`}
                           checked={notice.is_active}
                           onCheckedChange={() => toggleActive(notice.id, notice.is_active)}
                         />
                       </TableCell>
-                      <TableCell className="text-sm text-muted-foreground">
-                        {notice.expires_at
-                          ? new Date(notice.expires_at).toLocaleString()
-                          : "Never"}
-                      </TableCell>
-                      <TableCell>
+                      <TableCell className="text-right">
                         <Button
                           variant="ghost"
                           size="icon"
+                          aria-label={`Delete notice: ${notice.message.slice(0, 40)}`}
                           onClick={() => handleDelete(notice.id)}
                           className="text-destructive hover:text-destructive/80"
                         >

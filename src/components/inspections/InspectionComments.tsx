@@ -1,3 +1,4 @@
+import { CardListSkeleton } from "@/components/ui/table-states";
 import React, { useEffect, useState } from "react";
 import { MessageSquare, Plus, Trash2, Loader2 } from "lucide-react";
 import { format } from "date-fns";
@@ -163,7 +164,7 @@ const InspectionComments: React.FC<InspectionCommentsProps> = ({
       )}
 
       {loading ? (
-        <p className="mt-2 text-xs text-muted-foreground">Loading notes...</p>
+        <CardListSkeleton rows={3} label="Loading notes" />
       ) : comments.length === 0 ? (
         !showForm && (
           <p className="mt-2 text-xs text-muted-foreground">No notes yet.</p>

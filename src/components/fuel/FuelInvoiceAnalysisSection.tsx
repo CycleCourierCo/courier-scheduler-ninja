@@ -1,4 +1,5 @@
 import React, { useMemo, useRef, useState } from "react";
+import { TableEmptyRow, TableErrorRow, TableSkeleton, TableSkeletonRows } from "@/components/ui/table-states";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format, parseISO, subDays } from "date-fns";
 import { toast } from "sonner";
@@ -298,9 +299,7 @@ const FuelInvoiceAnalysisSection: React.FC = () => {
         )}
 
         {loading ? (
-          <div className="py-8 flex items-center justify-center text-muted-foreground">
-            <Loader2 className="h-5 w-5 animate-spin mr-2" /> Crunching fuel data…
-          </div>
+          <TableSkeleton columns={6} rows={8} label="Loading fuel data" />
         ) : (
           <Tabs defaultValue="overview">
             <TabsList className="flex w-full flex-wrap h-auto">
@@ -633,32 +632,35 @@ const FuelInvoiceAnalysisSection: React.FC = () => {
                   <TableHeader>
                     <TableRow>
                       <TableHead>Invoice</TableHead>
-                      <TableHead>Date</TableHead>
                       <TableHead className="text-right">Net</TableHead>
                       <TableHead className="text-right">Gross</TableHead>
                       <TableHead className="text-right">Rows</TableHead>
-                      <TableHead className="text-right">Actions</TableHead>
+                      <TableHead className="text-right"><span className="sr-only">Actions</span></TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
+                    {invoicesQuery.isLoading && <TableSkeletonRows columns={5} rows={4} lines={2} />}
+                    {invoicesQuery.isError && <TableErrorRow colSpan={5} message="Fuel invoices didn't load." onRetry={() => invoicesQuery.refetch()} />}
                     {(invoicesQuery.data ?? []).map((invoice) => (
                       <TableRow key={invoice.id}>
-                        <TableCell className="font-mono text-xs">{invoice.invoice_number}</TableCell>
                         <TableCell>
-                          {invoice.invoice_date
-                            ? format(parseISO(invoice.invoice_date), "d MMM yyyy")
-                            : "—"}
+                          <span className="font-mono text-xs font-bold">{invoice.invoice_number}</span>
+                          <span className="block text-xs text-muted-foreground">
+                            {invoice.invoice_date ? format(parseISO(invoice.invoice_date), "d MMM yyyy") : "No date"}
+                          </span>
                         </TableCell>
                         <TableCell className="text-right">{money(invoice.net_total)}</TableCell>
                         <TableCell className="text-right">{money(invoice.gross_total)}</TableCell>
                         <TableCell className="text-right">{invoice.parsed_row_count}</TableCell>
                         <TableCell className="text-right whitespace-nowrap">
-                          <Button variant="ghost" size="sm" onClick={() => openInvoice(invoice)}>
-                            <FileText className="h-4 w-4" />
+                          <Button variant="ghost" size="sm" aria-label={`Open invoice ${invoice.invoice_number}`} onClick={() => openInvoice(invoice)}>
+                            <FileText className="mr-1 h-4 w-4" /> Open
                           </Button>
                           <Button
                             variant="ghost"
                             size="sm"
+                            aria-label={`Delete invoice ${invoice.invoice_number}`}
+                            disabled={deleteMutation.isPending}
                             onClick={() => deleteMutation.mutate(invoice)}
                           >
                             <Trash2 className="h-4 w-4 text-destructive" />
@@ -666,12 +668,8 @@ const FuelInvoiceAnalysisSection: React.FC = () => {
                         </TableCell>
                       </TableRow>
                     ))}
-                    {!invoicesQuery.data?.length && (
-                      <TableRow>
-                        <TableCell colSpan={6} className="text-center text-muted-foreground py-6">
-                          No fuel invoices uploaded yet.
-                        </TableCell>
-                      </TableRow>
+                    {invoicesQuery.isSuccess && !invoicesQuery.data?.length && (
+                      <TableEmptyRow colSpan={5}>No fuel invoices uploaded yet.</TableEmptyRow>
                     )}
                   </TableBody>
                 </Table>

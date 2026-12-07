@@ -31,6 +31,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { CardListSkeleton, RowActionsMenu, TableError, TableSkeleton } from "@/components/ui/table-states";
 import {
   Select,
   SelectContent,
@@ -206,7 +207,7 @@ const AnnouncementEmailsPage: React.FC = () => {
     enabled: whatsappMode === "template",
   });
 
-  const { data: scheduledAnnouncements = [] } = useQuery({
+  const { data: scheduledAnnouncements = [], isLoading: scheduledLoading, isError: scheduledFailed, refetch: refetchScheduled } = useQuery({
     queryKey: ["scheduled-announcements"],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -511,7 +512,7 @@ const AnnouncementEmailsPage: React.FC = () => {
 
                 <div className="max-h-60 overflow-y-auto border rounded-md divide-y divide-border">
                   {isLoading ? (
-                    <p className="p-3 text-sm text-muted-foreground">Loading profiles...</p>
+                    <CardListSkeleton rows={3} label="Loading profiles" />
                   ) : filteredProfiles.length === 0 ? (
                     <p className="p-3 text-sm text-muted-foreground">No matching profiles</p>
                   ) : (
@@ -744,42 +745,46 @@ const AnnouncementEmailsPage: React.FC = () => {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            {scheduledAnnouncements.length === 0 ? (
-              <p className="text-sm text-muted-foreground text-center py-6">No scheduled emails yet</p>
+            {scheduledLoading ? (
+              <TableSkeleton headers={["Email", "Scheduled for", "Status", ""]} rows={3} lines={2} label="Loading scheduled emails" />
+            ) : scheduledFailed ? (
+              <TableError message="Scheduled emails didn't load." onRetry={() => refetchScheduled()} />
+            ) : scheduledAnnouncements.length === 0 ? (
+              <p className="text-sm text-muted-foreground text-center py-6">Nothing scheduled. Use Schedule Email above to queue one.</p>
             ) : (
               <div className="overflow-x-auto">
-                <Table>
+                <Table className="table-stack">
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Subject</TableHead>
-                      <TableHead>Recipients</TableHead>
-                      <TableHead>Scheduled For</TableHead>
+                      <TableHead>Email</TableHead>
+                      <TableHead>Scheduled for</TableHead>
                       <TableHead>Status</TableHead>
-                      <TableHead>Actions</TableHead>
+                      <TableHead className="text-right"><span className="sr-only">Actions</span></TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {scheduledAnnouncements.map((a) => (
                       <TableRow key={a.id}>
-                        <TableCell className="font-medium max-w-[200px] truncate">{a.subject}</TableCell>
-                        <TableCell>{getRecipientCount(a)}</TableCell>
-                        <TableCell className="whitespace-nowrap">{format(new Date(a.scheduled_at), "PPp")}</TableCell>
-                        <TableCell>
+                        <TableCell className="max-w-[260px]">
+                          <div className="font-medium truncate" title={a.subject}>{a.subject}</div>
+                          <div className="text-xs text-muted-foreground">{getRecipientCount(a)}</div>
+                        </TableCell>
+                        <TableCell data-label="Scheduled for" className="whitespace-nowrap">{format(new Date(a.scheduled_at), "PPp")}</TableCell>
+                        <TableCell data-label="Status">
                           {getStatusBadge(a.status)}
                           {a.error_message && (
                             <p className="text-xs text-destructive mt-1">{a.error_message}</p>
                           )}
                         </TableCell>
-                        <TableCell>
+                        <TableCell data-actions className="text-right">
                           {a.status === "pending" && (
-                            <div className="flex gap-1">
-                              <Button variant="ghost" size="sm" onClick={() => handleEditAnnouncement(a)}>
-                                <Edit2 className="h-3 w-3" />
-                              </Button>
-                              <Button variant="ghost" size="sm" onClick={() => handleCancelAnnouncement(a.id)}>
-                                <XCircle className="h-3 w-3 text-destructive" />
-                              </Button>
-                            </div>
+                            <RowActionsMenu
+                              recordName={a.subject}
+                              actions={[
+                                { label: "Edit", icon: Edit2, onSelect: () => handleEditAnnouncement(a) },
+                                { label: "Cancel sending", icon: XCircle, destructive: true, onSelect: () => handleCancelAnnouncement(a.id) },
+                              ]}
+                            />
                           )}
                         </TableCell>
                       </TableRow>

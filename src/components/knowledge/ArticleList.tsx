@@ -1,3 +1,4 @@
+import { CardListSkeleton } from "@/components/ui/table-states";
 import { format } from "date-fns";
 import { Badge } from "@/components/ui/badge";
 import { ListChecks, FileText } from "lucide-react";
@@ -12,7 +13,7 @@ interface Props {
 
 const ArticleList = ({ articles, activeId, onSelect, isLoading }: Props) => {
   if (isLoading) {
-    return <div className="p-4 text-sm text-muted-foreground">Loading SOPs...</div>;
+    return <CardListSkeleton rows={3} label="Loading SOPs" />;
   }
   if (!articles.length) {
     return (

@@ -1,3 +1,4 @@
+import { CardListSkeleton } from "@/components/ui/table-states";
 import React, { useState, useEffect } from "react";
 import { MessageSquare, Plus, Trash2 } from "lucide-react";
 import { format } from "date-fns";
@@ -118,7 +119,7 @@ const OrderComments: React.FC<OrderCommentsProps> = ({ orderId }) => {
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <p className="text-muted-foreground">Loading comments...</p>
+          <CardListSkeleton rows={3} label="Loading comments" />
         </CardContent>
       </Card>
     );

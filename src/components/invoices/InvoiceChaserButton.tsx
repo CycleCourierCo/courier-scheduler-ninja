@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { CardListSkeleton } from "@/components/ui/table-states";
 import { FunctionsHttpError } from "@supabase/supabase-js";
 import { MessageCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -58,7 +59,7 @@ export default function InvoiceChaserButton({ invoiceId, customerName }: { invoi
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
           <DialogHeader><DialogTitle>Send payment reminder</DialogTitle></DialogHeader>
-          {loading ? <p className="text-sm text-muted-foreground">Loading…</p> : (
+          {loading ? <CardListSkeleton rows={2} label="Loading reminder" /> : (
             <div className="space-y-3">
               <div className="space-y-1">
                 <Label htmlFor="chase-phone">WhatsApp number</Label>

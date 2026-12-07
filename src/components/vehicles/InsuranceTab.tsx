@@ -18,6 +18,7 @@ import {
 } from "@/services/insuranceService";
 import type { Vehicle } from "@/services/vehicleService";
 import PolicyDialog from "./PolicyDialog";
+import { RowActionsMenu, TableEmptyRow, TableErrorRow, TableSkeletonRows } from "@/components/ui/table-states";
 import InsuranceTimeline from "./InsuranceTimeline";
 
 interface Props {
@@ -31,6 +32,8 @@ const addMonths = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth()
 export default function InsuranceTab({ vehicles }: Props) {
   const [policies, setPolicies] = useState<InsurancePolicy[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<InsurancePolicy | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editPolicy, setEditPolicy] = useState<InsurancePolicy | null>(null);
   const [defaultVehicleId, setDefaultVehicleId] = useState<string | null>(null);
@@ -42,8 +45,9 @@ export default function InsuranceTab({ vehicles }: Props) {
     setLoading(true);
     try {
       setPolicies(await listPolicies());
+      setLoadFailed(false);
     } catch (e) {
-      toast.error((e as Error).message);
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -171,25 +175,25 @@ export default function InsuranceTab({ vehicles }: Props) {
           </Select>
         </div>
         <div className="overflow-x-auto">
-          <Table>
+          <Table className="table-stack">
             <TableHeader>
               <TableRow>
                 <TableHead>Vehicle</TableHead>
                 <TableHead>Insurer</TableHead>
-                <TableHead>Policy #</TableHead>
-                <TableHead>Start</TableHead>
-                <TableHead>End</TableHead>
+                <TableHead>Cover</TableHead>
                 <TableHead>Premium</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
+                <TableHead className="text-right"><span className="sr-only">Actions</span></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {sortedPolicies.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={7} className="text-center text-sm text-muted-foreground py-6">
-                    No policies yet
-                  </TableCell>
-                </TableRow>
+              {loading && policies.length === 0 ? (
+                <TableSkeletonRows columns={5} rows={6} lines={2} />
+              ) : loadFailed ? (
+                <TableErrorRow colSpan={5} message="Insurance policies didn't load." onRetry={load} retrying={loading} />
+              ) : sortedPolicies.length === 0 ? (
+                <TableEmptyRow colSpan={5}>
+                  {filterVehicle === "all" ? "No policies added yet." : "No policies for this vehicle."}
+                </TableEmptyRow>
               ) : (
                 sortedPolicies.map((p) => {
                   const v = vehicleById.get(p.vehicle_id);
@@ -197,41 +201,25 @@ export default function InsuranceTab({ vehicles }: Props) {
                   const expiringSoon = !expired && p.end_date <= in30;
                   return (
                     <TableRow key={p.id}>
-                      <TableCell className="font-mono">{v?.registration ?? "—"}</TableCell>
-                      <TableCell>{p.insurer}</TableCell>
-                      <TableCell className="text-sm">{p.policy_number ?? "—"}</TableCell>
-                      <TableCell className="text-sm">{p.start_date}</TableCell>
-                      <TableCell className="text-sm">
-                        <span className={
-                          expired ? "text-destructive font-medium"
-                          : expiringSoon ? "text-status-waiting dark:text-status-waiting font-medium"
-                          : ""
-                        }>{p.end_date}</span>
+                      <TableCell className="font-mono font-bold">{v?.registration ?? "—"}</TableCell>
+                      <TableCell data-label="Insurer">
+                        {p.insurer}
+                        {p.policy_number && <span className="block text-xs text-muted-foreground">Policy {p.policy_number}</span>}
                       </TableCell>
-                      <TableCell className="text-sm">{p.premium != null ? `£${Number(p.premium).toFixed(2)}` : "—"}</TableCell>
-                      <TableCell className="text-right">
-                        <div className="flex justify-end gap-1">
-                          <Button size="icon" variant="ghost" onClick={() => openEdit(p)}>
-                            <Pencil className="h-4 w-4" />
-                          </Button>
-                          <AlertDialog>
-                            <AlertDialogTrigger asChild>
-                              <Button size="icon" variant="ghost">
-                                <Trash2 className="h-4 w-4 text-destructive" />
-                              </Button>
-                            </AlertDialogTrigger>
-                            <AlertDialogContent>
-                              <AlertDialogHeader>
-                                <AlertDialogTitle>Delete policy?</AlertDialogTitle>
-                                <AlertDialogDescription>This cannot be undone.</AlertDialogDescription>
-                              </AlertDialogHeader>
-                              <AlertDialogFooter>
-                                <AlertDialogCancel>Cancel</AlertDialogCancel>
-                                <AlertDialogAction onClick={() => handleDelete(p)}>Delete</AlertDialogAction>
-                              </AlertDialogFooter>
-                            </AlertDialogContent>
-                          </AlertDialog>
-                        </div>
+                      <TableCell data-label="Cover" className="text-sm whitespace-nowrap">
+                        {p.start_date} to {p.end_date}
+                        {expired && <span className="block text-xs font-medium text-destructive">Expired</span>}
+                        {expiringSoon && <span className="block text-xs font-medium text-status-waiting">Renew within 30 days</span>}
+                      </TableCell>
+                      <TableCell data-label="Premium" className="text-sm">{p.premium != null ? `£${Number(p.premium).toFixed(2)}` : "—"}</TableCell>
+                      <TableCell data-actions className="text-right">
+                        <RowActionsMenu
+                          recordName={`${v?.registration ?? "vehicle"} policy with ${p.insurer}`}
+                          actions={[
+                            { label: "Edit policy", icon: Pencil, onSelect: () => openEdit(p) },
+                            { label: "Delete policy", icon: Trash2, destructive: true, onSelect: () => setDeleteTarget(p) },
+                          ]}
+                        />
                       </TableCell>
                     </TableRow>
                   );
@@ -241,6 +229,21 @@ export default function InsuranceTab({ vehicles }: Props) {
           </Table>
         </div>
       </Card>
+
+      <AlertDialog open={!!deleteTarget} onOpenChange={(o) => !o && setDeleteTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              Delete the {deleteTarget?.insurer} policy for {deleteTarget ? vehicleById.get(deleteTarget.vehicle_id)?.registration ?? "this vehicle" : ""}?
+            </AlertDialogTitle>
+            <AlertDialogDescription>This cannot be undone.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={() => { if (deleteTarget) handleDelete(deleteTarget); setDeleteTarget(null); }}>Delete</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <PolicyDialog
         open={dialogOpen}

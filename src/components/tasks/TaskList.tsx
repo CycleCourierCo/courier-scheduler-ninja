@@ -19,7 +19,7 @@ const TaskList: React.FC<Props> = ({ tasks, loading, onSelect }) => {
   if (loading) return (
     <>
       <div className="px-3 md:hidden"><CardListSkeleton rows={6} label="Loading tasks" /></div>
-      <TableSkeleton className="hidden md:block" headers={["Title", "Status", "Priority", "Assignee", "Created by", "Due", "Links"]} rows={8} label="Loading tasks" />
+      <TableSkeleton className="hidden md:block" headers={["Task", "Status", "Priority", "Assignee", "Due"]} lines={2} rows={8} label="Loading tasks" />
     </>
   );
   if (!tasks.length) return <div className="p-6 text-center text-sm text-muted-foreground">No tasks.</div>;
@@ -71,33 +71,37 @@ const TaskList: React.FC<Props> = ({ tasks, loading, onSelect }) => {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Title</TableHead>
+              <TableHead>Task</TableHead>
               <TableHead className="w-[110px]">Status</TableHead>
               <TableHead className="w-[90px]">Priority</TableHead>
-              <TableHead className="w-[150px]">Assignee</TableHead>
-              <TableHead className="w-[150px]">Created by</TableHead>
+              <TableHead className="w-[160px]">Assignee</TableHead>
               <TableHead className="w-[120px]">Due</TableHead>
-              <TableHead className="w-[60px]">Links</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {tasks.map(t => {
               const overdue = isOverdue(t);
+              const creator = personName(t.creator);
+              const linked = t.linked_order_id || t.linked_conversation_id;
               return (
                 <TableRow key={t.id} className="cursor-pointer" onClick={() => onSelect(t.id)}>
-                  <TableCell className="font-medium">{t.title}</TableCell>
+                  <TableCell>
+                    <button type="button" className="text-left font-medium underline-offset-2 hover:underline" onClick={(e) => { e.stopPropagation(); onSelect(t.id); }}>
+                      {t.title}
+                    </button>
+                    {(creator || linked) && (
+                      <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                        {creator && <>From {creator}</>}
+                        {linked && <LinkIcon className="h-3 w-3" aria-label={t.linked_order_id ? "Linked to an order" : "Linked to a conversation"} />}
+                      </span>
+                    )}
+                  </TableCell>
                   <TableCell><TaskStatusBadge status={t.status} /></TableCell>
                   <TableCell><TaskPriorityBadge priority={t.priority} /></TableCell>
-                  <TableCell className="text-sm">{personName(t.assignee) || <span className="text-muted-foreground">—</span>}</TableCell>
-                  <TableCell className="text-sm">{personName(t.creator) || <span className="text-muted-foreground">—</span>}</TableCell>
+                  <TableCell className="text-sm">{personName(t.assignee) || <span className="text-muted-foreground">Unassigned</span>}</TableCell>
                   <TableCell className={`text-xs ${overdue ? 'font-medium text-destructive' : 'text-muted-foreground'}`}>
                     {t.due_date ? format(new Date(t.due_date), 'PP') : '—'}
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                      {t.linked_order_id && <LinkIcon className="h-3 w-3" />}
-                      {t.linked_conversation_id && <LinkIcon className="h-3 w-3" />}
-                    </div>
+                    {overdue && <span className="block">Overdue</span>}
                   </TableCell>
                 </TableRow>
               );

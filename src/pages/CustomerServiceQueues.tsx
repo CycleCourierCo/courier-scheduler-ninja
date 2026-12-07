@@ -1,3 +1,4 @@
+import { CardListSkeleton } from "@/components/ui/table-states";
 import React, { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -99,7 +100,7 @@ const CustomerServiceQueues: React.FC = () => {
           </CardContent>
         </Card>
 
-        {isLoading && <p className="text-sm text-muted-foreground">Loading queues…</p>}
+        {isLoading && <CardListSkeleton rows={3} label="Loading queues" />}
 
         {queues.map((queue) => {
           const queueMembers = members.filter(m => m.queue_id === queue.id);

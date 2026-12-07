@@ -1,3 +1,4 @@
+import { CardListSkeleton } from "@/components/ui/table-states";
 import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -122,7 +123,7 @@ const MyTasksPanel: React.FC<MyTasksPanelProps> = ({
         </div>
       </CardHeader>
       <CardContent className="space-y-2">
-        {loading && <div className="text-xs text-muted-foreground">Loading tasks…</div>}
+        {loading && <CardListSkeleton rows={3} label="Loading tasks" />}
         {!loading && visible.length === 0 && (
           <div className="text-xs text-muted-foreground">
             {filter === "done" ? "No completed tasks yet." : "No tasks assigned to you right now."}

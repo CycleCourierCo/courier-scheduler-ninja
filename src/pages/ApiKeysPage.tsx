@@ -15,7 +15,7 @@ import { toast } from 'sonner';
 import { Key, Copy, Trash2, Plus, Eye, EyeOff } from 'lucide-react';
 import { format } from 'date-fns';
 import { hasRole } from '@/lib/roles';
-import { TableError, TableSkeleton } from "@/components/ui/table-states";
+import { TableEmptyRow, TableError, TableSkeleton } from "@/components/ui/table-states";
 
 interface ApiKey {
   id: string;
@@ -295,70 +295,50 @@ export default function ApiKeysPage() {
           </CardHeader>
           <CardContent>
             {loading ? (
-              <TableSkeleton columns={7} rows={8} />
+              <TableSkeleton headers={["Customer", "Key", "Last used", ""]} rows={6} lines={2} />
             ) : loadFailed ? (<TableError message="API keys didn't load." onRetry={fetchApiKeys} />) : (
-              <Table>
+              <Table className="table-stack">
                 <TableHeader>
                   <TableRow>
                     <TableHead>Customer</TableHead>
-                    <TableHead>Key Name</TableHead>
-                    <TableHead>Key Prefix</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Last Used</TableHead>
-                    <TableHead>Created</TableHead>
-                    <TableHead>Actions</TableHead>
+                    <TableHead>Key</TableHead>
+                    <TableHead>Last used</TableHead>
+                    <TableHead className="text-right"><span className="sr-only">Actions</span></TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {apiKeys.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
-                        No API keys found. Generate one to get started.
-                      </TableCell>
-                    </TableRow>
+                    <TableEmptyRow colSpan={4}>No API keys yet. Generate one to get started.</TableEmptyRow>
                   ) : (
                     apiKeys.map((key) => (
-                      <TableRow key={key.id}>
+                      <TableRow key={key.id} className={key.is_active ? "" : "text-muted-foreground"}>
                         <TableCell>
-                          <div>
-                            <div className="font-medium">{key.profile?.name}</div>
-                            <div className="text-sm text-muted-foreground">{key.profile?.email}</div>
-                            {key.profile?.company_name && (
-                              <div className="text-sm text-muted-foreground">{key.profile.company_name}</div>
-                            )}
-                          </div>
+                          <div className="font-medium">{key.profile?.company_name || key.profile?.name}</div>
+                          {key.profile?.company_name && <div className="text-xs text-muted-foreground">{key.profile?.name}</div>}
+                          <div className="text-xs text-muted-foreground break-all">{key.profile?.email}</div>
                         </TableCell>
-                        <TableCell>{key.key_name}</TableCell>
-                        <TableCell>
-                          <code className="text-sm bg-muted px-2 py-1 rounded">{key.key_prefix}...</code>
+                        <TableCell data-label="Key">
+                          <div>{key.key_name}</div>
+                          <code className="text-xs bg-muted px-1.5 py-0.5 rounded">{key.key_prefix}...</code>
+                          {!key.is_active && <span className="ml-2 text-xs font-medium text-destructive">Revoked</span>}
                         </TableCell>
-                        <TableCell>
-                          <Badge variant={key.is_active ? 'default' : 'secondary'}>
-                            {key.is_active ? 'Active' : 'Revoked'}
-                          </Badge>
+                        <TableCell data-label="Last used" className="whitespace-nowrap">
+                          {key.last_used_at ? format(new Date(key.last_used_at), 'd MMM yyyy') : 'Never used'}
+                          <span className="block text-xs text-muted-foreground">Created {format(new Date(key.created_at), 'd MMM yyyy')}</span>
                         </TableCell>
-                        <TableCell>
-                          {key.last_used_at 
-                            ? format(new Date(key.last_used_at), 'MMM d, yyyy')
-                            : 'Never'
-                          }
-                        </TableCell>
-                        <TableCell>
-                          {format(new Date(key.created_at), 'MMM d, yyyy')}
-                        </TableCell>
-                        <TableCell>
+                        <TableCell data-actions className="text-right">
                           {key.is_active && (
                             <AlertDialog>
                               <AlertDialogTrigger asChild>
-                                <Button variant="outline" size="sm">
-                                  <Trash2 className="w-4 h-4" />
+                                <Button variant="ghost" size="sm" aria-label={`Revoke ${key.key_name} for ${key.profile?.company_name || key.profile?.name || "customer"}`}>
+                                  <Trash2 className="mr-1 w-4 h-4" /> Revoke
                                 </Button>
                               </AlertDialogTrigger>
                               <AlertDialogContent>
                                 <AlertDialogHeader>
-                                  <AlertDialogTitle>Revoke API Key</AlertDialogTitle>
+                                  <AlertDialogTitle>Revoke "{key.key_name}"?</AlertDialogTitle>
                                   <AlertDialogDescription>
-                                    Are you sure you want to revoke this API key? This action cannot be undone and the customer will lose API access.
+                                    {key.profile?.company_name || key.profile?.name || "The customer"} will lose API access with this key. This cannot be undone.
                                   </AlertDialogDescription>
                                 </AlertDialogHeader>
                                 <AlertDialogFooter>

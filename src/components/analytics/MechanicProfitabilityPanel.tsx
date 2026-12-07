@@ -77,15 +77,15 @@ const MechanicProfitabilityPanel: React.FC<Props> = ({ initialFrom, initialTo })
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             <div className="rounded-lg border p-3">
               <p className="text-xs text-muted-foreground">Total revenue</p>
-              <p className="text-lg font-bold text-green-600">{fmtGBP(totals.totalRevenue)}</p>
+              <p className="text-lg font-bold text-status-done">{fmtGBP(totals.totalRevenue)}</p>
             </div>
             <div className="rounded-lg border p-3">
               <p className="text-xs text-muted-foreground">Labour revenue</p>
-              <p className="text-lg font-bold text-green-600">{fmtGBP(totals.labourRevenue)}</p>
+              <p className="text-lg font-bold text-status-done">{fmtGBP(totals.labourRevenue)}</p>
             </div>
             <div className="rounded-lg border p-3">
               <p className="text-xs text-muted-foreground">Labour profit</p>
-              <p className={cn('text-lg font-bold', totals.labourProfit >= 0 ? 'text-green-600' : 'text-red-600')}>
+              <p className={cn('text-lg font-bold', totals.labourProfit >= 0 ? 'text-status-done' : 'text-destructive')}>
                 {fmtGBP(totals.labourProfit)}
               </p>
             </div>
@@ -93,7 +93,7 @@ const MechanicProfitabilityPanel: React.FC<Props> = ({ initialFrom, initialTo })
         )}
 
         {isLoading ? (
-          <TableSkeleton columns={12} rows={8} />
+          <TableSkeleton headers={["Mechanic", "Inspections", "Repairs", "Labour £", "Total revenue", "Hours", "Profit", "Labour profit"]} rows={5} lines={2} />
         ) : isError ? (<TableError message="Mechanic figures didn't load." onRetry={() => refetch()} />) : rows && rows.length > 0 ? (
           <div className="overflow-x-auto">
             <Table>
@@ -101,58 +101,42 @@ const MechanicProfitabilityPanel: React.FC<Props> = ({ initialFrom, initialTo })
                 <TableRow>
                   <TableHead>Mechanic</TableHead>
                   <TableHead className="text-right">Inspections</TableHead>
-                  <TableHead className="text-right">Inspection £</TableHead>
                   <TableHead className="text-right">Repairs</TableHead>
-                  <TableHead className="text-right">Repair £</TableHead>
                   <TableHead className="text-right">Labour £</TableHead>
                   <TableHead className="text-right">Total revenue</TableHead>
                   <TableHead className="text-right">Hours</TableHead>
-                  <TableHead className="text-right">Wage cost</TableHead>
                   <TableHead className="text-right">Profit</TableHead>
                   <TableHead className="text-right">Labour profit</TableHead>
-                  <TableHead className="text-right">Margin</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {rows.map((r) => (
                   <TableRow key={r.mechanicId}>
                     <TableCell className="font-medium">{r.mechanicName}</TableCell>
-                    <TableCell className="text-right">{r.inspectionsDone}</TableCell>
-                    <TableCell className="text-right">{fmtGBP(r.inspectionRevenue)}</TableCell>
-                    <TableCell className="text-right">{r.repairsDone}</TableCell>
-                    <TableCell className="text-right">{fmtGBP(r.repairRevenue)}</TableCell>
-                    <TableCell className="text-right">{fmtGBP(r.labourRevenue)}</TableCell>
-                    <TableCell className="text-right font-semibold text-green-600">{fmtGBP(r.totalRevenue)}</TableCell>
-                    <TableCell className="text-right">{r.hoursWorked.toFixed(1)}</TableCell>
-                    <TableCell className="text-right text-orange-600">{fmtGBP(r.wageCost)}</TableCell>
-                    <TableCell className={cn('text-right font-bold', r.profit >= 0 ? 'text-green-600' : 'text-red-600')}>
+                    <TableCell className="text-right whitespace-nowrap">{r.inspectionsDone}<span className="block text-xs text-muted-foreground">{fmtGBP(r.inspectionRevenue)}</span></TableCell>
+                    <TableCell className="text-right whitespace-nowrap">{r.repairsDone}<span className="block text-xs text-muted-foreground">{fmtGBP(r.repairRevenue)}</span></TableCell>
+                    <TableCell className="text-right whitespace-nowrap">{fmtGBP(r.labourRevenue)}</TableCell>
+                    <TableCell className="text-right font-semibold whitespace-nowrap">{fmtGBP(r.totalRevenue)}</TableCell>
+                    <TableCell className="text-right whitespace-nowrap">{r.hoursWorked.toFixed(1)}<span className="block text-xs text-muted-foreground">{fmtGBP(r.wageCost)} wages</span></TableCell>
+                    <TableCell className={cn('text-right font-bold whitespace-nowrap', r.profit >= 0 ? 'text-status-done' : 'text-destructive')}>
                       {fmtGBP(r.profit)}
+                      <span className="block text-xs font-normal text-muted-foreground">{r.totalRevenue > 0 ? `${r.margin.toFixed(0)}% margin` : '—'}</span>
                     </TableCell>
-                    <TableCell className={cn('text-right font-bold', r.labourProfit >= 0 ? 'text-green-600' : 'text-red-600')}>
-                      {fmtGBP(r.labourProfit)}
-                    </TableCell>
-                    <TableCell className="text-right">{r.totalRevenue > 0 ? `${r.margin.toFixed(0)}%` : '—'}</TableCell>
+                    <TableCell className={cn('text-right font-bold whitespace-nowrap', r.labourProfit >= 0 ? 'text-status-done' : 'text-destructive')}>{fmtGBP(r.labourProfit)}</TableCell>
                   </TableRow>
                 ))}
                 <TableRow className="bg-muted/50 font-bold">
                   <TableCell>Total</TableCell>
-                  <TableCell className="text-right">{totals.inspectionsDone}</TableCell>
-                  <TableCell className="text-right">{fmtGBP(totals.inspectionRevenue)}</TableCell>
-                  <TableCell className="text-right">{totals.repairsDone}</TableCell>
-                  <TableCell className="text-right">{fmtGBP(totals.repairRevenue)}</TableCell>
-                  <TableCell className="text-right">{fmtGBP(totals.labourRevenue)}</TableCell>
-                  <TableCell className="text-right text-green-600">{fmtGBP(totals.totalRevenue)}</TableCell>
-                  <TableCell className="text-right">{totals.hoursWorked.toFixed(1)}</TableCell>
-                  <TableCell className="text-right text-orange-600">{fmtGBP(totals.wageCost)}</TableCell>
-                  <TableCell className={cn('text-right', totals.profit >= 0 ? 'text-green-600' : 'text-red-600')}>
+                  <TableCell className="text-right whitespace-nowrap">{totals.inspectionsDone}<span className="block text-xs font-normal text-muted-foreground">{fmtGBP(totals.inspectionRevenue)}</span></TableCell>
+                  <TableCell className="text-right whitespace-nowrap">{totals.repairsDone}<span className="block text-xs font-normal text-muted-foreground">{fmtGBP(totals.repairRevenue)}</span></TableCell>
+                  <TableCell className="text-right whitespace-nowrap">{fmtGBP(totals.labourRevenue)}</TableCell>
+                  <TableCell className="text-right whitespace-nowrap">{fmtGBP(totals.totalRevenue)}</TableCell>
+                  <TableCell className="text-right whitespace-nowrap">{totals.hoursWorked.toFixed(1)}<span className="block text-xs font-normal text-muted-foreground">{fmtGBP(totals.wageCost)} wages</span></TableCell>
+                  <TableCell className={cn('text-right font-bold whitespace-nowrap', totals.profit >= 0 ? 'text-status-done' : 'text-destructive')}>
                     {fmtGBP(totals.profit)}
+                    <span className="block text-xs font-normal text-muted-foreground">{totals.totalRevenue > 0 ? `${((totals.profit / totals.totalRevenue) * 100).toFixed(0)}% margin` : '—'}</span>
                   </TableCell>
-                  <TableCell className={cn('text-right', totals.labourProfit >= 0 ? 'text-green-600' : 'text-red-600')}>
-                    {fmtGBP(totals.labourProfit)}
-                  </TableCell>
-                  <TableCell className="text-right">
-                    {totals.totalRevenue > 0 ? `${((totals.profit / totals.totalRevenue) * 100).toFixed(0)}%` : '—'}
-                  </TableCell>
+                  <TableCell className={cn('text-right font-bold whitespace-nowrap', totals.labourProfit >= 0 ? 'text-status-done' : 'text-destructive')}>{fmtGBP(totals.labourProfit)}</TableCell>
                 </TableRow>
               </TableBody>
             </Table>

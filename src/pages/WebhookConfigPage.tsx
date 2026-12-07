@@ -123,7 +123,7 @@ export default function WebhookConfigPage() {
           </CardHeader>
           <CardContent>
             {loading ? (
-              <TableSkeleton columns={7} rows={8} />
+              <TableSkeleton headers={["Webhook", "Events", "Last triggered", ""]} rows={4} lines={2} />
             ) : loadFailed ? (<TableError message="Webhooks didn't load." onRetry={fetchWebhooks} />) : webhooks.length === 0 ? (
               <div className="text-center py-8">
                 <WebhookIcon className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
@@ -134,24 +134,27 @@ export default function WebhookConfigPage() {
                 </Button>
               </div>
             ) : (
-              <Table>
+              <Table className="table-stack">
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Name</TableHead>
-                    <TableHead>Endpoint URL</TableHead>
+                    <TableHead>Webhook</TableHead>
                     <TableHead>Events</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Last Triggered</TableHead>
-                    <TableHead>Secret Prefix</TableHead>
-                    <TableHead>Actions</TableHead>
+                    <TableHead>Last triggered</TableHead>
+                    <TableHead className="text-right"><span className="sr-only">Actions</span></TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {webhooks.map((webhook) => (
-                    <TableRow key={webhook.id}>
-                      <TableCell className="font-medium">{webhook.name}</TableCell>
-                      <TableCell className="max-w-xs truncate">{webhook.endpoint_url}</TableCell>
-                      <TableCell>
+                    <TableRow key={webhook.id} className={webhook.is_active ? "" : "text-muted-foreground"}>
+                      <TableCell className="max-w-sm">
+                        <div className="font-medium">
+                          {webhook.name}
+                          {!webhook.is_active && <span className="ml-2 text-xs font-medium text-destructive">Switched off</span>}
+                        </div>
+                        <div className="truncate text-xs text-muted-foreground" title={webhook.endpoint_url}>{webhook.endpoint_url}</div>
+                        <div className="text-xs text-muted-foreground">Secret <code className="bg-muted px-1 rounded">{webhook.secret_prefix}...</code></div>
+                      </TableCell>
+                      <TableCell data-label="Events">
                         <div className="flex flex-wrap gap-1">
                           {webhook.events.slice(0, 2).map((event) => (
                             <Badge key={event} variant="secondary" className="text-xs">
@@ -159,44 +162,38 @@ export default function WebhookConfigPage() {
                             </Badge>
                           ))}
                           {webhook.events.length > 2 && (
-                            <Badge variant="outline" className="text-xs">
+                            <Badge variant="outline" className="text-xs" title={webhook.events.slice(2).join(", ")}>
                               +{webhook.events.length - 2}
                             </Badge>
                           )}
                         </div>
                       </TableCell>
-                      <TableCell>
-                        <Badge variant={webhook.is_active ? "default" : "secondary"}>
-                          {webhook.is_active ? "Active" : "Inactive"}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>
+                      <TableCell data-label="Last triggered" className="whitespace-nowrap">
                         {webhook.last_triggered_at ? (
-                          <div>
-                            <div className="text-sm">{format(new Date(webhook.last_triggered_at), 'MMM d, yyyy')}</div>
+                          <>
+                            <div className="text-sm">{format(new Date(webhook.last_triggered_at), 'd MMM yyyy')}</div>
                             <div className="text-xs text-muted-foreground">
                               {format(new Date(webhook.last_triggered_at), 'HH:mm:ss')}
                             </div>
-                          </div>
+                          </>
                         ) : (
                           <span className="text-muted-foreground text-sm">Never</span>
                         )}
                       </TableCell>
-                      <TableCell>
-                        <code className="text-xs bg-muted px-2 py-1 rounded">{webhook.secret_prefix}...</code>
-                      </TableCell>
-                      <TableCell>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => {
-                            setSelectedWebhook(webhook.id);
-                            setRevokeDialogOpen(true);
-                          }}
-                          disabled={!webhook.is_active}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
+                      <TableCell data-actions className="text-right">
+                        {webhook.is_active && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            aria-label={`Switch off ${webhook.name}`}
+                            onClick={() => {
+                              setSelectedWebhook(webhook.id);
+                              setRevokeDialogOpen(true);
+                            }}
+                          >
+                            <Trash2 className="mr-1 h-4 w-4" /> Switch off
+                          </Button>
+                        )}
                       </TableCell>
                     </TableRow>
                   ))}

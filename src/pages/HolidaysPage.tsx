@@ -228,7 +228,7 @@ const HolidaysPage: React.FC = () => {
             </CardHeader>
             <CardContent>
               {isLoading ? (
-                <TableSkeleton columns={3} rows={8} />
+                <TableSkeleton headers={["Date", "Name", ""]} rows={8} />
               ) : holidaysFailed ? (
                 <TableError message="Holidays didn't load." onRetry={loadHolidays} />
               ) : holidays.length === 0 ? (
@@ -240,7 +240,7 @@ const HolidaysPage: React.FC = () => {
                       <TableRow>
                         <TableHead>Date</TableHead>
                         <TableHead>Name</TableHead>
-                        <TableHead className="w-[60px]"></TableHead>
+                        <TableHead className="w-[60px]"><span className="sr-only">Actions</span></TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -254,6 +254,7 @@ const HolidaysPage: React.FC = () => {
                             <Button
                               variant="ghost"
                               size="icon"
+                              aria-label={`Delete ${holiday.name}`}
                               onClick={() => handleDelete(holiday.id)}
                               className="text-destructive hover:text-destructive"
                             >
@@ -338,7 +339,7 @@ const HolidaysPage: React.FC = () => {
             </CardHeader>
             <CardContent>
               {isLoadingFridays ? (
-                <TableSkeleton columns={3} rows={8} />
+                <TableSkeleton headers={["Date", "Note", ""]} rows={8} />
               ) : fridaysFailed ? (
                 <TableError message="Allowed Fridays didn't load." onRetry={loadAllowedFridays} />
               ) : allowedFridays.length === 0 ? (
@@ -350,7 +351,7 @@ const HolidaysPage: React.FC = () => {
                       <TableRow>
                         <TableHead>Date</TableHead>
                         <TableHead>Note</TableHead>
-                        <TableHead className="w-[60px]"></TableHead>
+                        <TableHead className="w-[60px]"><span className="sr-only">Actions</span></TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -364,6 +365,7 @@ const HolidaysPage: React.FC = () => {
                             <Button
                               variant="ghost"
                               size="icon"
+                              aria-label={`Delete allowed Friday ${friday.date}`}
                               onClick={() => handleDeleteFriday(friday.id)}
                               className="text-destructive hover:text-destructive"
                             >

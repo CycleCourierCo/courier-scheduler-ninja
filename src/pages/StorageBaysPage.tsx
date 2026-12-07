@@ -21,7 +21,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useStorageBays, StorageBay } from "@/hooks/useStorageBays";
 import { useSites, defaultSite } from "@/hooks/useSites";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { TableSkeleton } from "@/components/ui/table-states";
+import { RowActionsMenu, TableSkeleton } from "@/components/ui/table-states";
 
 const StorageBaysPage: React.FC = () => {
   const { data: sites = [] } = useSites(true);
@@ -164,7 +164,7 @@ const StorageBaysPage: React.FC = () => {
         </div>
 
         {loading ? (
-          <TableSkeleton columns={5} rows={8} />
+          <TableSkeleton headers={["Bay", "Slots", ""]} rows={8} />
         ) : bays.length === 0 ? (
           <Card>
             <CardContent className="py-12 text-center text-muted-foreground">
@@ -176,50 +176,34 @@ const StorageBaysPage: React.FC = () => {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="w-[80px]">Order</TableHead>
                   <TableHead>Bay</TableHead>
                   <TableHead>Slots</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="w-[200px] text-right">Actions</TableHead>
+                  <TableHead className="text-right"><span className="sr-only">Actions</span></TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {bays.map((bay, idx) => (
                   <TableRow key={bay.id}>
                     <TableCell>
-                      <div className="flex gap-1">
-                        <Button size="icon" variant="ghost" disabled={idx === 0} onClick={() => move(bay, -1)}>
-                          <ArrowUp className="h-4 w-4" />
-                        </Button>
-                        <Button size="icon" variant="ghost" disabled={idx === bays.length - 1} onClick={() => move(bay, 1)}>
-                          <ArrowDown className="h-4 w-4" />
-                        </Button>
-                      </div>
+                      <span className="font-mono font-bold text-lg">{bay.label}</span>
+                      {!bay.is_active && <span className="block text-xs text-muted-foreground">Not in use</span>}
                     </TableCell>
-                    <TableCell className="font-mono font-bold text-lg">{bay.label}</TableCell>
                     <TableCell>{bay.position_count}</TableCell>
-                    <TableCell>
-                      {bay.is_active ? (
-                        <Badge variant="success">Active</Badge>
-                      ) : (
-                        <Badge variant="secondary">Inactive</Badge>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <Button size="icon" variant="ghost" aria-label={`Print QR labels for bay ${bay.label}`} onClick={() => setQrBay(bay)}>
-                        <QrCode className="h-4 w-4" />
+                    <TableCell className="text-right whitespace-nowrap">
+                      <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Move bay ${bay.label} up`} disabled={idx === 0} onClick={() => move(bay, -1)}>
+                        <ArrowUp className="h-4 w-4" />
                       </Button>
-                      <Button size="icon" variant="ghost" onClick={() => openEdit(bay)}>
-                        <Edit className="h-4 w-4" />
+                      <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`Move bay ${bay.label} down`} disabled={idx === bays.length - 1} onClick={() => move(bay, 1)}>
+                        <ArrowDown className="h-4 w-4" />
                       </Button>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        onClick={() => handleDelete(bay)}
-                        className="text-destructive hover:text-destructive"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
+                      <RowActionsMenu
+                        recordName={`bay ${bay.label}`}
+                        actions={[
+                          { label: "Print QR labels", icon: QrCode, onSelect: () => setQrBay(bay) },
+                          { label: "Edit bay", icon: Edit, onSelect: () => openEdit(bay) },
+                          { label: "Delete bay", icon: Trash2, destructive: true, onSelect: () => handleDelete(bay) },
+                        ]}
+                      />
                     </TableCell>
                   </TableRow>
                 ))}

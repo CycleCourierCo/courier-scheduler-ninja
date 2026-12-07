@@ -1,4 +1,5 @@
 
+import { CardListSkeleton } from "@/components/ui/table-states";
 import { useState, useMemo, useEffect, useRef, lazy, Suspense } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
@@ -747,7 +748,7 @@ const AnalyticsPage = () => {
               </TabsContent>
 
               <TabsContent value="fuel" className="space-y-2 sm:space-y-4">
-                <Suspense fallback={<p className="py-12 text-center text-muted-foreground">Loading fuel records…</p>}>
+                <Suspense fallback={<CardListSkeleton rows={3} label="Loading fuel records" />}>
                   <FuelAnalyticsSection />
                 </Suspense>
               </TabsContent>

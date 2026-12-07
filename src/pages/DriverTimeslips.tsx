@@ -1,3 +1,4 @@
+import { CardListSkeleton } from "@/components/ui/table-states";
 import React, { useState, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -602,7 +603,7 @@ const DriverTimeslips = () => {
               {pageLoading ? (
                 <Card>
                   <CardContent className="p-6">
-                    <p className="text-center text-muted-foreground">Loading timeslips...</p>
+                    <CardListSkeleton rows={3} label="Loading timeslips" />
                   </CardContent>
                 </Card>
               ) : sortedTimeslips && sortedTimeslips.length > 0 ? (
@@ -623,7 +624,7 @@ const DriverTimeslips = () => {
             {pageLoading ? (
               <Card>
                 <CardContent className="p-6">
-                  <p className="text-center text-muted-foreground">Loading timeslips...</p>
+                  <CardListSkeleton rows={3} label="Loading timeslips" />
                 </CardContent>
               </Card>
             ) : sortedTimeslips && sortedTimeslips.length > 0 ? (

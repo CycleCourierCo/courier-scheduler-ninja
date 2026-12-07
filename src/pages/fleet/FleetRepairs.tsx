@@ -55,7 +55,7 @@ const FleetRepairs = () => {
         </div>
 
         {isLoading ? (
-          <TableSkeleton columns={9} rows={8} />
+          <TableSkeleton headers={["Van", "Work", "Mileage on the day", "Cost"]} rows={8} lines={2} />
         ) : error ? (
           <TableError message="Repairs and servicing didn't load." onRetry={() => refetch()} />
         ) : (
@@ -88,26 +88,30 @@ const FleetRepairs = () => {
 
             <Card className="overflow-x-auto">
               {rows.length === 0 ? <p className="p-6 text-center text-sm text-muted-foreground">No repairs or services match.</p> : (
-                <Table>
+                <Table className="table-stack">
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Date</TableHead><TableHead>Van</TableHead><TableHead>Type</TableHead><TableHead>Work</TableHead>
-                      <TableHead className="text-right">Mileage on the day</TableHead><TableHead className="text-right">Miles since</TableHead>
-                      <TableHead>Garage</TableHead><TableHead className="text-right">Cost</TableHead><TableHead>Status</TableHead>
+                      <TableHead>Van</TableHead><TableHead>Work</TableHead>
+                      <TableHead className="text-right">Mileage on the day</TableHead><TableHead className="text-right">Cost</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {rows.map((w) => (
                       <TableRow key={w.key}>
-                        <TableCell className="whitespace-nowrap text-xs">{day(w.date)}</TableCell>
-                        <TableCell><Link to={`/fleet/vehicles/${w.vehicle_id}`} className="font-mono font-bold hover:underline">{w.registration}</Link></TableCell>
-                        <TableCell><Badge variant={w.kind === "Repair" ? "secondary" : "outline"}>{w.kind}</Badge></TableCell>
-                        <TableCell className="text-sm">{w.title}</TableCell>
-                        <TableCell className="text-right text-xs whitespace-nowrap">{mi(w.mileageOnDay)}{w.mileageEstimated && <span className="block text-muted-foreground">worked out</span>}</TableCell>
-                        <TableCell className="text-right text-xs whitespace-nowrap">{mi(w.milesSince)}</TableCell>
-                        <TableCell className="text-xs">{w.garage ?? "—"}</TableCell>
-                        <TableCell className="text-right text-xs">{w.cost ? money(w.cost) : "—"}</TableCell>
-                        <TableCell className="text-xs">{w.status}</TableCell>
+                        <TableCell className="whitespace-nowrap">
+                          <Link to={`/fleet/vehicles/${w.vehicle_id}`} className="font-mono font-bold hover:underline">{w.registration}</Link>
+                          <span className="block text-xs text-muted-foreground">{day(w.date)}</span>
+                        </TableCell>
+                        <TableCell className="text-sm">
+                          {w.title}
+                          <span className="block text-xs text-muted-foreground">{[w.kind, w.garage].filter(Boolean).join(" · ")}</span>
+                          {w.open && <span className="block text-xs font-medium text-status-waiting">Outstanding · {w.status}</span>}
+                        </TableCell>
+                        <TableCell data-label="Mileage on the day" className="text-right text-xs whitespace-nowrap">
+                          {mi(w.mileageOnDay)}{w.mileageEstimated && " (worked out)"}
+                          {w.milesSince != null && <span className="block text-muted-foreground">{mi(w.milesSince)} since</span>}
+                        </TableCell>
+                        <TableCell data-label="Cost" className="text-right text-xs">{w.cost ? money(w.cost) : "—"}</TableCell>
                       </TableRow>
                     ))}
                   </TableBody>

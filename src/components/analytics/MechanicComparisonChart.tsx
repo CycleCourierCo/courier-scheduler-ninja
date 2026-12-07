@@ -1,3 +1,4 @@
+import { CardListSkeleton } from "@/components/ui/table-states";
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -89,7 +90,7 @@ const MechanicComparisonChart: React.FC = () => {
         </div>
 
         {isLoading ? (
-          <p className="text-muted-foreground text-center py-10">Loading…</p>
+          <CardListSkeleton rows={3} label="Loading" />
         ) : data.length === 0 ? (
           <p className="text-muted-foreground text-center py-10">No mechanic activity in this date range.</p>
         ) : (

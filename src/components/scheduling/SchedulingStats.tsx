@@ -1,4 +1,5 @@
 
+import { CardListSkeleton } from "@/components/ui/table-states";
 import React from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -21,7 +22,7 @@ const SchedulingStats: React.FC<SchedulingStatsProps> = ({
     return (
       <div className="mb-4 flex justify-between items-center">
         <div>
-          <p className="text-muted-foreground">Loading orders...</p>
+          <CardListSkeleton rows={3} label="Loading orders" />
         </div>
         <Button onClick={onRefresh} variant="outline" disabled>
           Refresh

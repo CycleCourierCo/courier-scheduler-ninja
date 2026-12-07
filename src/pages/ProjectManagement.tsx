@@ -1,3 +1,4 @@
+import { CardListSkeleton } from "@/components/ui/table-states";
 import React, { useMemo, useState } from "react";
 import Layout from "@/components/Layout";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -172,7 +173,7 @@ const ProjectManagement: React.FC = () => {
 
           <TabsContent value="pending" className="pt-3">
             {isLoading ? (
-              <div className="text-sm text-muted-foreground">Loading…</div>
+              <CardListSkeleton rows={3} label="Loading" />
             ) : (
               <PendingTasksTable tasks={pending} onOpenTask={setSelectedId} />
             )}

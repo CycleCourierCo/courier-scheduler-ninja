@@ -1,3 +1,4 @@
+import { CardListSkeleton } from "@/components/ui/table-states";
 import { useEffect, useMemo, useState } from "react";
 import { FunctionsHttpError } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
@@ -121,7 +122,7 @@ export default function WhatsAppCentre() {
           WhatsApp templates must be approved by Meta before they can be sent (can take up to 48 hours). Templates can't be edited — create a new one instead.
         </p>
         <Input placeholder="Search templates…" value={q} onChange={(e) => setQ(e.target.value)} />
-        {loading ? <p className="text-muted-foreground">Loading…</p> : shown.length === 0 ? <p className="text-muted-foreground">No templates found.</p> : (
+        {loading ? <CardListSkeleton rows={3} label="Loading" /> : shown.length === 0 ? <p className="text-muted-foreground">No templates found.</p> : (
           <div className="grid gap-3 md:grid-cols-2">
             {shown.map((t) => {
               const body = t.components?.find((c: any) => c.type === "BODY")?.text;

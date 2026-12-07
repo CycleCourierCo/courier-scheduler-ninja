@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { format, formatDistanceToNow } from "date-fns";
 import { Download, ExternalLink, RefreshCw } from "lucide-react";
@@ -177,61 +178,83 @@ export default function InvoicePaymentStatusPanel() {
         </div>
 
         {isLoading ? (
-          <TableSkeleton columns={8} rows={8} />
+          <TableSkeleton headers={["Customer", "Owed", view === "customers" ? "Overdue" : "Due", ""]} rows={8} lines={2} />
         ) : isError ? (<TableError message="Invoice payments didn't load." onRetry={() => refetch()} />) : total === 0 ? (
           <p className="text-sm text-muted-foreground">
             {all.length === 0 && !data?.lastChecked ? "No payment information yet. Press Check QuickBooks now." : view === "overdue" ? "Nothing overdue." : "Nothing owed."}
           </p>
         ) : view === "customers" ? (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="text-left text-muted-foreground">
-                <tr><th className="p-2">Customer</th><th className="p-2">Unpaid</th><th className="p-2">Invoiced</th><th className="p-2">Paid so far</th><th className="p-2">Owed</th><th className="p-2">Overdue</th><th className="p-2">Oldest overdue</th><th className="p-2"></th></tr>
-              </thead>
-              <tbody>
+            <Table className="table-stack">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Customer</TableHead><TableHead className="text-right">Owed</TableHead><TableHead>Overdue</TableHead>
+                  <TableHead className="text-right"><span className="sr-only">Actions</span></TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {slice(customers).map((c) => (
-                  <tr key={c.name} className="border-t">
-                    <td className="p-2">
-                      <button type="button" className="text-left underline" onClick={() => { setSearch(c.name); setView("unpaid"); setPage(1); }}>{c.name}</button>
-                    </td>
-                    <td className="p-2">{c.count}</td>
-                    <td className="p-2">{money(c.invoiced)}</td>
-                    <td className="p-2">{c.paid > 0 ? <span className="font-medium text-status-done">{money(c.paid)}</span> : "—"}</td>
-                    <td className="p-2 font-medium">{money(c.owed)}</td>
-                    <td className="p-2">{c.overdueCount ? <span className="font-medium text-status-failed">{money(c.overdue)} ({c.overdueCount})</span> : "—"}</td>
-                    <td className="p-2">{c.oldest ? `${c.oldest} day${c.oldest === 1 ? "" : "s"}` : "—"}</td>
-                    <td className="p-2">{c.overdueCount > 0 && c.name !== "Unknown customer" && <InvoiceChaserButton customerName={c.name} />}</td>
-                  </tr>
+                  <TableRow key={c.name}>
+                    <TableCell>
+                      <button type="button" className="text-left font-medium underline" onClick={() => { setSearch(c.name); setView("unpaid"); setPage(1); }}>{c.name}</button>
+                      <span className="block text-xs text-muted-foreground">{c.count} unpaid invoice{c.count === 1 ? "" : "s"}</span>
+                    </TableCell>
+                    <TableCell data-label="Owed" className="text-right whitespace-nowrap">
+                      <span className="font-medium">{money(c.owed)}</span>
+                      <span className="block text-xs text-muted-foreground">
+                        of {money(c.invoiced)} invoiced{c.paid > 0 && <> · <span className="font-medium text-status-done">{money(c.paid)} paid</span></>}
+                      </span>
+                    </TableCell>
+                    <TableCell data-label="Overdue" className="whitespace-nowrap">
+                      {c.overdueCount ? (
+                        <>
+                          <span className="font-medium text-status-failed">{money(c.overdue)} ({c.overdueCount})</span>
+                          {!!c.oldest && <span className="block text-xs text-muted-foreground">oldest {c.oldest} day{c.oldest === 1 ? "" : "s"} late</span>}
+                        </>
+                      ) : <span className="text-muted-foreground">—</span>}
+                    </TableCell>
+                    <TableCell data-actions className="text-right">{c.overdueCount > 0 && c.name !== "Unknown customer" && <InvoiceChaserButton customerName={c.name} />}</TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="text-left text-muted-foreground">
-                <tr><th className="p-2">Customer</th><th className="p-2">Invoice</th><th className="p-2">Due</th><th className="p-2">Invoiced</th><th className="p-2">Paid so far</th><th className="p-2">Owed</th><th className="p-2">Status</th><th className="p-2"></th></tr>
-              </thead>
-              <tbody>
+            <Table className="table-stack">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Customer</TableHead><TableHead className="text-right">Owed</TableHead><TableHead>Due</TableHead>
+                  <TableHead className="text-right"><span className="sr-only">Actions</span></TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {slice(list).map((r) => (
-                  <tr key={r.quickbooks_invoice_id} className="border-t align-top">
-                    <td className="p-2">{r.customer_name || "—"}</td>
-                    <td className="p-2">
-                      <a className="inline-flex items-center gap-1 underline" href={qbUrl(r.quickbooks_invoice_id)} target="_blank" rel="noreferrer">
-                        #{r.doc_number || r.quickbooks_invoice_id} <ExternalLink className="h-3 w-3" />
-                      </a>
-                      <div className="text-xs text-muted-foreground">{day(r.txn_date)}</div>
-                    </td>
-                    <td className="p-2">{day(r.due_date)}</td>
-                    <td className="p-2">{money(r.total_amount)}</td>
-                    <td className="p-2">{paidOf(r) > 0 ? <span className="font-medium text-status-done">{money(paidOf(r))}</span> : "—"}</td>
-                    <td className="p-2 font-medium">{money(r.balance)}</td>
-                    <td className="p-2"><PaymentStatusBadge payment={r} /></td>
-                    <td className="p-2">{r.status === "overdue" && <InvoiceChaserButton invoiceId={r.quickbooks_invoice_id} />}</td>
-                  </tr>
+                  <TableRow key={r.quickbooks_invoice_id}>
+                    <TableCell>
+                      <span className="font-medium">{r.customer_name || "—"}</span>
+                      <span className="block text-xs text-muted-foreground">
+                        <a className="inline-flex items-center gap-1 underline" href={qbUrl(r.quickbooks_invoice_id)} target="_blank" rel="noreferrer">
+                          #{r.doc_number || r.quickbooks_invoice_id} <ExternalLink className="h-3 w-3" />
+                        </a>
+                        {" · "}{day(r.txn_date)}
+                      </span>
+                    </TableCell>
+                    <TableCell data-label="Owed" className="text-right whitespace-nowrap">
+                      <span className="font-medium">{money(r.balance)}</span>
+                      <span className="block text-xs text-muted-foreground">
+                        of {money(r.total_amount)} invoiced{paidOf(r) > 0 && <> · <span className="font-medium text-status-done">{money(paidOf(r))} paid</span></>}
+                      </span>
+                    </TableCell>
+                    <TableCell data-label="Due" className="whitespace-nowrap">
+                      {day(r.due_date)}
+                      <span className="mt-1 block"><PaymentStatusBadge payment={r} /></span>
+                    </TableCell>
+                    <TableCell data-actions className="text-right">{r.status === "overdue" && <InvoiceChaserButton invoiceId={r.quickbooks_invoice_id} />}</TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           </div>
         )}
 

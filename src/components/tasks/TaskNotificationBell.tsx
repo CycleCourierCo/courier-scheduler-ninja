@@ -1,3 +1,4 @@
+import { CardListSkeleton } from "@/components/ui/table-states";
 import React, { useState } from "react";
 import { Link } from "react-router-dom";
 import { Bell } from "lucide-react";
@@ -55,7 +56,7 @@ const TaskNotificationBell: React.FC<Props> = ({ variant = "icon", onNavigate })
           <div className="border-b px-3 py-2 text-sm font-semibold">Your tasks</div>
           <div className="max-h-80 overflow-y-auto">
             {isLoading ? (
-              <div className="px-3 py-6 text-center text-sm text-muted-foreground">Loading…</div>
+              <CardListSkeleton rows={3} label="Loading" />
             ) : tasks.length === 0 ? (
               <div className="px-3 py-6 text-center text-sm text-muted-foreground">No tasks assigned to you</div>
             ) : (

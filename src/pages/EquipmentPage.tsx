@@ -38,7 +38,7 @@ import {
   type EquipmentUnit,
   type EquipmentUnitStatus,
 } from "@/types/equipment";
-import { TableSkeletonRows } from "@/components/ui/table-states";
+import { CardListSkeleton, RowActionsMenu, TableEmptyRow, TableSkeletonRows } from "@/components/ui/table-states";
 
 const statusVariant = (status: EquipmentUnitStatus) => {
   switch (status) {
@@ -143,69 +143,46 @@ const EquipmentPage: React.FC = () => {
     }
   };
 
-  const UnitActions: React.FC<{ unit: EquipmentUnit }> = ({ unit }) =>
-    canManage ? (
+  const UnitActions: React.FC<{ unit: EquipmentUnit }> = ({ unit }) => {
+    if (!canManage) return null;
+    const recordName = `${typeName(unit.equipment_type_id)} ${unit.serial || unit.asset_tag || ""}`.trim();
+    return (
       <div className="flex items-center justify-end gap-1">
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={() => setAssignUnit(unit)}
-          title="Move or update"
-        >
-          <Edit className="h-4 w-4" />
+        <Button size="sm" variant="outline" aria-label={`Log a check for ${recordName}`} onClick={() => setMaintenanceUnit(unit)}>
+          <Wrench className="mr-1 h-4 w-4" /> Log check
         </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={() => setMaintenanceUnit(unit)}
-          title="Log a check"
-        >
-          <Wrench className="h-4 w-4" />
-        </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={() => handleDeleteUnit(unit)}
-          title="Remove item"
-        >
-          <Trash2 className="h-4 w-4 text-destructive" />
-        </Button>
+        <RowActionsMenu
+          recordName={recordName}
+          actions={[
+            { label: "Move or update", icon: Edit, onSelect: () => setAssignUnit(unit) },
+            { label: "Remove item", icon: Trash2, destructive: true, onSelect: () => handleDeleteUnit(unit) },
+          ]}
+        />
       </div>
-    ) : null;
+    );
+  };
 
   const GroupActions: React.FC<{ type: EquipmentTypeWithCounts }> = ({ type }) =>
     canManage ? (
       <div className="flex items-center justify-end gap-1">
         <Button
           size="sm"
-          variant="ghost"
+          variant="outline"
+          aria-label={`Add items to ${type.name}`}
           onClick={() => {
             setPresetTypeId(type.id);
             setAddUnitsOpen(true);
           }}
-          title="Add items"
         >
-          <Plus className="h-4 w-4" />
+          <Plus className="mr-1 h-4 w-4" /> Add items
         </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={() => {
-            setEditingType(type);
-            setTypeDialogOpen(true);
-          }}
-          title="Edit"
-        >
-          <Edit className="h-4 w-4" />
-        </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={() => handleDeleteType(type)}
-          title="Delete"
-        >
-          <Trash2 className="h-4 w-4 text-destructive" />
-        </Button>
+        <RowActionsMenu
+          recordName={type.name}
+          actions={[
+            { label: "Edit", icon: Edit, onSelect: () => { setEditingType(type); setTypeDialogOpen(true); } },
+            { label: "Delete", icon: Trash2, destructive: true, onSelect: () => handleDeleteType(type) },
+          ]}
+        />
       </div>
     ) : null;
 
@@ -339,30 +316,24 @@ const EquipmentPage: React.FC = () => {
                     <TableHeader>
                       <TableRow>
                         <TableHead>Equipment</TableHead>
-                        <TableHead>Serial</TableHead>
                         <TableHead>Status</TableHead>
                         <TableHead>Location</TableHead>
-                        <TableHead>Condition</TableHead>
                         <TableHead>Next check</TableHead>
-                        <TableHead className="text-right">Actions</TableHead>
+                        <TableHead className="text-right"><span className="sr-only">Actions</span></TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
                       {unitsLoading ? (
-                        <TableSkeletonRows columns={7} rows={6} />
+                        <TableSkeletonRows columns={5} rows={6} lines={2} />
                       ) : filteredUnits.length === 0 ? (
-                        <TableRow>
-                          <TableCell colSpan={7} className="py-8 text-center text-muted-foreground">
-                            No items match these filters.
-                          </TableCell>
-                        </TableRow>
+                        <TableEmptyRow colSpan={5}>No items match these filters.</TableEmptyRow>
                       ) : (
                         filteredUnits.map((u) => (
                           <TableRow key={u.id}>
                             <TableCell className="font-medium">
                               {typeName(u.equipment_type_id)}
+                              <span className="block text-xs font-normal text-muted-foreground">{u.serial || u.asset_tag || "No serial"}</span>
                             </TableCell>
-                            <TableCell>{u.serial || u.asset_tag || "—"}</TableCell>
                             <TableCell>
                               <Badge
                                 className={statusVariant(u.status)}
@@ -370,9 +341,9 @@ const EquipmentPage: React.FC = () => {
                               >
                                 {EQUIPMENT_STATUS_LABELS[u.status]}
                               </Badge>
+                              <span className="block mt-1 text-xs text-muted-foreground">{EQUIPMENT_CONDITION_LABELS[u.condition]}</span>
                             </TableCell>
                             <TableCell>{locationLabel(u)}</TableCell>
-                            <TableCell>{EQUIPMENT_CONDITION_LABELS[u.condition]}</TableCell>
                             <TableCell>
                               {u.next_maintenance_due ? (
                                 <span
@@ -383,6 +354,7 @@ const EquipmentPage: React.FC = () => {
                                   }
                                 >
                                   {new Date(u.next_maintenance_due).toLocaleDateString("en-GB")}
+                                  {u.next_maintenance_due <= todayStr && <span className="block text-xs">Check due</span>}
                                 </span>
                               ) : (
                                 "—"
@@ -402,7 +374,7 @@ const EquipmentPage: React.FC = () => {
 
             <div className="md:hidden space-y-3">
               {unitsLoading ? (
-                <p className="py-8 text-center text-muted-foreground">Loading equipment...</p>
+                <CardListSkeleton rows={5} label="Loading equipment" />
               ) : filteredUnits.length === 0 ? (
                 <p className="py-8 text-center text-muted-foreground">No items match these filters.</p>
               ) : (
@@ -470,44 +442,41 @@ const EquipmentPage: React.FC = () => {
                     <TableHeader>
                       <TableRow>
                         <TableHead>Name</TableHead>
-                        <TableHead>Category</TableHead>
-                        <TableHead>Total</TableHead>
-                        <TableHead>Available</TableHead>
-                        <TableHead>Out</TableHead>
-                        <TableHead>In repair</TableHead>
+                        <TableHead className="text-right">Total</TableHead>
+                        <TableHead className="text-right">Available</TableHead>
+                        <TableHead className="text-right">Out</TableHead>
+                        <TableHead className="text-right">In repair</TableHead>
                         <TableHead>Checks</TableHead>
-                        <TableHead className="text-right">Actions</TableHead>
+                        <TableHead className="text-right"><span className="sr-only">Actions</span></TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
                       {typesLoading ? (
-                        <TableSkeletonRows columns={8} rows={6} />
+                        <TableSkeletonRows columns={7} rows={6} lines={2} />
                       ) : typesWithCounts.length === 0 ? (
-                        <TableRow>
-                          <TableCell colSpan={8} className="py-8 text-center text-muted-foreground">
-                            No equipment set up yet.
-                          </TableCell>
-                        </TableRow>
+                        <TableEmptyRow colSpan={7}>No equipment set up yet.</TableEmptyRow>
                       ) : (
                         typesWithCounts.map((t) => (
                           <TableRow key={t.id} className={t.is_active ? "" : "opacity-60"}>
                             <TableCell className="font-medium">
                               {t.name}
-                              {!t.is_active && (
-                                <Badge variant="outline" className="ml-2">
-                                  Inactive
-                                </Badge>
-                              )}
+                              <span className="block text-xs font-normal text-muted-foreground">
+                                {[t.category, !t.is_active && "No longer used"].filter(Boolean).join(" · ")}
+                              </span>
                             </TableCell>
-                            <TableCell>{t.category || "—"}</TableCell>
-                            <TableCell>{t.total_units}</TableCell>
-                            <TableCell>{t.available_units}</TableCell>
-                            <TableCell>{t.assigned_units}</TableCell>
-                            <TableCell>{t.in_repair_units}</TableCell>
+                            <TableCell className="text-right">{t.total_units}</TableCell>
+                            <TableCell className="text-right">{t.available_units}</TableCell>
+                            <TableCell className="text-right">{t.assigned_units}</TableCell>
+                            <TableCell className="text-right">{t.in_repair_units}</TableCell>
                             <TableCell>
-                              {t.requires_maintenance
-                                ? `Every ${t.maintenance_interval_days} days${t.due_units ? ` · ${t.due_units} due` : ""}`
-                                : "Not required"}
+                              {t.requires_maintenance ? (
+                                <>
+                                  Every {t.maintenance_interval_days} days
+                                  {!!t.due_units && <span className="block text-xs font-medium text-status-waiting">{t.due_units} due a check</span>}
+                                </>
+                              ) : (
+                                <span className="text-muted-foreground">Not required</span>
+                              )}
                             </TableCell>
                             <TableCell className="text-right">
                               <GroupActions type={t} />
@@ -523,7 +492,7 @@ const EquipmentPage: React.FC = () => {
 
             <div className="md:hidden space-y-3">
               {typesLoading ? (
-                <p className="py-8 text-center text-muted-foreground">Loading...</p>
+                <CardListSkeleton rows={4} label="Loading equipment groups" />
               ) : typesWithCounts.length === 0 ? (
                 <p className="py-8 text-center text-muted-foreground">No equipment set up yet.</p>
               ) : (

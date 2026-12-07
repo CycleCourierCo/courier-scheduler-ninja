@@ -1,3 +1,4 @@
+import { CardListSkeleton } from "@/components/ui/table-states";
 import React from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -491,7 +492,7 @@ const BoxMyBikePage: React.FC = () => {
 
         {isLoading ? (
 
-          <div className="text-sm text-muted-foreground">Loading…</div>
+          <CardListSkeleton rows={3} label="Loading" />
         ) : isStaff ? (
           <>
             <OrderSearchBar value={search} onChange={setSearch} />

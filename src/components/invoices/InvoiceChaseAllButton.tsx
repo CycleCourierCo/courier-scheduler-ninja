@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { CardListSkeleton } from "@/components/ui/table-states";
 import { Check, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -85,7 +86,7 @@ export default function InvoiceChaseAllButton() {
               One WhatsApp message per customer, covering every unpaid invoice, whether or not it is past its due date. You can add or change the number each reminder goes to.
             </DialogDescription>
           </DialogHeader>
-          {loading ? <p className="text-sm text-muted-foreground">Loading…</p> : rows.length === 0 ? (
+          {loading ? <CardListSkeleton rows={2} label="Loading reminder" /> : rows.length === 0 ? (
             <p className="text-sm text-muted-foreground">No customers have unpaid invoices.</p>
           ) : (
             <div className="space-y-3">

@@ -1,3 +1,4 @@
+import { CardListSkeleton } from "@/components/ui/table-states";
 import React, { useState, useEffect } from "react";
 import { isTodayOrEarlier } from "@/lib/availabilityDates";
 import { useAuth } from "@/contexts/AuthContext";
@@ -190,7 +191,7 @@ const BulkAvailabilityPage = () => {
             </CardHeader>
             <CardContent>
               {isLoading ? (
-                <p className="text-sm text-muted-foreground">Loading orders...</p>
+                <CardListSkeleton rows={3} label="Loading orders" />
               ) : orders.length === 0 ? (
                 <p className="text-sm text-muted-foreground">
                   No orders pending availability confirmation

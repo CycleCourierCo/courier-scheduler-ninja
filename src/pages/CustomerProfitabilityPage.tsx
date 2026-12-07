@@ -200,10 +200,8 @@ const CustomerProfitabilityPage = () => {
                         <TableRow>
                           <TableHead>Customer</TableHead>
                           <TableHead className="text-right">Profit</TableHead>
-                          <TableHead>Health</TableHead>
                           <TableHead className="text-right">Income</TableHead>
                           <TableHead className="text-right">Stops</TableHead>
-                          <TableHead className="text-right">Stop cost</TableHead>
                           <TableHead className="text-right">Failed visits</TableHead>
                           <TableHead className="text-right">Cancelled</TableHead>
                           <TableHead className="text-right">Claims</TableHead>
@@ -212,17 +210,21 @@ const CustomerProfitabilityPage = () => {
                       <TableBody>
                         {rows.map((r) => (
                           <TableRow key={r.customerId} className="cursor-pointer" onClick={() => set({ customer: r.customerId })}>
-                            <TableCell className="font-medium max-w-[11rem]">
+                            <TableCell className="font-medium min-w-[9rem] max-w-[14rem]">
                               <button type="button" className="text-left underline-offset-2 hover:underline">{r.name}</button>
+                              {r.band !== "healthy" && (
+                                <Badge className={cn("mt-1 block w-fit whitespace-nowrap", BAND[r.band].className)}>{BAND[r.band].label}</Badge>
+                              )}
                             </TableCell>
                             <TableCell className={cn("text-right font-semibold whitespace-nowrap", r.profit < 0 && "text-destructive")}>
                               {gbp(r.profit)}
                               {r.margin != null && <span className="block text-xs font-normal text-muted-foreground">{(r.margin * 100).toFixed(0)}%</span>}
                             </TableCell>
-                            <TableCell><Badge className={cn("whitespace-nowrap", BAND[r.band].className)}>{BAND[r.band].label}</Badge></TableCell>
                             <TableCell className="text-right whitespace-nowrap">{gbp(r.revenue)}</TableCell>
-                            <TableCell className="text-right">{r.stops}</TableCell>
-                            <TableCell className="text-right whitespace-nowrap">{gbp(r.stopCost)}</TableCell>
+                            <TableCell className="text-right whitespace-nowrap">
+                              {r.stops}
+                              <span className="block text-xs text-muted-foreground">{gbp(r.stopCost)} cost</span>
+                            </TableCell>
                             <TableCell className="text-right whitespace-nowrap">
                               {r.failedVisits}
                               {r.failedVisits > 0 && <span className="block text-xs text-muted-foreground">{gbp(r.failedCost)}</span>}

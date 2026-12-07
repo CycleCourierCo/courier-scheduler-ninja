@@ -1,3 +1,4 @@
+import { CardListSkeleton } from "@/components/ui/table-states";
 import React, { useEffect, useMemo, useState, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import Layout from '@/components/Layout';
@@ -257,7 +258,7 @@ const MechanicClock: React.FC = () => {
           </CardHeader>
           <CardContent className="space-y-4">
             {isLoading ? (
-              <p className="text-muted-foreground text-center">Loading…</p>
+              <CardListSkeleton rows={3} label="Loading" />
             ) : openSlip ? (
               <>
                 <p className="text-sm text-muted-foreground text-center">

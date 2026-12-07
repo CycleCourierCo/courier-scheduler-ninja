@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { CardListSkeleton, TableError } from "@/components/ui/table-states";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FunctionsHttpError } from "@supabase/supabase-js";
 import { Bike, Check, ChevronsUpDown, Download, RefreshCw } from "lucide-react";
@@ -70,7 +71,7 @@ export default function BikeCategoryExportPanel() {
   const [busy, setBusy] = useState(false);
   const [rowBusy, setRowBusy] = useState<string | null>(null);
 
-  const { data: weeks = [], isLoading } = useQuery({
+  const { data: weeks = [], isLoading, isError, refetch } = useQuery({
     queryKey: ["bike-category-exports"],
     queryFn: async () => {
       const { data, error } = await (supabase as any)
@@ -165,7 +166,9 @@ export default function BikeCategoryExportPanel() {
         </p>
         <h3 className="text-sm font-semibold">Weekly bike exports</h3>
         {isLoading ? (
-          <p className="text-sm text-muted-foreground">Loading…</p>
+          <CardListSkeleton rows={3} label="Loading weekly exports" />
+        ) : isError ? (
+          <TableError message="Weekly exports didn't load." onRetry={() => refetch()} />
         ) : weeks.length === 0 ? (
           <p className="text-sm text-muted-foreground">No weekly exports yet. The first one appears after Sunday night.</p>
         ) : (

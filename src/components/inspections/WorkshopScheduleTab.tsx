@@ -1,3 +1,4 @@
+import { CardListSkeleton } from "@/components/ui/table-states";
 import { useMemo, useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
@@ -154,7 +155,7 @@ export default function WorkshopScheduleTab({ canManage }: Props) {
   );
 
   if (isLoading || !capacityLoaded) {
-    return <p className="text-muted-foreground text-center py-8">Loading schedule…</p>;
+    return <CardListSkeleton rows={3} label="Loading schedule" />;
   }
 
   const readyCount = data?.ready.length ?? 0;

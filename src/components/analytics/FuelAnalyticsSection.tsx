@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { TableError, TableSkeleton } from "@/components/ui/table-states";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { format, subWeeks } from "date-fns";
@@ -196,9 +197,9 @@ const FuelAnalyticsSection = () => {
     </div>
   );
 
-  if (base.isLoading) return <div className="space-y-4">{controls}<p className="py-12 text-center text-muted-foreground">Loading fuel records…</p></div>;
+  if (base.isLoading) return <div className="space-y-4">{controls}<TableSkeleton columns={5} rows={8} label="Loading fuel records" /></div>;
   if (base.isError || !view) {
-    return <div className="space-y-4">{controls}<p className="py-12 text-center text-destructive">Fuel records could not be loaded. Please try again.</p></div>;
+    return <div className="space-y-4">{controls}<TableError message="Fuel records didn't load." onRetry={() => base.refetch()} /></div>;
   }
   if (view.fills.length === 0) {
     return (

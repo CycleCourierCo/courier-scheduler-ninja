@@ -1,4 +1,5 @@
 import { useState, useMemo } from "react";
+import { TableSkeleton } from "@/components/ui/table-states";
 import { useQuery } from "@tanstack/react-query";
 import { format, startOfMonth, endOfMonth } from "date-fns";
 import { FileText, Calendar, TrendingUp, ArrowDownUp } from "lucide-react";
@@ -159,7 +160,7 @@ const InvoiceVsCostComparison = ({ costPerMile, costMode = 'flat', revenuePerSto
             </div>
 
             {isLoading ? (
-              <div className="text-center py-8 text-muted-foreground">Loading comparison data...</div>
+              <TableSkeleton headers={["Customer", "Invoiced", "Orders", "Share"]} rows={6} label="Loading comparison" />
             ) : (
               <>
                 {/* Summary Cards */}
