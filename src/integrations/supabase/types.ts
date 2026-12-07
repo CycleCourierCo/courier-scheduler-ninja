@@ -8914,6 +8914,7 @@ export type Database = {
         }
         Returns: Json
       }
+      _forecast_area: { Args: { p_addr: Json }; Returns: string }
       _free_bay_slots: {
         Args: { p_locs: Json; p_order_id: string }
         Returns: Json
@@ -9186,6 +9187,7 @@ export type Database = {
         Args: { p_from: string; p_to: string }
         Returns: Json
       }
+      demand_forecast_data: { Args: { p_week_start: string }; Returns: Json }
       difficult_areas_geojson: {
         Args: Record<PropertyKey, never>
         Returns: {
