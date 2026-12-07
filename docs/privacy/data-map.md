@@ -131,3 +131,4 @@ Found by reading the code. Not yet checked in a fresh browser.
 
 - 2026-11-08: First version, written by /gdpr-audit from the live database and the code.
 - 2026-12-06: Added the weekly bike category export (table, private bucket, office email).
+- 2026-12-07: Training timeslips copy stop/job counts, job locations and existing Google Maps links from the trained driver's slip, for training-day records (contract / legitimate interests). Existing timeslip permissions and retention apply; vehicle and saved-route assignment are not copied. Staff notice wording: "Training timeslips include the stops and map links for the training day, visible to the trainer and authorised timeslip staff."

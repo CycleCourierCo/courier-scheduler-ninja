@@ -10,7 +10,7 @@ export interface PersonalDataEntry {
 export const PERSONAL_DATA_REGISTRY: PersonalDataEntry[] = [
   { table: "payroll_runs", find: "totals[].user_id / totals[].name (staff paid that week)", erasure: "retain", reason: "Weekly pay totals; kept 6 years as pay records." },
   { table: "payroll_vendor_links", find: "user_id", erasure: "delete", reason: "Only links a staff member to their QuickBooks supplier record." },
-  { table: "timeslips", find: "trained_driver_id (the driver a trainer's training timeslip was for)", erasure: "anonymise", reason: "Link is cleared when the trained driver is removed; the trainer's pay record is kept." },
+  { table: "timeslips", find: "driver_id / trained_driver_id; job_locations and route_links copied from training_source_timeslip_id can identify customers via addresses and coordinates", erasure: "anonymise", reason: "Clear training links and identifying job locations/map links when no longer needed; retain the trainer's financial pay record under existing pay retention." },
   { table: "invoice_reminder_contacts", find: "customer_name / qb_customer_id (QuickBooks customer), phone", erasure: "delete", reason: "Only used to send payment reminders; delete when the customer asks or the account closes." },
   { table: "inspection_upsell_offers", find: "order_id → orders.receiver.email", erasure: "delete", reason: "Removed with the order (cascade)." },
   { table: "delivery_ratings", find: "order_id → orders.receiver (email / phone); contact_hash = sha256(email or phone digits)", erasure: "delete", reason: "Removed with the order (cascade). Rating and comment can be deleted on request without affecting the order." },
