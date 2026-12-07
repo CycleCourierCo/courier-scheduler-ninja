@@ -207,7 +207,7 @@ const PayrollDialog: React.FC<Props> = ({ open, onOpenChange }) => {
                           {r.name}
                           {r.training_days > 0 && (
                             <span className="ml-2 text-xs font-normal text-muted-foreground">
-                              incl. {r.training_days} training day{r.training_days === 1 ? "" : "s"}
+                              incl. {r.training_days} driver training day{r.training_days === 1 ? "" : "s"}
                             </span>
                           )}
                         </td>

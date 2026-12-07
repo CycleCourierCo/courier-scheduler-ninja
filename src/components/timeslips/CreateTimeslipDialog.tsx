@@ -344,7 +344,7 @@ const CreateTimeslipDialog: React.FC<Props> = ({ isOpen, onClose, onCreate, subm
             <div className="space-y-2 rounded-lg border p-3 sm:col-span-2">
               <div className="flex items-center justify-between gap-3">
                 <Label htmlFor="create-training-run" className="flex items-center gap-2">
-                  <GraduationCap className="h-4 w-4" /> Training run
+                  <GraduationCap className="h-4 w-4" /> Driver training
                 </Label>
                 <Switch id="create-training-run" checked={form.training}
                   onCheckedChange={(v) => setForm((f) => ({ ...f, training: v, trainer_id: v ? f.trainer_id : null }))} />

@@ -37,7 +37,7 @@ const TimeslipCard: React.FC<TimeslipCardProps> = ({
 }) => {
   const trainingBadge = timeslip.is_training ? (
     <Badge variant="outline" className="gap-1 border-primary/40 text-primary">
-      <GraduationCap className="h-3 w-3" /> Training
+      <GraduationCap className="h-3 w-3" /> Driver Training
     </Badge>
   ) : null;
   const trainingLine = timeslip.is_training ? (

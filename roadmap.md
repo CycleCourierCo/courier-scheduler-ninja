@@ -1,5 +1,7 @@
 # Roadmap
 
+- [x] Rename training marks to Driver Training across timeslips, payroll and new QuickBooks bills; normal driver slips and existing bills unchanged. Payroll deployed; 14 tests and build pass. Signed-in timeslip/payroll display cannot be verified on the external backend.
+
 - [x] Training slips: copy stops, jobs, locations and Google Maps links on creation/refresh; backfill existing slips without changing vehicle, saved route, pay or bill. Database readback verified; signed-in UI check unavailable on the external backend.
 
 - [x] Ferry hand-offs: clear van-loaded state automatically for outbound NI/IoM orders; corrected CCC754270837833RICBT4 and verified database readback, trigger assertions, 10 depot tests and build. Final delivery flag and loading timestamp preserved; signed-in Loading screen check unavailable on external authentication.

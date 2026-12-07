@@ -15,7 +15,7 @@ interface DriverOption { id: string; name: string | null; email: string | null }
 /** Creates, refreshes or (with no trainer) removes the trainer's extra timeslip for a driver's timeslip. */
 export async function setTimeslipTraining(timeslipId: string, trainerId: string | null) {
   const { data, error } = await (supabase as any).rpc("timeslip_set_training", { p_timeslip_id: timeslipId, p_trainer_id: trainerId });
-  if (error) throw new Error("The training run could not be saved");
+  if (error) throw new Error("The driver training could not be saved");
   if (data?.error) throw new Error(data.error);
   return data as { ok: true; id?: string; created?: boolean; refreshed?: boolean; removed?: boolean; unchanged?: boolean };
 }
@@ -133,12 +133,12 @@ export const TrainingRunControl: React.FC<ControlProps> = ({ timeslip, onChanged
     onSuccess: (r) => {
       qc.invalidateQueries({ queryKey: ["timeslips"] });
       qc.invalidateQueries({ queryKey: ["payroll"] });
-      if (r.removed) { toast.success("Training run removed"); setOn(false); setPicked(null); }
+      if (r.removed) { toast.success("Driver training removed"); setOn(false); setPicked(null); }
       else if (r.unchanged) toast.info("The trainer's timeslip is already approved, so it was left as it is");
       else toast.success(r.created ? "Trainer's timeslip created, ready to approve" : "Trainer's timeslip updated from the driver's");
       if (isTrainerSlip && r.refreshed) onChanged?.();
     },
-    onError: (e: any) => toast.error(e.message || "The training run could not be saved"),
+    onError: (e: any) => toast.error(e.message || "The driver training could not be saved"),
   });
 
   if (isTrainerSlip) {
@@ -146,7 +146,7 @@ export const TrainingRunControl: React.FC<ControlProps> = ({ timeslip, onChanged
     return (
       <div className="space-y-2 rounded-lg border p-3">
         <p className="flex items-center gap-2 text-sm font-medium">
-          <GraduationCap className="h-4 w-4" /> Training run with {trainedName || "…"}
+          <GraduationCap className="h-4 w-4" /> Driver training with {trainedName || "…"}
         </p>
         <p className="text-xs text-muted-foreground">
           This is the trainer's timeslip. It is paid the same as the driver's timeslip, without van allowance.
@@ -167,7 +167,7 @@ export const TrainingRunControl: React.FC<ControlProps> = ({ timeslip, onChanged
     <div className="space-y-3 rounded-lg border p-3">
       <div className="flex items-center justify-between gap-3">
         <Label htmlFor="training-run" className="flex items-center gap-2">
-          <GraduationCap className="h-4 w-4" /> Training run
+          <GraduationCap className="h-4 w-4" /> Driver training
         </Label>
         <Switch id="training-run" checked={active} disabled={save.isPending}
           onCheckedChange={(v) => {
@@ -184,7 +184,7 @@ export const TrainingRunControl: React.FC<ControlProps> = ({ timeslip, onChanged
           </div>
           {trainer && (
             <p className="text-xs text-muted-foreground">
-              {trainer.trainerName} has a training timeslip for this day ({trainer.status}{trainer.billed ? ", billed" : ""}).
+              {trainer.trainerName} has a driver training timeslip for this day ({trainer.status}{trainer.billed ? ", billed" : ""}).
             </p>
           )}
           <p className="text-xs text-muted-foreground">

@@ -66,7 +66,7 @@ function settle(lines: BillLine[], total: number): BillLine[] {
 const hrs = (n: number) => `${round2(n)} hrs`;
 
 /** Wording that marks a trainer's bill as a training run. */
-export const trainingLabel = (trainedName?: string | null) => `Training run with ${(trainedName || "").trim() || "a driver"}`;
+export const trainingLabel = (trainedName?: string | null) => `Driver training with ${(trainedName || "").trim() || "a driver"}`;
 
 /**
  * Bill lines for a driver timeslip. Per-mile pay is miles × rate plus van allowance, hours ignored.
@@ -186,7 +186,7 @@ const csvCell = (v: unknown) => {
 };
 
 export function payrollCsv(s: PayrollSummary): string {
-  const head = ["Name", "Email", "Week start", "Week end", "Pay date", "Days", "Training days", "Hours", "Miles", "Van allowance", "Driver pay", "Workshop pay", "Total pay"];
+  const head = ["Name", "Email", "Week start", "Week end", "Pay date", "Days", "Driver training days", "Hours", "Miles", "Van allowance", "Driver pay", "Workshop pay", "Total pay"];
   const rows = s.rows.map((r) => [r.name, r.email, s.week_start, s.week_end, s.pay_date, r.days, r.training_days, r.hours.toFixed(2), r.miles.toFixed(1),
     r.van_allowance.toFixed(2), r.driver_pay.toFixed(2), r.workshop_pay.toFixed(2), r.total.toFixed(2)]);
   rows.push(["TOTAL", "", s.week_start, s.week_end, s.pay_date, "", "", "", "", "", "", "", s.grand_total.toFixed(2)]);
