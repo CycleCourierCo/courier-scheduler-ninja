@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { supabase } from "@/integrations/supabase/client";
 import { notify } from "@/lib/notify";
 import { Download, ExternalLink, RefreshCw } from "lucide-react";
+import { TableError, TableSkeleton } from "@/components/ui/table-states";
 
 type Row = {
   order_id: string;
@@ -55,7 +56,7 @@ export default function CancelledInvoicedPanel() {
   const [page, setPage] = useState(1);
   const PAGE_SIZE = 25;
 
-  const { data: rows = [], isLoading, refetch } = useQuery({
+  const { data: rows = [], isLoading, isError, refetch } = useQuery({
     queryKey: ["cancelled-invoiced-orders"],
     queryFn: async () => {
       const all: Row[] = [];
@@ -184,8 +185,8 @@ export default function CancelledInvoicedPanel() {
         </p>
 
         {isLoading ? (
-          <p className="text-sm text-muted-foreground">Loading…</p>
-        ) : filtered.length === 0 ? (
+          <TableSkeleton columns={8} rows={8} />
+        ) : isError ? (<TableError message="Cancelled jobs didn't load." onRetry={() => refetch()} />) : filtered.length === 0 ? (
           <p className="text-sm text-muted-foreground">Nothing to review.</p>
         ) : (
           <div className="overflow-x-auto">

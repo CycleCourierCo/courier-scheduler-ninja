@@ -15,6 +15,7 @@ import { payrollService, type PayrollSettings } from "@/services/payrollService"
 import {
   addDays, londonToday, money, payrollCsv, shortDate, weekLabel, weekStartOf,
 } from "../../../supabase/functions/_shared/payroll";
+import { TableError, TableSkeleton } from "@/components/ui/table-states";
 
 interface Props { open: boolean; onOpenChange: (open: boolean) => void }
 
@@ -32,7 +33,7 @@ const PayrollDialog: React.FC<Props> = ({ open, onOpenChange }) => {
   const [confirmSend, setConfirmSend] = useState(false);
   const [draft, setDraft] = useState<PayrollSettings | null>(null);
 
-  const { data: summary, isLoading } = useQuery({
+  const { data: summary, isLoading, isError, refetch } = useQuery({
     queryKey: ["payroll", "week", week], queryFn: () => payrollService.loadWeek(week), enabled: open,
   });
   const { data: settings } = useQuery({ queryKey: ["payroll", "settings"], queryFn: payrollService.getSettings, enabled: open });
@@ -177,8 +178,10 @@ const PayrollDialog: React.FC<Props> = ({ open, onOpenChange }) => {
           </div>
         )}
 
-        {isLoading || !summary ? (
-          <p className="py-6 text-center text-sm text-muted-foreground">Loading…</p>
+        {isError && !summary ? (
+          <TableError message="This pay week didn't load." onRetry={() => refetch()} />
+        ) : isLoading || !summary ? (
+          <TableSkeleton columns={6} rows={8} />
         ) : (
           <>
             {summary.awaiting_approval > 0 && (

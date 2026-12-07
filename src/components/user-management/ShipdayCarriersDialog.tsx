@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import { Truck, Loader2, Link } from "lucide-react";
+import { TableError, TableSkeleton } from "@/components/ui/table-states";
 
 interface ShipdayCarrier {
   id: number;
@@ -27,6 +28,7 @@ interface ShipdayCarriersDialogProps {
 const ShipdayCarriersDialog: React.FC<ShipdayCarriersDialogProps> = ({ open, onOpenChange, onLinkCarrier }) => {
   const [carriers, setCarriers] = useState<ShipdayCarrier[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [fetched, setFetched] = useState(false);
 
   const fetchCarriers = async () => {
@@ -36,8 +38,10 @@ const ShipdayCarriersDialog: React.FC<ShipdayCarriersDialogProps> = ({ open, onO
       if (error) throw error;
       setCarriers(data || []);
       setFetched(true);
+      setLoadFailed(false);
     } catch (error: any) {
       console.error("Error fetching carriers:", error);
+      setLoadFailed(true);
       toast.error("Failed to fetch Shipday carriers");
     } finally {
       setLoading(false);
@@ -66,10 +70,8 @@ const ShipdayCarriersDialog: React.FC<ShipdayCarriersDialogProps> = ({ open, onO
         </DialogHeader>
 
         {loading ? (
-          <div className="flex justify-center py-8">
-            <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-          </div>
-        ) : carriers.length === 0 ? (
+          <TableSkeleton columns={7} rows={8} />
+        ) : loadFailed ? (<TableError message="Shipday carriers didn't load." onRetry={fetchCarriers} />) : carriers.length === 0 ? (
           <p className="text-center text-muted-foreground py-8">No carriers found.</p>
         ) : (
           <Table>

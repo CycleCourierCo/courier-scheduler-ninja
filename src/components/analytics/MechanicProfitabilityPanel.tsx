@@ -8,6 +8,7 @@ import { Wrench } from 'lucide-react';
 import { getMechanicProfitability } from '@/services/mechanicProfitabilityService';
 import { cn } from '@/lib/utils';
 import { format } from 'date-fns';
+import { TableError, TableSkeleton } from "@/components/ui/table-states";
 
 interface Props {
   initialFrom?: Date;
@@ -26,7 +27,7 @@ const MechanicProfitabilityPanel: React.FC<Props> = ({ initialFrom, initialTo })
   const fromISO = new Date(`${from}T00:00:00.000Z`).toISOString();
   const toISO = new Date(`${to}T23:59:59.999Z`).toISOString();
 
-  const { data: rows, isLoading } = useQuery({
+  const { data: rows, isLoading, isError, refetch } = useQuery({
     queryKey: ['mechanic-profitability', fromISO, toISO],
     queryFn: () => getMechanicProfitability(fromISO, toISO),
   });
@@ -92,8 +93,8 @@ const MechanicProfitabilityPanel: React.FC<Props> = ({ initialFrom, initialTo })
         )}
 
         {isLoading ? (
-          <p className="text-muted-foreground text-center py-6">Loading…</p>
-        ) : rows && rows.length > 0 ? (
+          <TableSkeleton columns={12} rows={8} />
+        ) : isError ? (<TableError message="Mechanic figures didn't load." onRetry={() => refetch()} />) : rows && rows.length > 0 ? (
           <div className="overflow-x-auto">
             <Table>
               <TableHeader>

@@ -20,6 +20,7 @@ import {
 } from "@/services/claimsService";
 import { cn } from "@/lib/utils";
 import { format } from "date-fns";
+import { CardListSkeleton, TableEmptyRow, TableError, TableErrorRow, TableSkeletonRows } from "@/components/ui/table-states";
 
 type Row = { claim: Claim; order: ClaimOrder | null; derived: DerivedClaimFields };
 
@@ -38,6 +39,7 @@ const ClaimsList = () => {
   const [rows, setRows] = useState<Row[]>([]);
   const [stats, setStats] = useState<ClaimsStats | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<ClaimStatus | "all">("all");
 
@@ -47,6 +49,9 @@ const ClaimsList = () => {
       const [r, s] = await Promise.all([listClaims({ status: statusFilter }), getClaimsStats()]);
       setRows(r);
       setStats(s);
+      setLoadFailed(false);
+    } catch {
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -66,6 +71,11 @@ const ClaimsList = () => {
         .some((v) => v!.toLowerCase().includes(s)),
     );
   })();
+
+  const claimsFailed = !loading && loadFailed && rows.length === 0;
+  const emptyMessage = search
+    ? `No claim matches "${search}".`
+    : statusFilter !== "all" ? "No claims with this status." : "No claims yet.";
 
   return (
     <Layout>
@@ -130,51 +140,72 @@ const ClaimsList = () => {
 
         {/* Table */}
         <Card>
-          <CardContent className="p-0 overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Claim ID</TableHead>
-                  <TableHead>Booking Ref</TableHead>
-                  <TableHead>Customer</TableHead>
-                  <TableHead>Bike</TableHead>
-                  <TableHead>Damage Type</TableHead>
-                  <TableHead>Date Opened</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Settlement £</TableHead>
-                  <TableHead></TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {loading && (
-                  <TableRow><TableCell colSpan={9} className="text-center py-8 text-muted-foreground">Loading…</TableCell></TableRow>
-                )}
-                {!loading && filtered.length === 0 && (
-                  <TableRow><TableCell colSpan={9} className="text-center py-8 text-muted-foreground">No claims found.</TableCell></TableRow>
-                )}
-                {!loading && filtered.map(({ claim, derived }) => (
-                  <TableRow
-                    key={claim.id}
-                    className="cursor-pointer"
-                    onClick={() => navigate(`/claims/${claim.id}`)}
-                  >
-                    <TableCell className="font-mono text-sm">{claim.claim_ref}</TableCell>
-                    <TableCell>{derived.bookingRef}</TableCell>
-                    <TableCell>{derived.customerName ?? "—"}</TableCell>
-                    <TableCell>{derived.bikeMakeModel ?? "—"}</TableCell>
-                    <TableCell>{damageLabel(claim.damage_type)}</TableCell>
-                    <TableCell>{format(new Date(claim.created_at), "dd MMM yyyy")}</TableCell>
-                    <TableCell><ClaimStatusBadge status={claim.status} /></TableCell>
-                    <TableCell>{fmtMoney(claim.offer_amount)}</TableCell>
-                    <TableCell onClick={(e) => e.stopPropagation()}>
-                      <Button asChild size="sm" variant="outline">
-                        <Link to={`/claims/${claim.id}`}>View</Link>
-                      </Button>
-                    </TableCell>
+          <CardContent className="p-0">
+            {/* Phones: one card per claim */}
+            <ul className="divide-y md:hidden">
+              {loading && <li className="px-4"><CardListSkeleton rows={6} label="Loading claims" /></li>}
+              {claimsFailed && <li className="p-3"><TableError message="Claims didn't load." onRetry={load} className="min-h-24 py-5" /></li>}
+              {!loading && !claimsFailed && filtered.length === 0 && (
+                <li className="px-4 py-8 text-center text-sm text-muted-foreground">{emptyMessage}</li>
+              )}
+              {!loading && filtered.map(({ claim, derived }) => (
+                <li key={claim.id}>
+                  <Link to={`/claims/${claim.id}`} className="block space-y-1.5 px-4 py-3 active:bg-accent">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="break-words font-medium">{derived.customerName ?? "No customer name"}</div>
+                        <div className="text-xs text-muted-foreground">{claim.claim_ref} · opened {format(new Date(claim.created_at), "d MMM yyyy")}</div>
+                      </div>
+                      <ClaimStatusBadge status={claim.status} />
+                    </div>
+                    <div className="text-sm">{derived.bikeMakeModel ?? "Bike not recorded"} · {damageLabel(claim.damage_type)}</div>
+                    <div className="flex justify-between text-xs text-muted-foreground">
+                      <span className="break-all">{derived.bookingRef}</span>
+                      <span className="shrink-0 pl-2">Settlement {fmtMoney(claim.offer_amount)}</span>
+                    </div>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+
+            <div className="hidden md:block">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Claim</TableHead>
+                    <TableHead>Customer</TableHead>
+                    <TableHead>Bike</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead className="text-right">Settlement</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {loading && <TableSkeletonRows columns={5} rows={8} lines={2} />}
+                  {claimsFailed && <TableErrorRow colSpan={5} message="Claims didn't load." onRetry={load} />}
+                  {!loading && !claimsFailed && filtered.length === 0 && <TableEmptyRow colSpan={5}>{emptyMessage}</TableEmptyRow>}
+                  {!loading && filtered.map(({ claim, derived }) => (
+                    <TableRow key={claim.id} className="cursor-pointer" onClick={() => navigate(`/claims/${claim.id}`)}>
+                      <TableCell>
+                        <Link to={`/claims/${claim.id}`} onClick={(e) => e.stopPropagation()} className="font-mono text-sm font-medium hover:underline">
+                          {claim.claim_ref}
+                        </Link>
+                        <div className="text-xs text-muted-foreground">Opened {format(new Date(claim.created_at), "d MMM yyyy")}</div>
+                      </TableCell>
+                      <TableCell>
+                        <div>{derived.customerName ?? "—"}</div>
+                        <div className="text-xs text-muted-foreground">{derived.bookingRef}</div>
+                      </TableCell>
+                      <TableCell>
+                        <div>{derived.bikeMakeModel ?? "—"}</div>
+                        <div className="text-xs text-muted-foreground">{damageLabel(claim.damage_type)}</div>
+                      </TableCell>
+                      <TableCell><ClaimStatusBadge status={claim.status} /></TableCell>
+                      <TableCell className="text-right">{fmtMoney(claim.offer_amount)}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
           </CardContent>
         </Card>
       </div>

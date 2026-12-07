@@ -16,6 +16,7 @@ import {
   ABSENCE_LABELS, AbsenceRequest, addDays, eachDay, fmtDay, getBankHolidaySet, getMinDrivers,
   getOverrides, getRotaAbsences, getWeeklyAvailability, londonToday, resolveDay, weekStartSunday,
 } from "@/services/driverRotaService";
+import { TableError, TableSkeleton } from "@/components/ui/table-states";
 
 const DAY_START = 6, DAY_END = 20; // timeline scale, hours
 const toHours = (t: string | null, fallback: number) => {
@@ -47,7 +48,7 @@ const DriversRota = () => {
 
   const { data: drivers = [] } = useActiveUsers("driver");
   const ids = drivers.map((d) => d.id);
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["rota", weekStart, ids.join()],
     enabled: ids.length > 0,
     queryFn: async () => {
@@ -144,7 +145,8 @@ const DriversRota = () => {
           <span>Bars show {DAY_START}:00–{DAY_END}:00.</span>
         </div>
 
-        {isLoading && <p className="text-sm text-muted-foreground">Loading rota…</p>}
+        {isLoading && <TableSkeleton columns={2} rows={8} />}
+        {isError && <TableError message="The rota didn't load." onRetry={() => refetch()} />}
 
         {/* Desktop grid */}
         <Card className="hidden md:block">
@@ -200,7 +202,7 @@ const DriversRota = () => {
             );
           })}
         </div>
-        {!shown.length && !isLoading && <p className="text-sm text-muted-foreground">No active drivers.</p>}
+        {!shown.length && !isLoading && !isError && <p className="text-sm text-muted-foreground">No active drivers.</p>}
       </div>
       <DriverRotaEditDialog driver={editing} onOpenChange={(o) => { if (!o) setEditing(null); }} />
     </Layout>

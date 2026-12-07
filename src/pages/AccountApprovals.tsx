@@ -37,6 +37,7 @@ import {
 
 import BusinessAccountsMap from "@/components/admin/BusinessAccountsMap";
 import { hasRole } from "@/lib/roles";
+import { TableError, TableSkeleton } from "@/components/ui/table-states";
 
 // Define the type for the business account data
 interface BusinessAccount {
@@ -63,6 +64,7 @@ interface BusinessAccount {
 const AccountApprovals = () => {
   const [businessAccounts, setBusinessAccounts] = useState<BusinessAccount[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [processingAccountIds, setProcessingAccountIds] = useState<string[]>([]);
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [backfillOpen, setBackfillOpen] = useState(false);
@@ -78,6 +80,7 @@ const AccountApprovals = () => {
   const fetchBusinessAccounts = async () => {
     try {
       setIsLoading(true);
+      setLoadFailed(false);
       console.log("Fetching business accounts...");
       
       const { data, error } = await supabase.rpc('get_business_accounts_for_admin');
@@ -93,6 +96,7 @@ const AccountApprovals = () => {
       setBusinessAccounts(data || []);
     } catch (error) {
       console.error("Error fetching business accounts:", error);
+      setLoadFailed(true);
       toast.error("Could not load business accounts");
     } finally {
       setIsLoading(false);
@@ -329,10 +333,8 @@ const AccountApprovals = () => {
           
           <CardContent>
             {isLoading ? (
-              <div className="flex justify-center p-6">
-                <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-primary"></div>
-              </div>
-            ) : filteredAccounts.length === 0 ? (
+              <TableSkeleton columns={5} rows={8} />
+            ) : loadFailed ? (<TableError message="Business accounts didn't load." onRetry={fetchBusinessAccounts} />) : filteredAccounts.length === 0 ? (
               <div className="text-center p-6 text-muted-foreground">
                 {statusFilter === "all" 
                   ? "No business accounts found" 

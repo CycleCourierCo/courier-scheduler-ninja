@@ -21,6 +21,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useStorageBays, StorageBay } from "@/hooks/useStorageBays";
 import { useSites, defaultSite } from "@/hooks/useSites";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TableSkeleton } from "@/components/ui/table-states";
 
 const StorageBaysPage: React.FC = () => {
   const { data: sites = [] } = useSites(true);
@@ -163,9 +164,7 @@ const StorageBaysPage: React.FC = () => {
         </div>
 
         {loading ? (
-          <div className="flex justify-center py-12">
-            <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-primary" />
-          </div>
+          <TableSkeleton columns={5} rows={8} />
         ) : bays.length === 0 ? (
           <Card>
             <CardContent className="py-12 text-center text-muted-foreground">

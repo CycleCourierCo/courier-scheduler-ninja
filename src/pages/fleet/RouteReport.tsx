@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useRouteDay, type RouteAnalysis } from "@/components/fleet/RouteOverlay";
 import { compareStops, summarise, milesDifference } from "@/lib/fleet/routeReport";
+import { TableSkeleton } from "@/components/ui/table-states";
 
 const hhmm = (t: number | null) => (t ? format(new Date(t), "HH:mm") : null);
 
@@ -47,7 +48,7 @@ export default function RouteReport() {
           </div>
         </div>
         <Link to="/fleet/live" className="text-sm text-primary underline">Back to live map</Link>
-        {isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
+        {isLoading && <TableSkeleton columns={6} rows={8} />}
         {!isLoading && !reports.length && <p className="text-sm text-muted-foreground">No saved routes for this date.</p>}
 
         {reports.map(({ a, rows }) => {

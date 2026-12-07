@@ -38,6 +38,7 @@ import {
   type EquipmentUnit,
   type EquipmentUnitStatus,
 } from "@/types/equipment";
+import { TableSkeletonRows } from "@/components/ui/table-states";
 
 const statusVariant = (status: EquipmentUnitStatus) => {
   switch (status) {
@@ -348,11 +349,7 @@ const EquipmentPage: React.FC = () => {
                     </TableHeader>
                     <TableBody>
                       {unitsLoading ? (
-                        <TableRow>
-                          <TableCell colSpan={7} className="py-8 text-center text-muted-foreground">
-                            Loading equipment...
-                          </TableCell>
-                        </TableRow>
+                        <TableSkeletonRows columns={7} rows={6} />
                       ) : filteredUnits.length === 0 ? (
                         <TableRow>
                           <TableCell colSpan={7} className="py-8 text-center text-muted-foreground">
@@ -484,11 +481,7 @@ const EquipmentPage: React.FC = () => {
                     </TableHeader>
                     <TableBody>
                       {typesLoading ? (
-                        <TableRow>
-                          <TableCell colSpan={8} className="py-8 text-center text-muted-foreground">
-                            Loading...
-                          </TableCell>
-                        </TableRow>
+                        <TableSkeletonRows columns={8} rows={6} />
                       ) : typesWithCounts.length === 0 ? (
                         <TableRow>
                           <TableCell colSpan={8} className="py-8 text-center text-muted-foreground">

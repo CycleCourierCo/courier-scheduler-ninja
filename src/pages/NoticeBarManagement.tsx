@@ -13,6 +13,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
+import { TableError, TableSkeleton } from "@/components/ui/table-states";
 
 const ALL_ROLES = [
   { value: "admin", label: "Admin" },
@@ -39,6 +40,7 @@ const NoticeBarManagement = () => {
   const { user } = useAuth();
   const [notices, setNotices] = useState<NoticeBar[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [message, setMessage] = useState("");
   const [type, setType] = useState("info");
   const [expiresAt, setExpiresAt] = useState("");
@@ -50,9 +52,11 @@ const NoticeBarManagement = () => {
       .select("*")
       .order("created_at", { ascending: false });
     if (error) {
+      setLoadFailed(true);
       toast.error("Failed to load notices");
     } else {
       setNotices((data as any) || []);
+      setLoadFailed(false);
     }
     setLoading(false);
   };
@@ -197,8 +201,8 @@ const NoticeBarManagement = () => {
           </CardHeader>
           <CardContent>
             {loading ? (
-              <p className="text-muted-foreground">Loading...</p>
-            ) : notices.length === 0 ? (
+              <TableSkeleton columns={6} rows={8} />
+            ) : loadFailed ? (<TableError message="Notices didn't load." onRetry={fetchNotices} />) : notices.length === 0 ? (
               <p className="text-muted-foreground">No notices yet.</p>
             ) : (
               <Table>

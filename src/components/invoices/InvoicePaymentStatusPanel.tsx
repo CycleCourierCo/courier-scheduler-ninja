@@ -13,6 +13,7 @@ import { paidSoFar, paymentStatusText, summariseInvoices } from "../../../supaba
 import PaymentStatusBadge from "./PaymentStatusBadge";
 import InvoiceChaserButton from "./InvoiceChaserButton";
 import InvoiceChaseAllButton from "./InvoiceChaseAllButton";
+import { TableError, TableSkeleton } from "@/components/ui/table-states";
 
 const money = (n: number) => `£${Number(n || 0).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const day = (d: string | null) => (d ? format(new Date(`${d.slice(0, 10)}T12:00:00`), "d MMM yyyy") : "—");
@@ -28,7 +29,7 @@ export default function InvoicePaymentStatusPanel() {
   const [page, setPage] = useState(1);
   const [syncing, setSyncing] = useState(false);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["quickbooks-open-invoices"],
     queryFn: async () => {
       const rows: InvoicePaymentRow[] = [];
@@ -176,8 +177,8 @@ export default function InvoicePaymentStatusPanel() {
         </div>
 
         {isLoading ? (
-          <p className="text-sm text-muted-foreground">Loading…</p>
-        ) : total === 0 ? (
+          <TableSkeleton columns={8} rows={8} />
+        ) : isError ? (<TableError message="Invoice payments didn't load." onRetry={() => refetch()} />) : total === 0 ? (
           <p className="text-sm text-muted-foreground">
             {all.length === 0 && !data?.lastChecked ? "No payment information yet. Press Check QuickBooks now." : view === "overdue" ? "Nothing overdue." : "Nothing owed."}
           </p>

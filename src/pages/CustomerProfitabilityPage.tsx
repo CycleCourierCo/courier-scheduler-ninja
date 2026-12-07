@@ -18,6 +18,7 @@ import {
   computeCustomerProfitability, customerProfitCsv,
   type CpPayload, type CustomerProfitRow, type MarginBand,
 } from "@/lib/customerProfitability";
+import { TableError, TableSkeleton } from "@/components/ui/table-states";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const iso = (d: Date) => format(d, "yyyy-MM-dd");
@@ -59,7 +60,7 @@ const CustomerProfitabilityPage = () => {
       return next;
     }, { replace: true });
 
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading, error, refetch } = useQuery({
     queryKey: ["customer-profitability", from, to],
     enabled: from <= to,
     staleTime: 5 * 60 * 1000,
@@ -156,15 +157,9 @@ const CustomerProfitabilityPage = () => {
         </Card>
 
         {isLoading && (
-          <div className="flex items-center gap-2 text-sm text-muted-foreground py-8 justify-center">
-            <Loader2 className="h-4 w-4 animate-spin" /> Working out the figures…
-          </div>
+          <TableSkeleton columns={9} rows={8} />
         )}
-        {error && (
-          <Card><CardContent className="pt-4 text-sm text-destructive">
-            Could not load the figures: {(error as Error).message}
-          </CardContent></Card>
-        )}
+        {error && <TableError message="The figures didn't load." onRetry={() => refetch()} />}
 
         {data && (
           <>

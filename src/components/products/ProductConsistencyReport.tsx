@@ -9,6 +9,7 @@ import { Loader2 } from "lucide-react";
 import { pricingData, bikeTypePriceMap, BIKE_TYPE_BY_ID } from "@/constants/bikePricing";
 import { BIKE_TYPES as BOOKING_TYPES } from "@/components/create-order/OrderDetails";
 import { BIKE_TYPES as BOOKING_OPTION_TYPES } from "@/components/create-order/OrderOptions";
+import { TableSkeleton } from "@/components/ui/table-states";
 
 type QbItem = { id: string; syncToken: string; name: string; type: string; description: string; price: number; active: boolean; taxCodeId: string | null; incomeAccountId: string | null };
 type ShopifyProduct = { id: string; title: string; variants: { id: string; title: string; price: number }[] };
@@ -118,7 +119,7 @@ export default function ProductConsistencyReport({ qbItems }: { qbItems: QbItem[
         {shopify.isError && <p className="text-sm text-destructive">Couldn't read Shopify: {(shopify.error as Error).message}</p>}
       </CardHeader>
       <CardContent className="overflow-x-auto">
-        {(shopify.isLoading || !qbItems) ? <div className="flex justify-center py-6"><Loader2 className="h-5 w-5 animate-spin" /></div> : (
+        {(shopify.isLoading || !qbItems) ? <TableSkeleton columns={9} rows={8} /> : (
           <table className="w-full text-sm">
             <thead className="text-left text-muted-foreground">
               <tr className="border-b">

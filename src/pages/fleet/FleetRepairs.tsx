@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ChevronLeft, Download, Loader2, Wrench } from "lucide-react";
 import { loadFleetOverview } from "@/services/fleetService";
+import { TableError, TableSkeleton } from "@/components/ui/table-states";
 
 const money = (n: number) => n.toLocaleString("en-GB", { style: "currency", currency: "GBP" });
 const day = (d: string) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
@@ -17,7 +18,7 @@ const mi = (n: number | null) => (n == null ? "—" : `${n.toLocaleString("en-GB
 const FILTER_KEYS = ["van", "type", "status", "garage", "from", "to", "q"];
 
 const FleetRepairs = () => {
-  const { data, isLoading, error } = useQuery({ queryKey: ["fleet-overview"], queryFn: loadFleetOverview });
+  const { data, isLoading, error, refetch } = useQuery({ queryKey: ["fleet-overview"], queryFn: loadFleetOverview });
   const [params, setParams] = useSearchParams();
   const get = (k: string) => params.get(k) ?? "";
   const set = (k: string, v: string) => setParams((prev) => { const n = new URLSearchParams(prev); if (!v || v === "all") n.delete(k); else n.set(k, v); return n; }, { replace: true });
@@ -54,9 +55,9 @@ const FleetRepairs = () => {
         </div>
 
         {isLoading ? (
-          <div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
+          <TableSkeleton columns={9} rows={8} />
         ) : error ? (
-          <Card className="p-4 text-sm text-destructive">Couldn't load repairs and servicing — {(error as Error).message}</Card>
+          <TableError message="Repairs and servicing didn't load." onRetry={() => refetch()} />
         ) : (
           <>
             <Card className="p-3 space-y-3">

@@ -5,6 +5,7 @@ import TaskStatusBadge from "./TaskStatusBadge";
 import TaskPriorityBadge from "./TaskPriorityBadge";
 import type { Task } from "@/types/task";
 import { Link as LinkIcon } from "lucide-react";
+import { CardListSkeleton, TableSkeleton } from "@/components/ui/table-states";
 
 interface Props {
   tasks: Task[];
@@ -15,7 +16,12 @@ interface Props {
 const personName = (p?: { name: string | null; email: string | null } | null) => p?.name || p?.email || null;
 
 const TaskList: React.FC<Props> = ({ tasks, loading, onSelect }) => {
-  if (loading) return <div className="p-6 text-center text-sm text-muted-foreground">Loading…</div>;
+  if (loading) return (
+    <>
+      <div className="px-3 md:hidden"><CardListSkeleton rows={6} label="Loading tasks" /></div>
+      <TableSkeleton className="hidden md:block" headers={["Title", "Status", "Priority", "Assignee", "Created by", "Due", "Links"]} rows={8} label="Loading tasks" />
+    </>
+  );
   if (!tasks.length) return <div className="p-6 text-center text-sm text-muted-foreground">No tasks.</div>;
 
   const isOverdue = (t: Task) => !!t.due_date && !['done', 'cancelled'].includes(t.status) && isPast(new Date(t.due_date));

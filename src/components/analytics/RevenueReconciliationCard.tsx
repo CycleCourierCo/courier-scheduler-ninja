@@ -2,11 +2,12 @@ import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getMonthlyReconciliation } from "@/services/profitabilityService";
+import { TableError, TableSkeleton } from "@/components/ui/table-states";
 
 const gbp = (n: number) => `£${Math.round(n).toLocaleString("en-GB")}`;
 
 const RevenueReconciliationCard = ({ year }: { year: number }) => {
-  const { data = [], isLoading } = useQuery({
+  const { data = [], isLoading, isError, refetch } = useQuery({
     queryKey: ["profitability-reconciliation", year],
     queryFn: () => getMonthlyReconciliation(year),
     staleTime: 10 * 60 * 1000,
@@ -38,8 +39,8 @@ const RevenueReconciliationCard = ({ year }: { year: number }) => {
       </CardHeader>
       <CardContent className="overflow-x-auto">
         {isLoading ? (
-          <p className="text-sm text-muted-foreground">Working this out…</p>
-        ) : (
+          <TableSkeleton columns={7} rows={8} />
+        ) : isError ? (<TableError message="The revenue check didn't load." onRetry={() => refetch()} />) : (
           <Table>
             <TableHeader>
               <TableRow>

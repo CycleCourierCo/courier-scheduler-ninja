@@ -118,3 +118,6 @@
 
 - [x] Customer Profitability page (Insight menu, admin only): profit per account after stop costs, failed visits and settled claims; real average cost per stop, every failed visit costed; 8 rule tests pass.
 - [ ] Customer Profitability signed-in screen check — needs an admin login on the external backend.
+
+- [x] Table and loading standards: both guides saved as skills and memory; shared table states built; User Management and Damage Claims rebuilt (merged cells, to-do chips, row menu, phone cards); steady placeholders on 31 table screens and "didn't load — Retry" on 24. Build passes; signed-in screens unchecked.
+- [ ] Table standards, remaining: column merging, row menus and phone cards on the other tables (Customer/Route Profitability, Warehouse Stock, Storage Bays, Fleet Repairs, Invoice panels, Account Approvals, Equipment, Clean Air Zones, analytics and settings tables); placeholders still to add on Trunk Runs, Equipment phone cards, Fuel Analytics, Invoice vs Cost, Announcement Emails, Insurance, Labour Times, Integrations.

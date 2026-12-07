@@ -11,6 +11,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
 import type { OrderData } from "@/pages/JobScheduling";
 import { BusinessJob, BusinessSite, rankBusinesses, viableBusinessJobs } from "@/lib/businessJobs";
+import { TableError, TableSkeleton } from "@/components/ui/table-states";
 
 interface Props {
   orders: OrderData[];
@@ -123,9 +124,9 @@ const BusinessPlannerPanel: React.FC<Props> = ({
       </CardHeader>
       <CardContent>
         {isLoading ? (
-          <p className="text-muted-foreground">Loading businesses…</p>
+          <TableSkeleton columns={6} rows={8} />
         ) : isError ? (
-          <p className="text-destructive">Couldn't load the business list. Refresh the page to try again.</p>
+          <TableError message="The business list didn't load. Refresh the page to try again." />
         ) : ranked.length === 0 ? (
           <p className="text-muted-foreground">No business has bikes ready to collect from it or deliver to it{onlyRouteDate ? " on that date" : ""}.</p>
         ) : (

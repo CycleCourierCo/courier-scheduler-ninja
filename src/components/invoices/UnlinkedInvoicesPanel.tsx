@@ -12,6 +12,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { estimateOrderNet, clearSpecialRatePriceCache } from "@/services/profitabilityService";
+import { TableError, TableSkeleton } from "@/components/ui/table-states";
 
 type UnlinkedOrder = {
   order_id: string;
@@ -44,7 +45,7 @@ const UnlinkedInvoicesPanel = ({ onChanged }: { onChanged: () => void }) => {
   const [busy, setBusy] = useState(false);
   const [openMonths, setOpenMonths] = useState<Set<string>>(new Set());
 
-  const { data: orders = [], isLoading, refetch } = useQuery({
+  const { data: orders = [], isLoading, isError, refetch } = useQuery({
     queryKey: ["unlinked-invoice-orders"],
     enabled: open,
     queryFn: async () => {
@@ -242,8 +243,8 @@ const UnlinkedInvoicesPanel = ({ onChanged }: { onChanged: () => void }) => {
             </div>
 
             {isLoading ? (
-              <p className="text-sm text-muted-foreground">Loading jobs…</p>
-            ) : months.length === 0 ? (
+              <TableSkeleton columns={6} rows={8} />
+            ) : isError ? (<TableError message="Unlinked jobs didn't load." onRetry={() => refetch()} />) : months.length === 0 ? (
               <p className="text-sm text-muted-foreground">No unlinked jobs.</p>
             ) : (
               <div className="space-y-2">

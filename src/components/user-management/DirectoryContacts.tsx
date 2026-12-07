@@ -1,71 +1,98 @@
 import React, { useEffect, useState } from "react";
 import { TableCell, TableRow } from "@/components/ui/table";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
+import { RowActionsMenu } from "@/components/ui/table-states";
 import { ChevronLeft, ChevronRight, Pencil, Trash2 } from "lucide-react";
 import type { Contact, ContactEdit } from "@/services/contactService";
 import type { DirectoryWindow } from "@/lib/directoryPaging";
 
 export const PAGE_SIZES = [25, 50, 100];
 
-export const ContactRow: React.FC<{
+/** Who the record is, in one cell: name, then email and phone in a quieter line, then anything unusual. */
+export const PersonCell: React.FC<{
+  name: string | null | undefined;
+  email: string | null | undefined;
+  phone: string | null | undefined;
+  note?: string | null;
+}> = ({ name, email, phone, note }) => (
+  <div className="min-w-0">
+    <div className="break-words font-medium">{name || email || "No name"}</div>
+    {(email || phone) && (
+      <div className="break-all text-xs text-muted-foreground">
+        {[name ? email : null, phone].filter(Boolean).join(" · ")}
+      </div>
+    )}
+    {note && <div className="text-xs font-medium text-destructive">{note}</div>}
+  </div>
+);
+
+/** A job the row implies, starting with a verb. Quiet chip; the colour sits only in the dot. */
+export const TodoChip: React.FC<{ label: string; recordName: string; onClick: () => void }> = ({ label, recordName, onClick }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    aria-label={`${label}: ${recordName}`}
+    className="inline-flex min-h-6 items-center gap-1.5 rounded-md border bg-card px-2 py-0.5 text-xs hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+  >
+    <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-status-waiting" />
+    {label}
+  </button>
+);
+
+type ContactProps = {
   contact: Contact;
   savedBy: string | null;
   hasLogin: boolean;
   onEdit: () => void;
+  /** Asks the page to confirm, naming the contact. */
   onDelete: () => void;
-}> = ({ contact, savedBy, hasLogin, onEdit, onDelete }) => {
+};
+
+const contactActions = (onEdit: () => void, onDelete: () => void) => [
+  { label: "Edit details", icon: Pencil, onSelect: onEdit },
+  { label: "Delete contact", icon: Trash2, destructive: true, onSelect: onDelete },
+];
+
+const contactKind = (hasLogin: boolean) => (hasLogin ? "Contact · also a user" : "Contact · no login");
+
+export const ContactRow: React.FC<ContactProps> = ({ contact, savedBy, hasLogin, onEdit, onDelete }) => {
   const place = [contact.city, contact.postal_code].filter(Boolean).join(", ");
   return (
     <TableRow>
-      <TableCell className="font-medium">{contact.name || "N/A"}</TableCell>
-      <TableCell>{contact.email || "—"}</TableCell>
-      <TableCell>{contact.phone || "—"}</TableCell>
       <TableCell>
-        <Badge variant="outline" className="text-xs">
-          {hasLogin ? "Contact · also a user" : "Contact · no login"}
-        </Badge>
+        <PersonCell name={contact.name} email={contact.email} phone={contact.phone} />
       </TableCell>
-      <TableCell>—</TableCell>
+      <TableCell className="text-xs text-muted-foreground">{contactKind(hasLogin)}</TableCell>
       <TableCell>
-        <div className="text-sm">{place || "—"}</div>
+        <div className="text-sm">{place || <span className="text-muted-foreground">—</span>}</div>
         {savedBy && <div className="text-xs text-muted-foreground">Saved by {savedBy}</div>}
       </TableCell>
-      <TableCell>—</TableCell>
-      <TableCell>{new Date(contact.created_at).toLocaleDateString()}</TableCell>
+      <TableCell />
+      <TableCell className="whitespace-nowrap text-muted-foreground">{new Date(contact.created_at).toLocaleDateString("en-GB")}</TableCell>
       <TableCell className="text-right">
-        <div className="flex justify-end gap-2">
-          <Button variant="outline" size="sm" onClick={onEdit} aria-label={`Edit contact ${contact.name}`}>
-            <Pencil className="h-4 w-4" />
-          </Button>
-          <AlertDialog>
-            <AlertDialogTrigger asChild>
-              <Button variant="destructive" size="sm" aria-label={`Delete contact ${contact.name}`}>
-                <Trash2 className="h-4 w-4" />
-              </Button>
-            </AlertDialogTrigger>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>Delete contact</AlertDialogTitle>
-                <AlertDialogDescription>
-                  This removes {contact.name} from {savedBy ? `${savedBy}'s` : "the"} address book. Existing orders keep
-                  their own copy of the details. This cannot be undone.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>Cancel</AlertDialogCancel>
-                <AlertDialogAction onClick={onDelete}>Delete</AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
-        </div>
+        <RowActionsMenu recordName={contact.name || "contact"} actions={contactActions(onEdit, onDelete)} />
       </TableCell>
     </TableRow>
+  );
+};
+
+/** Phone layout of a contact: identity and menu on top, then the details. */
+export const ContactCard: React.FC<ContactProps> = ({ contact, savedBy, hasLogin, onEdit, onDelete }) => {
+  const place = [contact.city, contact.postal_code].filter(Boolean).join(", ");
+  return (
+    <li className="space-y-1 py-3">
+      <div className="flex items-start justify-between gap-2">
+        <PersonCell name={contact.name} email={contact.email} phone={contact.phone} />
+        <RowActionsMenu recordName={contact.name || "contact"} actions={contactActions(onEdit, onDelete)} />
+      </div>
+      <div className="text-xs text-muted-foreground">
+        {[contactKind(hasLogin), place, savedBy ? `Saved by ${savedBy}` : null].filter(Boolean).join(" · ")}
+      </div>
+    </li>
   );
 };
 

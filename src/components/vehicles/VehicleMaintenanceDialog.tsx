@@ -30,6 +30,7 @@ import MaintenanceIntervalsDialog from "./MaintenanceIntervalsDialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { effectiveOdometer, expectedAtReading, odometerAt, readingDrift, serviceMileage, type TimeslipMiles } from "@/lib/odometer";
+import { TableSkeleton } from "@/components/ui/table-states";
 
 interface Props {
   vehicleId: string;
@@ -159,7 +160,7 @@ const VehicleMaintenanceDialog = ({ vehicleId, vehicleReg, baselineMileage, open
         </div>
 
         {loading ? (
-          <div className="flex justify-center py-10"><Loader2 className="animate-spin text-muted-foreground" /></div>
+          <TableSkeleton columns={4} rows={8} />
         ) : (
           <Tabs defaultValue="status" className="space-y-3">
             <TabsList>

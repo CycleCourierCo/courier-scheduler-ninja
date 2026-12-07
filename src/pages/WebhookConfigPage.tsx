@@ -12,6 +12,7 @@ import { CreateWebhookDialog } from "@/components/webhooks/CreateWebhookDialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { format } from "date-fns";
 import { hasRole } from "@/lib/roles";
+import { TableError, TableSkeleton } from "@/components/ui/table-states";
 
 interface WebhookConfig {
   id: string;
@@ -30,6 +31,7 @@ export default function WebhookConfigPage() {
   const isAdmin = hasRole(userProfile, 'admin');
   const [webhooks, setWebhooks] = useState<WebhookConfig[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [revokeDialogOpen, setRevokeDialogOpen] = useState(false);
   const [selectedWebhook, setSelectedWebhook] = useState<string | null>(null);
@@ -42,10 +44,12 @@ export default function WebhookConfigPage() {
       .order('created_at', { ascending: false });
 
     if (error) {
+      setLoadFailed(true);
       toast.error("Couldn't load your webhooks. Refresh the page to try again.");
       console.error(error);
     } else {
       setWebhooks(data || []);
+      setLoadFailed(false);
     }
     setLoading(false);
   };
@@ -119,8 +123,8 @@ export default function WebhookConfigPage() {
           </CardHeader>
           <CardContent>
             {loading ? (
-              <p className="text-muted-foreground">Loading webhooks...</p>
-            ) : webhooks.length === 0 ? (
+              <TableSkeleton columns={7} rows={8} />
+            ) : loadFailed ? (<TableError message="Webhooks didn't load." onRetry={fetchWebhooks} />) : webhooks.length === 0 ? (
               <div className="text-center py-8">
                 <WebhookIcon className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
                 <p className="text-muted-foreground mb-4">No webhooks configured yet</p>

@@ -15,6 +15,7 @@ import { toast } from 'sonner';
 import { Key, Copy, Trash2, Plus, Eye, EyeOff } from 'lucide-react';
 import { format } from 'date-fns';
 import { hasRole } from '@/lib/roles';
+import { TableError, TableSkeleton } from "@/components/ui/table-states";
 
 interface ApiKey {
   id: string;
@@ -45,6 +46,7 @@ export default function ApiKeysPage() {
   const [apiKeys, setApiKeys] = useState<ApiKey[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [showGenerateDialog, setShowGenerateDialog] = useState(false);
   const [selectedCustomer, setSelectedCustomer] = useState<string>('');
   const [keyName, setKeyName] = useState('');
@@ -81,9 +83,11 @@ export default function ApiKeysPage() {
       }));
       
       console.log('Fetched API keys:', mappedData); // Debug log
+      setLoadFailed(false);
       setApiKeys(mappedData);
     } catch (error) {
       console.error('Error fetching API keys:', error);
+      setLoadFailed(true);
       toast.error('Failed to fetch API keys');
     } finally {
       setLoading(false);
@@ -291,10 +295,8 @@ export default function ApiKeysPage() {
           </CardHeader>
           <CardContent>
             {loading ? (
-              <div className="flex justify-center py-8">
-                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
-              </div>
-            ) : (
+              <TableSkeleton columns={7} rows={8} />
+            ) : loadFailed ? (<TableError message="API keys didn't load." onRetry={fetchApiKeys} />) : (
               <Table>
                 <TableHeader>
                   <TableRow>

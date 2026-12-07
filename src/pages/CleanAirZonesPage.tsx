@@ -15,6 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
+import { TableError, TableSkeleton } from "@/components/ui/table-states";
 
 const db = supabase as any;
 const ymd = (d: Date) => format(d, "yyyy-MM-dd");
@@ -185,8 +186,8 @@ const CleanAirZonesPage = () => {
                 </div>
               </CardHeader>
               <CardContent>
-                {chargesQ.isLoading ? <div className="py-8 text-center text-sm text-muted-foreground">Loading…</div>
-                  : !charges.length ? <div className="py-8 text-center text-sm text-muted-foreground">No zone entries this week</div>
+                {chargesQ.isLoading ? <TableSkeleton columns={6} rows={8} />
+                  : chargesQ.isError ? (<TableError message="Zone entries didn't load." onRetry={() => chargesQ.refetch()} />) : !charges.length ? <div className="py-8 text-center text-sm text-muted-foreground">No zone entries this week</div>
                   : (
                     <div className="overflow-x-auto">
                       <Table>

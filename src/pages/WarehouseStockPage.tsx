@@ -28,6 +28,7 @@ import { format } from "date-fns";
 import { useStorageBays } from "@/hooks/useStorageBays";
 import { useSites, defaultSite, findSite, DEFAULT_SITE_CODE } from "@/hooks/useSites";
 import { COMPONENT_CATEGORIES } from "@/constants/bikeComponents";
+import { TableError, TableSkeleton } from "@/components/ui/table-states";
 
 const statusColors: Record<string, string> = {
   stored: "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200",
@@ -62,6 +63,7 @@ const WarehouseStockPage: React.FC = () => {
   const [stock, setStock] = useState<WarehouseStock[]>([]);
   const [customers, setCustomers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<WarehouseStock | null>(null);
   const [formData, setFormData] = useState<WarehouseStockFormData>(emptyForm);
@@ -73,6 +75,7 @@ const WarehouseStockPage: React.FC = () => {
   const fetchData = async () => {
     try {
       setLoading(true);
+      setLoadFailed(false);
       const [stockData, customerData] = await Promise.all([
         getWarehouseStock(activeSiteId),
         getCustomerList(),
@@ -81,6 +84,7 @@ const WarehouseStockPage: React.FC = () => {
       setCustomers(customerData);
     } catch (err) {
       Sentry.captureException(err);
+      setLoadFailed(true);
       toast.error("Couldn't load warehouse stock right now. Refresh the page to try again.");
     } finally {
       setLoading(false);
@@ -281,10 +285,8 @@ const WarehouseStockPage: React.FC = () => {
 
         {/* Table */}
         {loading ? (
-          <div className="flex justify-center py-12">
-            <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-primary"></div>
-          </div>
-        ) : filtered.length === 0 ? (
+          <TableSkeleton columns={6} rows={8} />
+        ) : loadFailed ? (<TableError message="Warehouse stock didn't load." onRetry={fetchData} />) : filtered.length === 0 ? (
           <Card>
             <CardContent className="flex flex-col items-center justify-center py-12">
               <Package className="h-12 w-12 text-muted-foreground mb-4" />

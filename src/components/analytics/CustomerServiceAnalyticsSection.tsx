@@ -9,6 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { buildReport, formatMins, type CsConv, type CsMsg } from "@/lib/csAnalytics";
 import { useCannedResponses } from "@/hooks/useCannedResponses";
 import { ConfidenceBadge, useCannedStats } from "@/components/inbox/CannedConfidence";
+import { TableError, TableSkeleton } from "@/components/ui/table-states";
 
 const RANGES = [{ label: "7 days", days: 7 }, { label: "30 days", days: 30 }, { label: "90 days", days: 90 }, { label: "1 year", days: 365 }];
 
@@ -38,7 +39,7 @@ export default function CustomerServiceAnalyticsSection() {
   const [days, setDays] = useState(30);
   const since = useMemo(() => subDays(new Date(), days).toISOString(), [days]);
 
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading, error, refetch } = useQuery({
     queryKey: ["cs-analytics", days],
     queryFn: async () => {
       const convs = await fetchAll<CsConv>((f, t) => supabase.from("cs_conversations")
@@ -99,8 +100,8 @@ export default function CustomerServiceAnalyticsSection() {
         </div>
       </div>
 
-      {isLoading && <p className="text-sm text-muted-foreground">Loading customer service figures…</p>}
-      {error && <p className="text-sm text-destructive">Couldn't load customer service figures.</p>}
+      {isLoading && <TableSkeleton columns={6} rows={8} />}
+      {error && <TableError message="Customer service figures didn't load." onRetry={() => refetch()} />}
       {report && (
         <>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4">
