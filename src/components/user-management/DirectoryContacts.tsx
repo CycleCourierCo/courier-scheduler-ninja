@@ -181,7 +181,7 @@ export const DirectoryPager: React.FC<{
         ? "Nothing matches"
         : `Showing ${win.showingFrom.toLocaleString()}–${win.showingTo.toLocaleString()} of ${win.total.toLocaleString()}`}
     </p>
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       <Select value={String(size)} onValueChange={(v) => onSize(Number(v))}>
         <SelectTrigger className="w-32" aria-label="Rows per page">
           <SelectValue />

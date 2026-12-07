@@ -37,6 +37,9 @@ import {
 
 import BusinessAccountsMap from "@/components/admin/BusinessAccountsMap";
 import { hasRole } from "@/lib/roles";
+import { useSearchParams } from "react-router-dom";
+import { directoryWindow } from "@/lib/directoryPaging";
+import { DirectoryPager, PAGE_SIZES } from "@/components/user-management/DirectoryContacts";
 import { RowActionsMenu, TableError, TableSkeleton } from "@/components/ui/table-states";
 
 // Define the type for the business account data
@@ -66,7 +69,16 @@ const AccountApprovals = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
   const [processingAccountIds, setProcessingAccountIds] = useState<string[]>([]);
-  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const setParams = (patch: Record<string, string | null>) =>
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      Object.entries(patch).forEach(([k, v]) => (v === null ? next.delete(k) : next.set(k, v)));
+      return next;
+    }, { replace: true });
+  const statusFilter = ["pending", "approved", "rejected"].includes(searchParams.get("status") || "") ? (searchParams.get("status") as string) : "all";
+  const setStatusFilter = (v: string) => setParams({ status: v === "all" ? null : v, page: null });
+  const pageSize = PAGE_SIZES.includes(Number(searchParams.get("size"))) ? Number(searchParams.get("size")) : 25;
   const [backfillOpen, setBackfillOpen] = useState(false);
   const [backfilling, setBackfilling] = useState(false);
   const { userProfile } = useAuth();
@@ -266,6 +278,13 @@ const AccountApprovals = () => {
     if (statusFilter === "rejected") return account.account_status === "rejected" || account.account_status === "suspended";
     return true;
   });
+  const win = directoryWindow({
+    page: Math.max(1, parseInt(searchParams.get("page") || "1", 10) || 1),
+    size: pageSize,
+    userCount: filteredAccounts.length,
+    contactCount: 0,
+  });
+  const pageAccounts = filteredAccounts.slice(win.userFrom, win.userTo);
 
   return (
     <Layout>
@@ -312,7 +331,7 @@ const AccountApprovals = () => {
               </Select>
             </div>
 
-            <div className="flex items-center gap-4">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
               <Button
                 variant="outline"
                 size="sm"
@@ -326,7 +345,7 @@ const AccountApprovals = () => {
                 )}
               </Button>
               <div className="text-sm text-muted-foreground">
-                Showing {filteredAccounts.length} of {businessAccounts.length} accounts
+                {filteredAccounts.length} of {businessAccounts.length} accounts
               </div>
             </div>
           </div>
@@ -341,33 +360,33 @@ const AccountApprovals = () => {
                   : `No ${statusFilter} business accounts found`}
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <Table className="table-stack">
+              <div>
+                <Table className="table-stack md:table-fixed">
                   <TableHeader>
                     <TableRow>
                       <TableHead>Company</TableHead>
                       <TableHead>Contact</TableHead>
-                      <TableHead>Address</TableHead>
-                      <TableHead className="text-right"><span className="sr-only">Actions</span></TableHead>
+                      <TableHead className="md:w-[22%]">Address</TableHead>
+                      <TableHead className="text-right md:w-[260px]"><span className="sr-only">Actions</span></TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {filteredAccounts.map((account) => {
+                    {pageAccounts.map((account) => {
                       const status = account.account_status || "pending";
                       const busy = isProcessing(account.id);
                       const recordName = account.company_name || account.name || account.email;
                       return (
                         <TableRow key={account.id}>
-                          <TableCell>
+                          <TableCell className="break-words [overflow-wrap:anywhere]">
                             <div className="font-medium">{account.company_name || "N/A"}</div>
                             {account.website && (
                               <a
                                 href={account.website.startsWith('http') ? account.website : `https://${account.website}`}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="text-xs text-muted-foreground flex items-center hover:underline mt-1"
+                                className="text-xs text-muted-foreground block break-all hover:underline mt-1"
                               >
-                                {account.website} <ExternalLink size={12} className="ml-1" />
+                                {account.website} <ExternalLink size={12} className="ml-1 inline" />
                               </a>
                             )}
                             <div className="text-xs text-muted-foreground mt-1">
@@ -377,14 +396,14 @@ const AccountApprovals = () => {
                               )}
                             </div>
                           </TableCell>
-                          <TableCell data-label="Contact">
+                          <TableCell data-label="Contact" className="[overflow-wrap:anywhere]">
                             <div>{account.name}</div>
                             <div className="text-xs text-muted-foreground break-all">{account.email}</div>
                             {account.phone && (
                               <div className="text-xs text-muted-foreground">{account.phone}</div>
                             )}
                           </TableCell>
-                          <TableCell data-label="Address">
+                          <TableCell data-label="Address" className="[overflow-wrap:anywhere]">
                             {account.address_line_1 ? (
                               <div className="text-xs">
                                 <div>{account.address_line_1}</div>
@@ -397,7 +416,7 @@ const AccountApprovals = () => {
                               <span className="text-xs text-muted-foreground">No address provided</span>
                             )}
                           </TableCell>
-                          <TableCell data-actions className="text-right whitespace-nowrap">
+                          <TableCell data-actions className="text-right overflow-visible">
                             {status === "pending" ? (
                               <>
                                 <Button
@@ -440,6 +459,12 @@ const AccountApprovals = () => {
                     })}
                   </TableBody>
                 </Table>
+                <DirectoryPager
+                  win={win}
+                  size={pageSize}
+                  onPage={(p) => setParams({ page: p <= 1 ? null : String(p) })}
+                  onSize={(s) => setParams({ size: s === 25 ? null : String(s), page: null })}
+                />
               </div>
             )}
           </CardContent>
