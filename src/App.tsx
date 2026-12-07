@@ -54,6 +54,7 @@ const MechanicClock = lazy(() => import("./pages/MechanicClock"));
 const RouteProfitabilityPage = lazy(() => import("./pages/RouteProfitabilityPage"));
 const MechanicProfitabilityPage = lazy(() => import("./pages/MechanicProfitabilityPage"));
 const CustomerProfitabilityPage = lazy(() => import("./pages/CustomerProfitabilityPage"));
+const DemandForecastPage = lazy(() => import("./pages/DemandForecastPage"));
 const BicycleInspections = lazy(() => import("./pages/BicycleInspections"));
 const HolidaysPage = lazy(() => import("./pages/HolidaysPage"));
 const PricingPage = lazy(() => import("./pages/PricingPage"));
@@ -240,6 +241,11 @@ function App() {
               <Route path="/timeslips" element={
                 <ProtectedRoute>
                   <DriverTimeslips />
+                </ProtectedRoute>
+              } />
+              <Route path="/demand-forecast" element={
+                <ProtectedRoute>
+                  <DemandForecastPage />
                 </ProtectedRoute>
               } />
               <Route path="/drivers-rota" element={

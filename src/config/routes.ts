@@ -5,7 +5,7 @@ import { ScanLine,
   ClipboardCheck, Warehouse, Clock, Wrench, Car, Fuel, ShieldAlert, Boxes,
   BarChart3, TrendingUp, Inbox, CheckSquare, Megaphone, Mail, BookOpen, User, Users,
   Shield, CalendarOff, Key, Webhook, Store, Lock, KanbanSquare, MapPin,
-  MessageSquare,
+  MessageSquare, LineChart,
 } from "lucide-react";
 
 export type AppRouteSection =
@@ -68,6 +68,8 @@ export const APP_ROUTES: AppRoute[] = [
   { key: "ireland", path: "/ireland", label: "Ireland", section: "Operations", icon: Package2,
     defaultRoles: ["mechanic", "loader", ...CUSTOMERS] },
   { key: "drivers-rota", path: "/drivers-rota", label: "Drivers Rota", section: "Operations", icon: CalendarOff,
+    defaultRoles: ["route_planner"] },
+  { key: "demand-forecast", path: "/demand-forecast", label: "Demand Forecast", section: "Operations", icon: LineChart,
     defaultRoles: ["route_planner"] },
   { key: "bulk-availability", path: "/bulk-availability", label: "Bulk Availability", section: "Operations", icon: Clock,
     defaultRoles: [...CUSTOMERS] },

@@ -1,0 +1,1 @@
+ALTER FUNCTION public.demand_forecast_data(date) SECURITY INVOKER;
