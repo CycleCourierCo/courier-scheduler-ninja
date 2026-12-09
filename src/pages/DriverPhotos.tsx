@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Camera, CheckCircle2, Loader2, RotateCw, ScanLine, X } from "lucide-react";
+import { Camera, CheckCircle2, Images, Loader2, RotateCw, ScanLine, X } from "lucide-react";
 import BrandLogo from "@/components/BrandLogo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -27,12 +27,16 @@ export default function DriverPhotos() {
   const [params, setParams] = useSearchParams();
   const ref = parseScannedRef(params.get("ref") ?? "");
   const stageParam = isStage(params.get("stage")) ? (params.get("stage") as PhotoStage) : null;
+  // Shown on the scan screen after a save, so the driver is ready for the next bike straight away.
+  const [savedNote, setSavedNote] = useState<string | null>(null);
 
   useEffect(() => { document.title = "Driver photos — Cycle Courier Co."; }, []);
 
   const signOut = () => {
     localStorage.removeItem(PIN_KEY); localStorage.removeItem(NAME_KEY);
     setPin(""); setDriver("");
+    // Drop the bike too: entering a PIN must always land on a fresh scan screen.
+    setSavedNote(null); setParams({});
   };
   const signIn = (p: string, name: string) => {
     localStorage.setItem(PIN_KEY, p); localStorage.setItem(NAME_KEY, name);
@@ -54,9 +58,10 @@ export default function DriverPhotos() {
             <BikePhotos key={`${ref}:${stageParam ?? ""}`} pin={pin} bikeRef={ref} stage={stageParam}
               onStage={(s) => setParams({ ref, stage: s })}
               onNext={() => setParams({})}
+              onSaved={(note) => { setSavedNote(note); setParams({}); }}
               onBadPin={signOut} />
           ) : (
-            <Scan onRef={(r) => setParams({ ref: r })} />
+            <Scan note={savedNote} onRef={(r) => { setSavedNote(null); setParams({ ref: r }); }} />
           )}
         </>
       )}
@@ -98,7 +103,7 @@ function PinForm({ onDone }: { onDone: (pin: string, name: string) => void }) {
   );
 }
 
-function Scan({ onRef }: { onRef: (ref: string) => void }) {
+function Scan({ note, onRef }: { note: string | null; onRef: (ref: string) => void }) {
   const video = useRef<HTMLVideoElement>(null);
   const [camera, setCamera] = useState(true);
   const [typed, setTyped] = useState("");
@@ -112,7 +117,13 @@ function Scan({ onRef }: { onRef: (ref: string) => void }) {
   };
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-semibold">Scan the bike's label</h1>
+      {note && (
+        <div role="status" className="flex items-center gap-3 rounded-md bg-muted/50 p-4">
+          <CheckCircle2 className="h-6 w-6 shrink-0 text-status-done" aria-hidden />
+          <p className="text-sm">{note}</p>
+        </div>
+      )}
+      <h1 className="text-2xl font-semibold">{note ? "Scan the next bike's label" : "Scan the bike's label"}</h1>
       {camera ? (
         <div className="relative overflow-hidden rounded-md bg-muted">
           <video ref={video} playsInline muted className="aspect-square w-full object-cover" aria-label="Camera" />
@@ -135,9 +146,9 @@ function Scan({ onRef }: { onRef: (ref: string) => void }) {
   );
 }
 
-function BikePhotos({ pin, bikeRef, stage, onStage, onNext, onBadPin }: {
+function BikePhotos({ pin, bikeRef, stage, onStage, onNext, onSaved, onBadPin }: {
   pin: string; bikeRef: string; stage: PhotoStage | null;
-  onStage: (s: PhotoStage) => void; onNext: () => void; onBadPin: () => void;
+  onStage: (s: PhotoStage) => void; onNext: () => void; onSaved: (note: string) => void; onBadPin: () => void;
 }) {
   const queryClient = useQueryClient();
   const key = ["driver-photos", bikeRef, stage];
@@ -151,7 +162,6 @@ function BikePhotos({ pin, bikeRef, stage, onStage, onNext, onBadPin }: {
   const [files, setFiles] = useState<Partial<Record<PhotoSection, File[]>>>({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState(0);
 
   const refusal = query.error instanceof DriverPhotoRefusal ? query.error : null;
   useEffect(() => { if (refusal?.code === "bad_pin") onBadPin(); }, [refusal, onBadPin]);
@@ -200,20 +210,6 @@ function BikePhotos({ pin, bikeRef, stage, onStage, onNext, onBadPin }: {
     );
   }
 
-  if (done > 0) {
-    return (
-      <div className="space-y-4">
-        {header}
-        <div role="status" className="flex items-center gap-3 rounded-md bg-muted/50 p-4">
-          <CheckCircle2 className="h-6 w-6 shrink-0 text-status-done" aria-hidden />
-          <p className="text-sm">{done} {done === 1 ? "photo" : "photos"} saved to {STAGE_TITLE[view.stage].toLowerCase()}.</p>
-        </div>
-        <Button type="button" className="h-12 w-full" onClick={onNext}>Scan next bike</Button>
-        <Button type="button" variant="outline" className="h-12 w-full" onClick={() => setDone(0)}>Add more photos to this bike</Button>
-      </div>
-    );
-  }
-
   const current = view.stage;
   const other = view.stages.find((s) => s !== current);
   const adding = Object.fromEntries(PHOTO_SECTIONS.map((s) => [s, files[s]?.length ?? 0])) as Record<PhotoSection, number>;
@@ -225,10 +221,8 @@ function BikePhotos({ pin, bikeRef, stage, onStage, onNext, onBadPin }: {
     setSaving(true); setError(null);
     try {
       await saveDriverPhotos({ pin, orderId: view.order_id, stage: current, files, uploaded: uploaded.current });
-      setFiles({});
-      uploaded.current.clear();
-      setDone(total);
-      queryClient.invalidateQueries({ queryKey: key });
+      queryClient.removeQueries({ queryKey: ["driver-photos", bikeRef] });
+      onSaved(`${total} ${total === 1 ? "photo" : "photos"} saved to ${STAGE_TITLE[current].toLowerCase()} for ${view.tracking_number}.`);
     } catch (e) {
       if (e instanceof DriverPhotoRefusal && e.code === "bad_pin") { onBadPin(); return; }
       setError(e instanceof Error ? e.message : "Couldn't save the photos. Try again.");
@@ -253,7 +247,7 @@ function BikePhotos({ pin, bikeRef, stage, onStage, onNext, onBadPin }: {
         <Section key={section} section={section} disabled={saving}
           saved={view.saved.filter((p) => p.section === section).map((p) => p.url)}
           files={files[section] ?? []}
-          onFiles={(list) => { setFiles((f) => ({ ...f, [section]: list })); setError(null); }} />
+          onFiles={(update) => { setFiles((f) => ({ ...f, [section]: update(f[section] ?? []) })); setError(null); }} />
       ))}
 
       <div className="fixed inset-x-0 bottom-0 border-t bg-background px-4 py-3">
@@ -271,23 +265,26 @@ function BikePhotos({ pin, bikeRef, stage, onStage, onNext, onBadPin }: {
 }
 
 function Section({ section, saved, files, onFiles, disabled }: {
-  section: PhotoSection; saved: string[]; files: File[]; onFiles: (f: File[]) => void; disabled: boolean;
+  section: PhotoSection; saved: string[]; files: File[]; onFiles: (update: (prev: File[]) => File[]) => void; disabled: boolean;
 }) {
-  const input = useRef<HTMLInputElement>(null);
+  const library = useRef<HTMLInputElement>(null);
+  const phoneCamera = useRef<HTMLInputElement>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [live, setLive] = useState(false);
+  // Set when the in-page camera can't open (blocked or unsupported): fall back to the phone's own camera.
+  const [noLive, setNoLive] = useState(false);
   const previews = useMemo(() => files.map((f) => URL.createObjectURL(f)), [files]);
   useEffect(() => () => previews.forEach((u) => URL.revokeObjectURL(u)), [previews]);
   const room = MAX_PHOTOS_PER_SECTION - saved.length - files.length;
   const label = SECTION_LABELS[section];
   const required = REQUIRED_SECTIONS.includes(section);
 
-  const add = (list: FileList | null) => {
-    const picked = Array.from(list ?? []).filter((f) => f.type.startsWith("image/"));
-    if (picked.length > room) setProblem(`${label} can have at most ${MAX_PHOTOS_PER_SECTION} photos`);
-    else setProblem(null);
-    if (picked.length) onFiles([...files, ...picked.slice(0, Math.max(room, 0))]);
-    if (input.current) input.current.value = "";
+  const add = (picked: File[]) => {
+    const images = picked.filter((f) => f.type.startsWith("image/"));
+    setProblem(images.length > room ? `${label} can have at most ${MAX_PHOTOS_PER_SECTION} photos, so only the first ${Math.max(room, 0)} were added` : null);
+    if (images.length) onFiles((prev) => [...prev, ...images.slice(0, Math.max(MAX_PHOTOS_PER_SECTION - saved.length - prev.length, 0))]);
   };
+  const pick = (input: HTMLInputElement) => { add(Array.from(input.files ?? [])); input.value = ""; };
 
   return (
     <section aria-label={label} className="space-y-3 rounded-md border bg-card p-4">
@@ -308,18 +305,109 @@ function Section({ section, saved, files, onFiles, disabled }: {
               <img src={url} alt={`${label} new photo ${i + 1}`} className="aspect-square w-full rounded-md object-cover" />
               <button type="button" disabled={disabled} aria-label={`Remove ${label} new photo ${i + 1}`}
                 className="absolute right-0 top-0 flex h-11 w-11 items-start justify-end p-1"
-                onClick={() => onFiles(files.filter((_, n) => n !== i))}>
+                onClick={() => onFiles((prev) => prev.filter((_, n) => n !== i))}>
                 <span className="rounded-full bg-background/90 p-1"><X className="h-4 w-4" aria-hidden /></span>
               </button>
             </li>
           ))}
         </ul>
       )}
-      <input ref={input} type="file" accept="image/*" capture="environment" className="sr-only" aria-label={`Take ${label} photo`} onChange={(e) => add(e.target.files)} />
-      <Button type="button" variant="secondary" className="h-12 w-full" disabled={disabled || room <= 0} onClick={() => input.current?.click()}>
-        <Camera className="mr-2 h-4 w-4" aria-hidden />{room <= 0 ? "Section full" : "Take photo"}
-      </Button>
+      <input ref={phoneCamera} type="file" accept="image/*" capture="environment" className="sr-only" tabIndex={-1} aria-hidden onChange={(e) => pick(e.target)} />
+      <input ref={library} type="file" accept="image/*" multiple className="sr-only" tabIndex={-1} aria-hidden onChange={(e) => pick(e.target)} />
+      {room <= 0 ? (
+        <p className="text-sm text-muted-foreground">Section full. Remove a photo to add another.</p>
+      ) : (
+        <div className="grid grid-cols-2 gap-2">
+          <Button type="button" variant="secondary" className="h-12 px-2" disabled={disabled}
+            onClick={() => (noLive ? phoneCamera.current?.click() : setLive(true))}>
+            <Camera className="mr-2 h-4 w-4 shrink-0" aria-hidden />Take photos
+          </Button>
+          <Button type="button" variant="outline" className="h-12 px-2" disabled={disabled} onClick={() => library.current?.click()}>
+            <Images className="mr-2 h-4 w-4 shrink-0" aria-hidden />From library
+          </Button>
+        </div>
+      )}
+      {noLive && room > 0 && <p className="text-sm text-muted-foreground">The camera couldn't open on this page. Tap Take photos again to use your phone's camera instead.</p>}
       {problem && <p role="alert" className="text-sm text-destructive">{problem}</p>}
+      {live && room > 0 && (
+        <LiveCamera label={label} room={room} onShot={(f) => add([f])} onClose={() => setLive(false)}
+          onUnavailable={() => { setLive(false); setNoLive(true); }} />
+      )}
     </section>
+  );
+}
+
+/** Full-screen camera that stays open, so the driver can take several photos in a row. */
+function LiveCamera({ label, room, onShot, onClose, onUnavailable }: {
+  label: string; room: number; onShot: (file: File) => void; onClose: () => void; onUnavailable: () => void;
+}) {
+  const video = useRef<HTMLVideoElement>(null);
+  const shutter = useRef<HTMLButtonElement>(null);
+  const [ready, setReady] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [taken, setTaken] = useState(0);
+
+  useEffect(() => {
+    let stream: MediaStream | null = null; let stopped = false;
+    (async () => {
+      try {
+        if (!navigator.mediaDevices?.getUserMedia) throw new Error("no camera");
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+        });
+        if (stopped || !video.current) { stream.getTracks().forEach((t) => t.stop()); return; }
+        video.current.srcObject = stream;
+        await video.current.play();
+        setReady(true);
+        shutter.current?.focus();
+      } catch {
+        if (!stopped) onUnavailable();
+      }
+    })();
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    document.addEventListener("keydown", onKey);
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      stopped = true; stream?.getTracks().forEach((t) => t.stop());
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = overflow;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const shoot = () => {
+    const v = video.current;
+    if (!v || !v.videoWidth || busy || room <= 0) return;
+    setBusy(true);
+    const canvas = document.createElement("canvas");
+    canvas.width = v.videoWidth; canvas.height = v.videoHeight;
+    canvas.getContext("2d")?.drawImage(v, 0, 0);
+    canvas.toBlob((blob) => {
+      if (blob) { onShot(new File([blob], `photo-${Date.now()}.jpg`, { type: "image/jpeg" })); setTaken((n) => n + 1); }
+      setBusy(false);
+    }, "image/jpeg", 0.9);
+  };
+
+  return (
+    <div role="dialog" aria-modal="true" aria-label={`${label} camera`} className="fixed inset-0 z-50 flex flex-col bg-foreground text-background">
+      <div className="flex items-center justify-between gap-3 px-4 py-3">
+        <p className="min-w-0 truncate font-medium">{label}</p>
+        <p role="status" className="shrink-0 text-sm">{taken} taken · {room > 0 ? `${room} left` : "section full"}</p>
+      </div>
+      <div className="relative min-h-0 flex-1">
+        <video ref={video} playsInline muted className="h-full w-full object-contain" aria-label="Camera view" />
+        {!ready && <p className="absolute inset-0 flex items-center justify-center text-sm" aria-live="polite">Opening camera…</p>}
+        {busy && <div className="pointer-events-none absolute inset-0 bg-background/60" aria-hidden />}
+      </div>
+      <div className="grid grid-cols-3 items-center gap-3 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4">
+        <span />
+        <button ref={shutter} type="button" onClick={shoot} disabled={!ready || busy || room <= 0} aria-label="Take photo"
+          className="mx-auto h-[72px] w-[72px] rounded-full border-4 border-background bg-background/20 transition-transform active:scale-95 disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-background">
+          <span className="mx-auto block h-12 w-12 rounded-full bg-background" aria-hidden />
+        </button>
+        <Button type="button" variant="secondary" className="h-12 justify-self-end px-5" onClick={onClose}>Done</Button>
+      </div>
+    </div>
   );
 }
