@@ -55,6 +55,13 @@ export function photoSaveError(saved: Partial<Record<PhotoSection, number>>, add
   return null;
 }
 
+/**
+ * A driver may take back a saved photo only if they took it themselves and the
+ * stage is still open for photos — afterwards it is evidence and only an admin can remove it.
+ */
+export const canDriverRemovePhoto = (takenBy: string | null | undefined, driverId: string, stage: PhotoStage, openStages: PhotoStage[]) =>
+  !!takenBy && takenBy === driverId && openStages.includes(stage);
+
 export const driverPhotoPath = (orderId: string, stage: PhotoStage, section: PhotoSection, fileId: string) =>
   `${orderId}/${stage}/${section}/${fileId}.jpg`;
 

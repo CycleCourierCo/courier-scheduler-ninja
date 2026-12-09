@@ -7,13 +7,16 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { useQrScanner } from "@/hooks/useQrScanner";
 import { parseScannedRef } from "@/lib/labelScan";
 import {
   isPhotoPin, MAX_PHOTOS_PER_SECTION, PHOTO_SECTIONS, photoSaveError, REQUIRED_SECTIONS, SECTION_LABELS,
   type PhotoSection, type PhotoStage,
 } from "@/lib/driverPhotos";
-import { checkDriverPin, DriverPhotoRefusal, lookupDriverBike, saveDriverPhotos, type DriverBikeView } from "@/services/driverPhotoService";
+import { checkDriverPin, DriverPhotoRefusal, lookupDriverBike, removeDriverPhoto, saveDriverPhotos, type DriverBikeView } from "@/services/driverPhotoService";
 
 const PIN_KEY = "ccc_driver_photo_pin";
 const NAME_KEY = "ccc_driver_photo_name";
@@ -162,6 +165,9 @@ function BikePhotos({ pin, bikeRef, stage, onStage, onNext, onSaved, onBadPin }:
   const [files, setFiles] = useState<Partial<Record<PhotoSection, File[]>>>({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // A saved photo waiting for the driver's "Remove" confirmation, and the one being removed.
+  const [confirming, setConfirming] = useState<{ path: string; label: string } | null>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
 
   const refusal = query.error instanceof DriverPhotoRefusal ? query.error : null;
   useEffect(() => { if (refusal?.code === "bad_pin") onBadPin(); }, [refusal, onBadPin]);
@@ -231,6 +237,28 @@ function BikePhotos({ pin, bikeRef, stage, onStage, onNext, onSaved, onBadPin }:
     }
   };
 
+  const removeSaved = async (path: string) => {
+    if (removing || saving) return;
+    setRemoving(path); setError(null);
+    try {
+      await removeDriverPhoto(pin, view.order_id, current, path);
+      queryClient.setQueryData<DriverBikeView>(key, (old) => {
+        const gone = old?.saved.find((p) => p.path === path);
+        if (!old || !gone) return old;
+        return {
+          ...old,
+          saved: old.saved.filter((p) => p.path !== path),
+          counts: { ...old.counts, [gone.section]: Math.max((old.counts[gone.section] ?? 1) - 1, 0) },
+        };
+      });
+    } catch (e) {
+      if (e instanceof DriverPhotoRefusal && e.code === "bad_pin") { onBadPin(); return; }
+      setError(e instanceof DriverPhotoRefusal ? e.message : "Couldn't remove that photo. Check your signal and try again.");
+    } finally {
+      setRemoving(null);
+    }
+  };
+
   return (
     <div className="space-y-5 pb-28">
       <div>
@@ -245,7 +273,8 @@ function BikePhotos({ pin, bikeRef, stage, onStage, onNext, onSaved, onBadPin }:
 
       {PHOTO_SECTIONS.map((section) => (
         <Section key={section} section={section} disabled={saving}
-          saved={view.saved.filter((p) => p.section === section).map((p) => p.url)}
+          saved={view.saved.filter((p) => p.section === section)} removing={removing}
+          onRemoveSaved={(path, label) => setConfirming({ path, label })}
           files={files[section] ?? []}
           onFiles={(update) => { setFiles((f) => ({ ...f, [section]: update(f[section] ?? []) })); setError(null); }} />
       ))}
@@ -260,12 +289,30 @@ function BikePhotos({ pin, bikeRef, stage, onStage, onNext, onSaved, onBadPin }:
           </Button>
         </div>
       </div>
+
+      <AlertDialog open={!!confirming} onOpenChange={(o) => { if (!o) setConfirming(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove this photo?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {confirming?.label} for {view.tracking_number} will be deleted. This can't be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="h-12">Keep photo</AlertDialogCancel>
+            <AlertDialogAction className="h-12 bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={() => { const c = confirming; setConfirming(null); if (c) removeSaved(c.path); }}>
+              Remove photo
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
 
-function Section({ section, saved, files, onFiles, disabled }: {
-  section: PhotoSection; saved: string[]; files: File[]; onFiles: (update: (prev: File[]) => File[]) => void; disabled: boolean;
+function Section({ section, saved, removing, onRemoveSaved, files, onFiles, disabled }: {
+  section: PhotoSection; saved: DriverBikeView["saved"]; removing: string | null; onRemoveSaved: (path: string, label: string) => void; files: File[]; onFiles: (update: (prev: File[]) => File[]) => void; disabled: boolean;
 }) {
   const library = useRef<HTMLInputElement>(null);
   const phoneCamera = useRef<HTMLInputElement>(null);
@@ -294,10 +341,20 @@ function Section({ section, saved, files, onFiles, disabled }: {
       </div>
       {(saved.length > 0 || files.length > 0) && (
         <ul className="grid grid-cols-3 gap-2">
-          {saved.map((url, i) => (
-            <li key={url} className="relative">
-              <img src={url} alt={`${label} photo ${i + 1}, saved`} loading="lazy" className="aspect-square w-full rounded-md object-cover" />
-              <span className="absolute bottom-1 left-1 rounded bg-background/90 px-1 text-[11px]">Saved</span>
+          {saved.map((photo, i) => (
+            <li key={photo.path} className="relative" aria-busy={removing === photo.path}>
+              <img src={photo.url} alt={`${label} photo ${i + 1}, saved`} loading="lazy"
+                className={`aspect-square w-full rounded-md object-cover ${removing === photo.path ? "opacity-40" : ""}`} />
+              <span className="absolute bottom-1 left-1 rounded bg-background/90 px-1 text-[11px]">{removing === photo.path ? "Removing…" : "Saved"}</span>
+              {photo.mine && (
+                <button type="button" disabled={disabled || !!removing} aria-label={`Remove ${label} saved photo ${i + 1}`}
+                  className="absolute right-0 top-0 flex h-11 w-11 items-start justify-end p-1"
+                  onClick={() => onRemoveSaved(photo.path, `${label} photo ${i + 1}`)}>
+                  <span className="rounded-full bg-background/90 p-1">
+                    {removing === photo.path ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <X className="h-4 w-4" aria-hidden />}
+                  </span>
+                </button>
+              )}
             </li>
           ))}
           {previews.map((url, i) => (

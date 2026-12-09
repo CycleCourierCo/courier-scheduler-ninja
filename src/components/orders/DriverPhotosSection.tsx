@@ -1,13 +1,15 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { ImageOff } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ImageOff, Loader2, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TableError } from "@/components/ui/table-states";
 import { PHOTO_SECTIONS, SECTION_LABELS, type PhotoStage } from "@/lib/driverPhotos";
 import { formatWorkshopDateTime } from "@/lib/workshopDates";
-import { listDriverPhotos, type DriverBikePhoto } from "@/services/driverPhotoService";
+import { deleteDriverPhoto, listDriverPhotos, type DriverBikePhoto } from "@/services/driverPhotoService";
 
 const STAGES: { stage: PhotoStage; title: string }[] = [
   { stage: "collection", title: "Collection" },
@@ -15,9 +17,27 @@ const STAGES: { stage: PhotoStage; title: string }[] = [
 ];
 
 /** Staff view of the photos drivers took of this bike at collection and delivery. */
-export default function DriverPhotosSection({ orderId }: { orderId: string }) {
-  const query = useQuery({ queryKey: ["driver-bike-photos", orderId], queryFn: () => listDriverPhotos(orderId) });
+export default function DriverPhotosSection({ orderId, canDelete = false }: { orderId: string; canDelete?: boolean }) {
+  const queryClient = useQueryClient();
+  const queryKey = ["driver-bike-photos", orderId];
+  const query = useQuery({ queryKey, queryFn: () => listDriverPhotos(orderId) });
   const [open, setOpen] = useState<DriverBikePhoto | null>(null);
+  const [confirm, setConfirm] = useState(false);
+  const [removing, setRemoving] = useState(false);
+
+  const remove = async (photo: DriverBikePhoto) => {
+    setRemoving(true);
+    try {
+      await deleteDriverPhoto(photo);
+      queryClient.setQueryData<DriverBikePhoto[]>(queryKey, (old) => (old ?? []).filter((p) => p.id !== photo.id));
+      toast.success("Photo removed");
+      setOpen(null);
+    } catch {
+      toast.error("That photo couldn't be removed. Try again.");
+    } finally {
+      setRemoving(false); setConfirm(false);
+    }
+  };
   const photos = query.data ?? [];
 
   return (
@@ -69,7 +89,7 @@ export default function DriverPhotosSection({ orderId }: { orderId: string }) {
         )}
       </CardContent>
 
-      <Dialog open={!!open} onOpenChange={(o) => { if (!o) setOpen(null); }}>
+      <Dialog open={!!open} onOpenChange={(o) => { if (!o && !removing) { setOpen(null); setConfirm(false); } }}>
         <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
           {open && (
             <>
@@ -82,6 +102,22 @@ export default function DriverPhotosSection({ orderId }: { orderId: string }) {
               {open.url
                 ? <img src={open.url} alt={`${SECTION_LABELS[open.section]} photo`} className="max-h-[70dvh] w-full rounded-md object-contain" />
                 : <p className="text-sm text-muted-foreground">This photo couldn't be opened.</p>}
+              {canDelete && (confirm ? (
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  <p className="mr-auto text-sm">Delete this photo for good?</p>
+                  <Button type="button" variant="outline" disabled={removing} onClick={() => setConfirm(false)}>Keep photo</Button>
+                  <Button type="button" variant="destructive" disabled={removing} onClick={() => remove(open)}>
+                    {removing ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Trash2 className="mr-1 h-4 w-4" />}
+                    {removing ? "Removing…" : "Delete photo"}
+                  </Button>
+                </div>
+              ) : (
+                <div className="flex justify-end">
+                  <Button type="button" variant="outline" onClick={() => setConfirm(true)}>
+                    <Trash2 className="mr-1 h-4 w-4" />Remove photo
+                  </Button>
+                </div>
+              ))}
             </>
           )}
         </DialogContent>

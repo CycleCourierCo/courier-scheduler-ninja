@@ -1404,7 +1404,7 @@ const OrderDetail = () => {
           onChanged={handleRefreshOrder}
         />
         {canViewInvoices && <OrderInvoiceLinks orderId={order.id} canInvoice={isAdmin} />}
-        {canViewDriverPhotos && <DriverPhotosSection orderId={order.id} />}
+        {canViewDriverPhotos && <DriverPhotosSection orderId={order.id} canDelete={isAdmin} />}
 
 
         <Card>

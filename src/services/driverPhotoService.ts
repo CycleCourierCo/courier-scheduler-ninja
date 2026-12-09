@@ -24,12 +24,16 @@ export interface DriverBikeView {
   stages: PhotoStage[];
   stage: PhotoStage | null;
   counts: Partial<Record<PhotoSection, number>>;
-  saved: { section: PhotoSection; url: string }[];
+  saved: { section: PhotoSection; url: string; path: string; mine: boolean }[];
 }
 
 export const checkDriverPin = (pin: string) => call<{ driver: string }>({ action: "check", pin });
 export const lookupDriverBike = (pin: string, ref: string, stage?: PhotoStage | null) =>
   call<DriverBikeView>({ action: "lookup", pin, ref, ...(stage ? { stage } : {}) });
+
+/** Takes back a saved photo. The server only allows the driver who took it, while the stage is still open. */
+export const removeDriverPhoto = (pin: string, orderId: string, stage: PhotoStage, path: string) =>
+  call<{ removed: number }>({ action: "remove", pin, order_id: orderId, stage, path });
 
 /**
  * Sends the new photos and records them. `uploaded` remembers files that
@@ -87,6 +91,15 @@ export async function listDriverPhotos(orderId: string): Promise<DriverBikePhoto
     (signed ?? []).forEach((s) => { if (s.path && s.signedUrl) links[s.path] = s.signedUrl; });
   }
   return rows.map((r) => ({ ...r, url: links[r.path] ?? null }));
+}
+
+/** Admin only (database and storage rules): deletes the file, then its record. */
+export async function deleteDriverPhoto(photo: Pick<DriverBikePhoto, "id" | "path">): Promise<void> {
+  const { error: fileError } = await supabase.storage.from(DRIVER_PHOTO_BUCKET).remove([photo.path]);
+  if (fileError) throw fileError;
+  const { data, error } = await (supabase as any).from("driver_bike_photos").delete().eq("id", photo.id).select("id");
+  if (error) throw error;
+  if (!data?.length) throw new Error("not removed");
 }
 
 async function pinCall(body: Record<string, unknown>) {

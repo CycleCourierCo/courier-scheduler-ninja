@@ -5,7 +5,7 @@ import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 import { z } from "npm:zod@3.23.8";
 import {
-  allowedStages, DRIVER_PHOTO_BUCKET, driverPhotoPath, isPhotoPin, MAX_PHOTOS_PER_SECTION, parseDriverPhotoPath,
+  allowedStages, canDriverRemovePhoto, DRIVER_PHOTO_BUCKET, driverPhotoPath, isPhotoPin, MAX_PHOTOS_PER_SECTION, parseDriverPhotoPath,
   PHOTO_SECTIONS, photoSaveError, photoStage, PIN_ATTEMPT_LIMIT, PIN_ATTEMPT_WINDOW_MS, type PhotoSection, type PhotoStage,
 } from "../_shared/driverPhotos.ts";
 import { pinHash } from "../_shared/driverPhotoPin.ts";
@@ -22,6 +22,7 @@ const Body = z.discriminatedUnion("action", [
   z.object({ action: z.literal("lookup"), pin: z.string(), ref: z.string().trim().regex(/^[A-Za-z0-9-]{6,64}$/), stage: Stage.optional() }),
   z.object({ action: z.literal("reserve"), pin: z.string(), order_id: z.string().uuid(), stage: Stage, section: Section, count: z.number().int().min(1).max(MAX_PHOTOS_PER_SECTION) }),
   z.object({ action: z.literal("save"), pin: z.string(), order_id: z.string().uuid(), stage: Stage, paths: z.array(z.string().max(200)).min(1).max(PHOTO_SECTIONS.length * MAX_PHOTOS_PER_SECTION) }),
+  z.object({ action: z.literal("remove"), pin: z.string(), order_id: z.string().uuid(), stage: Stage, path: z.string().max(200) }),
 ]);
 
 const ORDER_FIELDS = "id, tracking_number, status, order_collected, order_delivered, updated_at, bikes, bike_brand, bike_model, bike_quantity";
@@ -33,11 +34,11 @@ const clientIp = (req: Request) =>
   (req.headers.get("cf-connecting-ip") || (req.headers.get("x-forwarded-for") || "").split(",")[0] || "unknown").trim().slice(0, 64);
 
 async function sectionCounts(db: any, orderId: string, stage: PhotoStage) {
-  const { data, error } = await db.from("driver_bike_photos").select("section, path, created_at").eq("order_id", orderId).eq("stage", stage).order("created_at");
+  const { data, error } = await db.from("driver_bike_photos").select("section, path, driver_id, created_at").eq("order_id", orderId).eq("stage", stage).order("created_at");
   if (error) throw error;
   const counts: Partial<Record<PhotoSection, number>> = {};
   for (const r of data ?? []) counts[r.section as PhotoSection] = (counts[r.section as PhotoSection] ?? 0) + 1;
-  return { counts, rows: (data ?? []) as { section: PhotoSection; path: string }[] };
+  return { counts, rows: (data ?? []) as { section: PhotoSection; path: string; driver_id: string | null }[] };
 }
 
 Deno.serve(async (req) => {
@@ -92,11 +93,11 @@ Deno.serve(async (req) => {
       const base = { ok: true, driver: firstName, order_id: order.id, tracking_number: order.tracking_number, bike: bikeName(order), bikes: Number(order.bike_quantity) || 1, state: natural, stages, stage };
       if (!stage) return json({ ...base, counts: {}, saved: [] });
       const { counts, rows } = await sectionCounts(db, order.id, stage);
-      let saved: { section: PhotoSection; url: string }[] = [];
+      let saved: { section: PhotoSection; url: string; path: string; mine: boolean }[] = [];
       if (rows.length) {
         const { data: signed } = await db.storage.from(DRIVER_PHOTO_BUCKET).createSignedUrls(rows.map((r) => r.path), 900);
         const urls = new Map((signed ?? []).map((s: any) => [s.path, s.signedUrl]));
-        saved = rows.map((r) => ({ section: r.section, url: urls.get(r.path) as string })).filter((r) => !!r.url);
+        saved = rows.map((r) => ({ section: r.section, url: urls.get(r.path) as string, path: r.path, mine: canDriverRemovePhoto(r.driver_id, driver.id, stage, stages) })).filter((r) => !!r.url);
       }
       return json({ ...base, counts, saved });
     }
@@ -114,6 +115,21 @@ Deno.serve(async (req) => {
         uploads.push({ path, token: data.token });
       }
       return json({ ok: true, uploads });
+    }
+
+    if (body.action === "remove") {
+      const at = parseDriverPhotoPath(body.path, order.id);
+      if (!at || at.stage !== body.stage) return refuse("bad_photo", "That photo doesn't belong to this bike.");
+      const { data: row, error: rowError } = await db.from("driver_bike_photos").select("id, driver_id").eq("order_id", order.id).eq("path", body.path).maybeSingle();
+      if (rowError) throw rowError;
+      if (!row) return json({ ok: true, removed: 0 });
+      if (!canDriverRemovePhoto(row.driver_id, driver.id, body.stage, stages)) return refuse("not_yours", "Only the driver who took this photo can remove it.");
+      // File first: if the row delete then fails, trying again finishes the job.
+      const { error: fileError } = await db.storage.from(DRIVER_PHOTO_BUCKET).remove([body.path]);
+      if (fileError) throw fileError;
+      const { error: deleteError } = await db.from("driver_bike_photos").delete().eq("id", row.id);
+      if (deleteError) throw deleteError;
+      return json({ ok: true, removed: 1 });
     }
 
     // ---- save ----

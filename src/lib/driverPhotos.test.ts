@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { allowedStages, isPhotoPin, parseDriverPhotoPath, driverPhotoPath, photoSaveError, photoStage } from "./driverPhotos";
+import { allowedStages, canDriverRemovePhoto, isPhotoPin, parseDriverPhotoPath, driverPhotoPath, photoSaveError, photoStage } from "./driverPhotos";
 
 const ORDER = "11111111-2222-3333-4444-555555555555";
 const FILE = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
@@ -47,5 +47,12 @@ describe("driver photo page rules", () => {
     expect(parseDriverPhotoPath(path, ORDER)).toEqual({ stage: "collection", section: "damage" });
     expect(parseDriverPhotoPath(path, FILE)).toBeNull();
     expect(parseDriverPhotoPath(`${ORDER}/collection/damage/../x.jpg`, ORDER)).toBeNull();
+  });
+  it("a driver can remove only their own saved photo, and only while the stage is still open", () => {
+    expect(canDriverRemovePhoto("driver-a", "driver-a", "collection", ["collection"])).toBe(true);
+    expect(canDriverRemovePhoto("driver-b", "driver-a", "collection", ["collection"])).toBe(false);
+    expect(canDriverRemovePhoto(null, "driver-a", "collection", ["collection"])).toBe(false);
+    expect(canDriverRemovePhoto("driver-a", "driver-a", "collection", ["delivery"])).toBe(false);
+    expect(canDriverRemovePhoto("driver-a", "driver-a", "delivery", [])).toBe(false);
   });
 });
