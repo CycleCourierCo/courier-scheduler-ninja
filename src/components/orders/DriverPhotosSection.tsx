@@ -7,7 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TableError } from "@/components/ui/table-states";
-import { PHOTO_SECTIONS, SECTION_LABELS, type PhotoStage } from "@/lib/driverPhotos";
+import { PART_LABELS, partsInOrder, PHOTO_SECTIONS, SECTION_LABELS, type PhotoStage, type SidePart } from "@/lib/driverPhotos";
 import { formatWorkshopDateTime } from "@/lib/workshopDates";
 import { deleteDriverPhoto, listDriverPhotos, type DriverBikePhoto } from "@/services/driverPhotoService";
 
@@ -63,7 +63,10 @@ export default function DriverPhotosSection({ orderId, canDelete = false }: { or
               <div key={stage} className="space-y-3">
                 <h3 className="font-medium">{title} <span className="font-normal text-muted-foreground">· {inStage.length} {inStage.length === 1 ? "photo" : "photos"}</span></h3>
                 {PHOTO_SECTIONS.map((section) => {
-                  const list = inStage.filter((p) => p.section === section);
+                  // Rear, middle, front as the side is seen; photos without a part (older ones) go last.
+                  const order = partsInOrder(section);
+                  const rank = (part: SidePart | null) => (part ? order.indexOf(part) : order.length);
+                  const list = inStage.filter((p) => p.section === section).sort((x, y) => rank(x.part) - rank(y.part));
                   if (!list.length) return null;
                   return (
                     <div key={section} className="space-y-2">
@@ -72,11 +75,12 @@ export default function DriverPhotosSection({ orderId, canDelete = false }: { or
                         {list.map((p, i) => (
                           <li key={p.id}>
                             <button type="button" className="block w-full overflow-hidden rounded-md border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                              aria-label={`Open ${title.toLowerCase()} ${SECTION_LABELS[section].toLowerCase()} photo ${i + 1}`} onClick={() => setOpen(p)}>
+                              aria-label={`Open ${title.toLowerCase()} ${SECTION_LABELS[section].toLowerCase()}${p.part ? ` ${PART_LABELS[p.part].toLowerCase()}` : ""} photo ${i + 1}`} onClick={() => setOpen(p)}>
                               {p.url
                                 ? <img src={p.url} alt="" loading="lazy" className="aspect-square w-full object-cover" />
                                 : <span className="flex aspect-square w-full items-center justify-center bg-muted"><ImageOff className="h-5 w-5 text-muted-foreground" aria-hidden /></span>}
                             </button>
+                            {p.part && <p className="mt-1 text-xs text-muted-foreground">{PART_LABELS[p.part]}</p>}
                           </li>
                         ))}
                       </ul>
@@ -94,7 +98,7 @@ export default function DriverPhotosSection({ orderId, canDelete = false }: { or
           {open && (
             <>
               <DialogHeader>
-                <DialogTitle>{open.stage === "collection" ? "Collection" : "Delivery"} · {SECTION_LABELS[open.section]}</DialogTitle>
+                <DialogTitle>{open.stage === "collection" ? "Collection" : "Delivery"} · {SECTION_LABELS[open.section]}{open.part ? ` – ${PART_LABELS[open.part]}` : ""}</DialogTitle>
                 <DialogDescription>
                   {open.driver_name ? `Taken by ${open.driver_name}` : "Taken by a driver"} · {formatWorkshopDateTime(open.created_at)}
                 </DialogDescription>

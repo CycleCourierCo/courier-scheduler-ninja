@@ -5,8 +5,9 @@ import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 import { z } from "npm:zod@3.23.8";
 import {
-  allowedStages, canDriverRemovePhoto, DRIVER_PHOTO_BUCKET, driverPhotoPath, isPhotoPin, MAX_PHOTOS_PER_SECTION, parseDriverPhotoPath,
-  PHOTO_SECTIONS, photoSaveError, photoStage, PIN_ATTEMPT_LIMIT, PIN_ATTEMPT_WINDOW_MS, type PhotoSection, type PhotoStage,
+  allowedStages, canDriverRemovePhoto, DRIVER_PHOTO_BUCKET, driverPhotoPath, isPhotoPin, isSideSection, MAX_PHOTOS_PER_PART, MAX_PHOTOS_PER_SECTION,
+  parseDriverPhotoPath, PHOTO_SECTIONS, photoSaveError, photoStage, PIN_ATTEMPT_LIMIT, PIN_ATTEMPT_WINDOW_MS, SIDE_PARTS, slotKey,
+  type PhotoSection, type PhotoStage, type SidePart, type SlotCounts,
 } from "../_shared/driverPhotos.ts";
 import { pinHash } from "../_shared/driverPhotoPin.ts";
 
@@ -20,7 +21,7 @@ const Section = z.enum(PHOTO_SECTIONS);
 const Body = z.discriminatedUnion("action", [
   z.object({ action: z.literal("check"), pin: z.string() }),
   z.object({ action: z.literal("lookup"), pin: z.string(), ref: z.string().trim().regex(/^[A-Za-z0-9-]{6,64}$/), stage: Stage.optional() }),
-  z.object({ action: z.literal("reserve"), pin: z.string(), order_id: z.string().uuid(), stage: Stage, section: Section, count: z.number().int().min(1).max(MAX_PHOTOS_PER_SECTION) }),
+  z.object({ action: z.literal("reserve"), pin: z.string(), order_id: z.string().uuid(), stage: Stage, section: Section, part: z.enum(SIDE_PARTS).optional(), count: z.number().int().min(1).max(MAX_PHOTOS_PER_SECTION) }),
   z.object({ action: z.literal("save"), pin: z.string(), order_id: z.string().uuid(), stage: Stage, paths: z.array(z.string().max(200)).min(1).max(PHOTO_SECTIONS.length * MAX_PHOTOS_PER_SECTION) }),
   z.object({ action: z.literal("remove"), pin: z.string(), order_id: z.string().uuid(), stage: Stage, path: z.string().max(200) }),
 ]);
@@ -34,11 +35,12 @@ const clientIp = (req: Request) =>
   (req.headers.get("cf-connecting-ip") || (req.headers.get("x-forwarded-for") || "").split(",")[0] || "unknown").trim().slice(0, 64);
 
 async function sectionCounts(db: any, orderId: string, stage: PhotoStage) {
-  const { data, error } = await db.from("driver_bike_photos").select("section, path, driver_id, created_at").eq("order_id", orderId).eq("stage", stage).order("created_at");
+  const { data, error } = await db.from("driver_bike_photos").select("section, part, path, driver_id, created_at").eq("order_id", orderId).eq("stage", stage).order("created_at");
   if (error) throw error;
-  const counts: Partial<Record<PhotoSection, number>> = {};
-  for (const r of data ?? []) counts[r.section as PhotoSection] = (counts[r.section as PhotoSection] ?? 0) + 1;
-  return { counts, rows: (data ?? []) as { section: PhotoSection; path: string; driver_id: string | null }[] };
+  // Keyed by slot: a side's part, or the whole section (side photos from before parts existed sit under the section).
+  const counts: SlotCounts = {};
+  for (const r of data ?? []) { const k = slotKey(r.section, r.part); counts[k] = (counts[k] ?? 0) + 1; }
+  return { counts, rows: (data ?? []) as { section: PhotoSection; part: SidePart | null; path: string; driver_id: string | null }[] };
 }
 
 Deno.serve(async (req) => {
@@ -93,11 +95,11 @@ Deno.serve(async (req) => {
       const base = { ok: true, driver: firstName, order_id: order.id, tracking_number: order.tracking_number, bike: bikeName(order), bikes: Number(order.bike_quantity) || 1, state: natural, stages, stage };
       if (!stage) return json({ ...base, counts: {}, saved: [] });
       const { counts, rows } = await sectionCounts(db, order.id, stage);
-      let saved: { section: PhotoSection; url: string; path: string; mine: boolean }[] = [];
+      let saved: { section: PhotoSection; part: SidePart | null; url: string; path: string; mine: boolean }[] = [];
       if (rows.length) {
         const { data: signed } = await db.storage.from(DRIVER_PHOTO_BUCKET).createSignedUrls(rows.map((r) => r.path), 900);
         const urls = new Map((signed ?? []).map((s: any) => [s.path, s.signedUrl]));
-        saved = rows.map((r) => ({ section: r.section, url: urls.get(r.path) as string, path: r.path, mine: canDriverRemovePhoto(r.driver_id, driver.id, stage, stages) })).filter((r) => !!r.url);
+        saved = rows.map((r) => ({ section: r.section, part: r.part, url: urls.get(r.path) as string, path: r.path, mine: canDriverRemovePhoto(r.driver_id, driver.id, stage, stages) })).filter((r) => !!r.url);
       }
       return json({ ...base, counts, saved });
     }
@@ -106,10 +108,13 @@ Deno.serve(async (req) => {
 
     if (body.action === "reserve") {
       const { counts } = await sectionCounts(db, order.id, body.stage);
-      if ((counts[body.section] ?? 0) + body.count > MAX_PHOTOS_PER_SECTION) return refuse("section_full", `This section can have at most ${MAX_PHOTOS_PER_SECTION} photos.`);
+      const part = body.part ?? null;
+      if (isSideSection(body.section) !== !!part) return refuse("rule", "Choose rear, middle or front for photos of the bike's side.");
+      const limit = part ? MAX_PHOTOS_PER_PART : MAX_PHOTOS_PER_SECTION;
+      if ((counts[slotKey(body.section, part)] ?? 0) + body.count > limit) return refuse("section_full", `This ${part ? "part" : "section"} can have at most ${limit} photos.`);
       const uploads: { path: string; token: string }[] = [];
       for (let i = 0; i < body.count; i++) {
-        const path = driverPhotoPath(order.id, body.stage, body.section, crypto.randomUUID());
+        const path = driverPhotoPath(order.id, body.stage, body.section, crypto.randomUUID(), part);
         const { data, error } = await db.storage.from(DRIVER_PHOTO_BUCKET).createSignedUploadUrl(path);
         if (error || !data?.token) throw error ?? new Error("no upload token");
         uploads.push({ path, token: data.token });
@@ -134,28 +139,27 @@ Deno.serve(async (req) => {
 
     // ---- save ----
     const paths = [...new Set(body.paths)];
-    const adding: Partial<Record<PhotoSection, number>> = {};
-    const rows: { order_id: string; stage: PhotoStage; section: PhotoSection; path: string; driver_id: string; driver_name: string }[] = [];
+    const adding: SlotCounts = {};
+    const rows: { order_id: string; stage: PhotoStage; section: PhotoSection; part: SidePart | null; path: string; driver_id: string; driver_name: string }[] = [];
     for (const path of paths) {
       const at = parseDriverPhotoPath(path, order.id);
       if (!at || at.stage !== body.stage) return refuse("bad_photo", "One of the photos doesn't belong to this bike. Take it again.");
-      rows.push({ order_id: order.id, stage: at.stage, section: at.section, path, driver_id: driver.id, driver_name: driver.name });
+      rows.push({ order_id: order.id, stage: at.stage, section: at.section, part: at.part, path, driver_id: driver.id, driver_name: driver.name });
     }
-    const { rows: existing } = await sectionCounts(db, order.id, body.stage);
+    const { rows: existing, counts: savedCounts } = await sectionCounts(db, order.id, body.stage);
     const already = new Set(existing.map((r) => r.path));
     const fresh = rows.filter((r) => !already.has(r.path));
-    const savedCounts: Partial<Record<PhotoSection, number>> = {};
-    for (const r of existing) savedCounts[r.section] = (savedCounts[r.section] ?? 0) + 1;
-    for (const r of fresh) adding[r.section] = (adding[r.section] ?? 0) + 1;
+    for (const r of fresh) { const k = slotKey(r.section, r.part); adding[k] = (adding[k] ?? 0) + 1; }
     if (fresh.length) {
       const problem = photoSaveError(savedCounts, adding);
       if (problem) return refuse("rule", problem);
       // Every file must really be in storage before it is recorded.
-      for (const section of new Set(fresh.map((r) => r.section))) {
-        const { data: files, error } = await db.storage.from(DRIVER_PHOTO_BUCKET).list(`${order.id}/${body.stage}/${section}`, { limit: 200 });
+      const folderOf = (path: string) => path.slice(0, path.lastIndexOf("/"));
+      for (const folder of new Set(fresh.map((r) => folderOf(r.path)))) {
+        const { data: files, error } = await db.storage.from(DRIVER_PHOTO_BUCKET).list(folder, { limit: 200 });
         if (error) throw error;
         const names = new Set((files ?? []).map((f: any) => f.name));
-        if (fresh.some((r) => r.section === section && !names.has(r.path.split("/").pop()!))) {
+        if (fresh.some((r) => folderOf(r.path) === folder && !names.has(r.path.split("/").pop()!))) {
           return refuse("missing_upload", "A photo didn't finish uploading. Tap Save again.");
         }
       }

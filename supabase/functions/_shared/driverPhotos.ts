@@ -5,6 +5,23 @@ export const PHOTO_SECTIONS = ["drive_side", "non_drive_side", "accessories", "d
 export type PhotoSection = (typeof PHOTO_SECTIONS)[number];
 export type PhotoStage = "collection" | "delivery";
 export const REQUIRED_SECTIONS: PhotoSection[] = ["drive_side", "non_drive_side"];
+/** Each side of the bike is photographed in three labelled parts, all of them needed. */
+export const SIDE_PARTS = ["rear", "middle", "front"] as const;
+export type SidePart = (typeof SIDE_PARTS)[number];
+export const MAX_PHOTOS_PER_PART = 2;
+export const PART_LABELS: Record<SidePart, string> = { rear: "Rear", middle: "Middle", front: "Front" };
+export const PART_HINTS: Record<SidePart, string> = {
+  rear: "Back wheel, gears and rack",
+  middle: "Frame, saddle, pedals and chain",
+  front: "Front wheel, fork and handlebars",
+};
+export const isSideSection = (s: PhotoSection) => REQUIRED_SECTIONS.includes(s);
+/** Left to right as the driver sees that side: the drive side faces right, the other side faces left. */
+export const partsInOrder = (section: PhotoSection): SidePart[] =>
+  section === "non_drive_side" ? ["front", "middle", "rear"] : ["rear", "middle", "front"];
+/** Key for one place photos go: a side's part ("drive_side:rear") or a whole section ("damage"). */
+export const slotKey = (section: PhotoSection, part?: SidePart | null) => (part ? `${section}:${part}` : section);
+export type SlotCounts = Partial<Record<string, number>>;
 export const MAX_PHOTOS_PER_SECTION = 6;
 export const SECTION_LABELS: Record<PhotoSection, string> = {
   drive_side: "Drive side",
@@ -40,17 +57,33 @@ export function allowedStages(o: OrderState, nowMs: number): PhotoStage[] {
   return changedToday ? ["delivery"] : [];
 }
 
-/** Why these photos can't be saved, or null. Counts are saved + new, per section. */
-export function photoSaveError(saved: Partial<Record<PhotoSection, number>>, adding: Partial<Record<PhotoSection, number>>): string | null {
+/**
+ * Why these photos can't be saved, or null. Counts are keyed by slotKey, saved + new.
+ * Every part of both sides needs a photo; side photos without a part (taken before
+ * parts existed) stay but don't count towards them.
+ */
+export function photoSaveError(saved: SlotCounts, adding: SlotCounts): string | null {
   let total = 0;
+  const missing: string[] = [];
   for (const s of PHOTO_SECTIONS) {
-    const add = adding[s] ?? 0;
-    total += add;
-    if ((saved[s] ?? 0) + add > MAX_PHOTOS_PER_SECTION) return `${SECTION_LABELS[s]} can have at most ${MAX_PHOTOS_PER_SECTION} photos`;
+    if (!isSideSection(s)) {
+      const add = adding[s] ?? 0;
+      total += add;
+      if (add > 0 && (saved[s] ?? 0) + add > MAX_PHOTOS_PER_SECTION) return `${SECTION_LABELS[s]} can have at most ${MAX_PHOTOS_PER_SECTION} photos`;
+      continue;
+    }
+    if ((adding[s] ?? 0) > 0) return `Choose rear, middle or front for each ${SECTION_LABELS[s].toLowerCase()} photo`;
+    const need: string[] = [];
+    for (const p of partsInOrder(s)) {
+      const key = slotKey(s, p);
+      const add = adding[key] ?? 0;
+      total += add;
+      if (add > 0 && (saved[key] ?? 0) + add > MAX_PHOTOS_PER_PART) return `${SECTION_LABELS[s]} – ${PART_LABELS[p]} can have at most ${MAX_PHOTOS_PER_PART} photos`;
+      if ((saved[key] ?? 0) + add < 1) need.push(PART_LABELS[p]);
+    }
+    if (need.length) missing.push(`${SECTION_LABELS[s]} – ${need.join(", ")}`);
   }
-  for (const s of REQUIRED_SECTIONS) {
-    if ((saved[s] ?? 0) + (adding[s] ?? 0) < 1) return `Take a ${SECTION_LABELS[s].toLowerCase()} photo`;
-  }
+  if (missing.length) return `Still needed: ${missing.join("; ")}`;
   if (total === 0) return "Take a photo first";
   return null;
 }
@@ -62,15 +95,18 @@ export function photoSaveError(saved: Partial<Record<PhotoSection, number>>, add
 export const canDriverRemovePhoto = (takenBy: string | null | undefined, driverId: string, stage: PhotoStage, openStages: PhotoStage[]) =>
   !!takenBy && takenBy === driverId && openStages.includes(stage);
 
-export const driverPhotoPath = (orderId: string, stage: PhotoStage, section: PhotoSection, fileId: string) =>
-  `${orderId}/${stage}/${section}/${fileId}.jpg`;
+export const driverPhotoPath = (orderId: string, stage: PhotoStage, section: PhotoSection, fileId: string, part?: SidePart | null) =>
+  `${orderId}/${stage}/${section}/${part ? `${part}/` : ""}${fileId}.jpg`;
 
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
-/** Reads a stored path back; null unless it is exactly a photo path for this order. */
-export function parseDriverPhotoPath(path: string, orderId: string): { stage: PhotoStage; section: PhotoSection } | null {
-  const m = new RegExp(`^(${UUID})/(collection|delivery)/(${PHOTO_SECTIONS.join("|")})/${UUID}\\.jpg$`).exec(path);
+/** Reads a stored path back; null unless it is exactly a photo path for this order. The part comes only from here. */
+export function parseDriverPhotoPath(path: string, orderId: string): { stage: PhotoStage; section: PhotoSection; part: SidePart | null } | null {
+  const m = new RegExp(`^(${UUID})/(collection|delivery)/(${PHOTO_SECTIONS.join("|")})(?:/(${SIDE_PARTS.join("|")}))?/${UUID}\\.jpg$`).exec(path);
   if (!m || m[1] !== orderId) return null;
-  return { stage: m[2] as PhotoStage, section: m[3] as PhotoSection };
+  const section = m[3] as PhotoSection;
+  const part = (m[4] as SidePart | undefined) ?? null;
+  if (part && !isSideSection(section)) return null;
+  return { stage: m[2] as PhotoStage, section, part };
 }
 
 /** Wrong-PIN tries allowed from one connection before a pause. */

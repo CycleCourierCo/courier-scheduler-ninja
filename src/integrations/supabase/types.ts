@@ -2274,6 +2274,7 @@ export type Database = {
           driver_name: string | null
           id: string
           order_id: string
+          part: string | null
           path: string
           section: string
           stage: string
@@ -2285,6 +2286,7 @@ export type Database = {
           driver_name?: string | null
           id?: string
           order_id: string
+          part?: string | null
           path: string
           section: string
           stage: string
@@ -2295,6 +2297,7 @@ export type Database = {
           driver_name?: string | null
           id?: string
           order_id?: string
+          part?: string | null
           path?: string
           section?: string
           stage?: string

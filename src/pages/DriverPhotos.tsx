@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Camera, CheckCircle2, Images, Loader2, RotateCw, ScanLine, X } from "lucide-react";
+import { Camera, Check, CheckCircle2, Images, Loader2, RotateCw, ScanLine, X } from "lucide-react";
 import BrandLogo from "@/components/BrandLogo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,9 +15,10 @@ import { CameraControls } from "@/components/scan/CameraControls";
 import { useRearCamera } from "@/hooks/useRearCamera";
 import { parseScannedRef } from "@/lib/labelScan";
 import {
-  isPhotoPin, MAX_PHOTOS_PER_SECTION, PHOTO_SECTIONS, photoSaveError, REQUIRED_SECTIONS, SECTION_LABELS,
-  type PhotoSection, type PhotoStage,
+  isPhotoPin, isSideSection, MAX_PHOTOS_PER_PART, MAX_PHOTOS_PER_SECTION, PART_HINTS, PART_LABELS, partsInOrder, PHOTO_SECTIONS, photoSaveError,
+  SECTION_LABELS, slotKey, type PhotoSection, type PhotoStage, type SidePart, type SlotCounts,
 } from "@/lib/driverPhotos";
+import { BikeOutline } from "@/components/driver-photos/BikeOutline";
 import { checkDriverPin, DriverPhotoRefusal, lookupDriverBike, removeDriverPhoto, saveDriverPhotos, type DriverBikeView } from "@/services/driverPhotoService";
 
 const PIN_KEY = "ccc_driver_photo_pin";
@@ -25,7 +26,7 @@ const NAME_KEY = "ccc_driver_photo_name";
 const STAGE_TITLE: Record<PhotoStage, string> = { collection: "Collection photos", delivery: "Delivery photos" };
 const isStage = (s: string | null): s is PhotoStage => s === "collection" || s === "delivery";
 
-/** Drivers' photo page: no sign-in, no site header or footer. PIN → scan label → four photo sections. */
+/** Drivers' photo page: no sign-in, no site header or footer. PIN → scan label → both sides in three labelled parts, plus two optional sections. */
 export default function DriverPhotos() {
   const [pin, setPin] = useState(() => localStorage.getItem(PIN_KEY) ?? "");
   const [driver, setDriver] = useState(() => localStorage.getItem(NAME_KEY) ?? "");
@@ -162,7 +163,8 @@ function BikePhotos({ pin, bikeRef, stage, onStage, onNext, onSaved, onBadPin }:
     staleTime: 0,
   });
   const uploaded = useRef(new Map<File, string>());
-  const [files, setFiles] = useState<Partial<Record<PhotoSection, File[]>>>({});
+  // New photos per slot (slotKey): "damage", "drive_side:rear", …
+  const [files, setFiles] = useState<Partial<Record<string, File[]>>>({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // A saved photo waiting for the driver's "Remove" confirmation, and the one being removed.
@@ -220,8 +222,9 @@ function BikePhotos({ pin, bikeRef, stage, onStage, onNext, onSaved, onBadPin }:
 
   const current = view.stage;
   const other = view.stages.find((s) => s !== current);
-  const adding = Object.fromEntries(PHOTO_SECTIONS.map((s) => [s, files[s]?.length ?? 0])) as Record<PhotoSection, number>;
-  const total = Object.values(adding).reduce((a, b) => a + b, 0);
+  const adding: SlotCounts = Object.fromEntries(Object.entries(files).map(([slot, list]) => [slot, list?.length ?? 0]));
+  const total = Object.values(adding).reduce<number>((a, b) => a + (b ?? 0), 0);
+  const setSlot = (slot: string, update: (prev: File[]) => File[]) => { setFiles((f) => ({ ...f, [slot]: update(f[slot] ?? []) })); setError(null); };
   const blocked = photoSaveError(view.counts, adding);
 
   const save = async () => {
@@ -250,7 +253,7 @@ function BikePhotos({ pin, bikeRef, stage, onStage, onNext, onSaved, onBadPin }:
         return {
           ...old,
           saved: old.saved.filter((p) => p.path !== path),
-          counts: { ...old.counts, [gone.section]: Math.max((old.counts[gone.section] ?? 1) - 1, 0) },
+          counts: { ...old.counts, [slotKey(gone.section, gone.part)]: Math.max((old.counts[slotKey(gone.section, gone.part)] ?? 1) - 1, 0) },
         };
       });
     } catch (e) {
@@ -262,7 +265,7 @@ function BikePhotos({ pin, bikeRef, stage, onStage, onNext, onSaved, onBadPin }:
   };
 
   return (
-    <div className="space-y-5 pb-28">
+    <div className="space-y-5 pb-44">
       <div>
         {header}
         <h1 className="text-2xl font-semibold">{STAGE_TITLE[current]}</h1>
@@ -273,18 +276,23 @@ function BikePhotos({ pin, bikeRef, stage, onStage, onNext, onSaved, onBadPin }:
         )}
       </div>
 
-      {PHOTO_SECTIONS.map((section) => (
+      {PHOTO_SECTIONS.map((section) => isSideSection(section) ? (
+        <SideSection key={section} section={section} disabled={saving}
+          saved={view.saved.filter((p) => p.section === section)} removing={removing}
+          onRemoveSaved={(path, label) => setConfirming({ path, label })}
+          files={files} onFiles={setSlot} />
+      ) : (
         <Section key={section} section={section} disabled={saving}
           saved={view.saved.filter((p) => p.section === section)} removing={removing}
           onRemoveSaved={(path, label) => setConfirming({ path, label })}
           files={files[section] ?? []}
-          onFiles={(update) => { setFiles((f) => ({ ...f, [section]: update(f[section] ?? []) })); setError(null); }} />
+          onFiles={(update) => setSlot(section, update)} />
       ))}
 
       <div className="fixed inset-x-0 bottom-0 border-t bg-background px-4 py-3">
         <div className="mx-auto max-w-md space-y-2">
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-          {!error && blocked && total > 0 && <p className="text-sm text-muted-foreground">{blocked}</p>}
+          {!error && blocked && <p className="text-sm text-muted-foreground">{blocked}</p>}
           <div className="grid grid-cols-[auto_1fr] gap-2">
             <Button type="button" variant="outline" className="h-12 px-3" disabled={saving}
               onClick={() => (total > 0 ? setLeaving(true) : onNext())}>
@@ -347,7 +355,6 @@ function Section({ section, saved, removing, onRemoveSaved, files, onFiles, disa
   useEffect(() => () => previews.forEach((u) => URL.revokeObjectURL(u)), [previews]);
   const room = MAX_PHOTOS_PER_SECTION - saved.length - files.length;
   const label = SECTION_LABELS[section];
-  const required = REQUIRED_SECTIONS.includes(section);
 
   const add = (picked: File[]) => {
     const images = picked.filter((f) => f.type.startsWith("image/"));
@@ -360,7 +367,7 @@ function Section({ section, saved, removing, onRemoveSaved, files, onFiles, disa
     <section aria-label={label} className="space-y-3 rounded-md border bg-card p-4">
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="font-medium">{label}</h2>
-        <span className="shrink-0 text-xs text-muted-foreground">{required && saved.length + files.length === 0 ? "Needed" : `${saved.length + files.length} of ${MAX_PHOTOS_PER_SECTION}`}</span>
+        <span className="shrink-0 text-xs text-muted-foreground">{`${saved.length + files.length} of ${MAX_PHOTOS_PER_SECTION}`}</span>
       </div>
       {(saved.length > 0 || files.length > 0) && (
         <ul className="grid grid-cols-3 gap-2">
@@ -417,9 +424,156 @@ function Section({ section, saved, removing, onRemoveSaved, files, onFiles, disa
   );
 }
 
+/** One side of the bike: three labelled parts (rear, middle, front), each of which needs a photo. */
+function SideSection({ section, saved, removing, onRemoveSaved, files, onFiles, disabled }: {
+  section: PhotoSection; saved: DriverBikeView["saved"]; removing: string | null; onRemoveSaved: (path: string, label: string) => void;
+  files: Partial<Record<string, File[]>>; onFiles: (slot: string, update: (prev: File[]) => File[]) => void; disabled: boolean;
+}) {
+  const label = SECTION_LABELS[section];
+  const parts = partsInOrder(section);
+  const mirrored = section === "non_drive_side";
+  const library = useRef<HTMLInputElement>(null);
+  const phoneCamera = useRef<HTMLInputElement>(null);
+  // Which part the phone's own camera or the library was opened for.
+  const target = useRef<SidePart>(parts[0]);
+  const [camPart, setCamPart] = useState<SidePart | null>(null);
+  const [noLive, setNoLive] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  const [a, b, c] = parts.map((p) => files[slotKey(section, p)]);
+  const previews = useMemo(() => {
+    const urls = new Map<File, string>();
+    for (const list of [a, b, c]) for (const f of list ?? []) urls.set(f, URL.createObjectURL(f));
+    return urls;
+  }, [a, b, c]);
+  useEffect(() => () => previews.forEach((u) => URL.revokeObjectURL(u)), [previews]);
+
+  const savedOf = (p: SidePart) => saved.filter((x) => x.part === p);
+  const newOf = (p: SidePart) => files[slotKey(section, p)] ?? [];
+  const countOf = (p: SidePart) => savedOf(p).length + newOf(p).length;
+  const counts = Object.fromEntries(parts.map((p) => [p, countOf(p)])) as Record<SidePart, number>;
+  const unlabelled = saved.filter((x) => !x.part);
+  const done = parts.filter((p) => counts[p] > 0).length;
+  const nextPart = parts.find((p) => counts[p] === 0) ?? parts.find((p) => counts[p] < MAX_PHOTOS_PER_PART);
+
+  const add = (part: SidePart, picked: File[]) => {
+    const images = picked.filter((f) => f.type.startsWith("image/"));
+    const room = MAX_PHOTOS_PER_PART - counts[part];
+    setProblem(images.length > room ? `${label} – ${PART_LABELS[part]} can have at most ${MAX_PHOTOS_PER_PART} photos, so only the first ${Math.max(room, 0)} ${room === 1 ? "was" : "were"} added` : null);
+    const savedCount = savedOf(part).length;
+    if (images.length) onFiles(slotKey(section, part), (prev) => [...prev, ...images.slice(0, Math.max(MAX_PHOTOS_PER_PART - savedCount - prev.length, 0))]);
+  };
+  const pick = (input: HTMLInputElement) => { add(target.current, Array.from(input.files ?? [])); input.value = ""; };
+  const openCamera = (part: SidePart) => {
+    if (noLive) { target.current = part; phoneCamera.current?.click(); } else setCamPart(part);
+  };
+  const shot = (file: File) => {
+    if (!camPart) return;
+    add(camPart, [file]);
+    // Move on to the next part that still has no photo.
+    const next = parts.find((p) => p !== camPart && counts[p] === 0);
+    if (next) setCamPart(next);
+  };
+
+  return (
+    <section aria-label={label} className="space-y-3 rounded-md border bg-card p-4">
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="font-medium">{label}</h2>
+        <span className="shrink-0 text-xs text-muted-foreground">{done} of 3 parts</span>
+      </div>
+      <ul className="grid grid-cols-3 gap-2">
+        {parts.map((part) => {
+          const name = `${label} ${PART_LABELS[part].toLowerCase()}`;
+          return (
+            <li key={part} aria-label={name} className="min-w-0 space-y-2">
+              <p className="text-sm font-medium">{PART_LABELS[part]}</p>
+              {savedOf(part).map((photo, i) => (
+                <div key={photo.path} className="relative" aria-busy={removing === photo.path}>
+                  <img src={photo.url} alt={`${name} photo ${i + 1}, saved`} loading="lazy"
+                    className={`aspect-[3/4] w-full rounded-md object-cover ${removing === photo.path ? "opacity-40" : ""}`} />
+                  <span className="absolute bottom-1 left-1 rounded bg-background/90 px-1 text-[11px]">{removing === photo.path ? "Removing…" : `${PART_LABELS[part]} · saved`}</span>
+                  {photo.mine && (
+                    <button type="button" disabled={disabled || !!removing} aria-label={`Remove ${name} saved photo ${i + 1}`}
+                      className="absolute right-0 top-0 flex h-11 w-11 items-start justify-end p-1"
+                      onClick={() => onRemoveSaved(photo.path, `${label} – ${PART_LABELS[part]} photo`)}>
+                      <span className="rounded-full bg-background/90 p-1">
+                        {removing === photo.path ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <X className="h-4 w-4" aria-hidden />}
+                      </span>
+                    </button>
+                  )}
+                </div>
+              ))}
+              {newOf(part).map((file, i) => (
+                <div key={previews.get(file) ?? i} className="relative">
+                  <img src={previews.get(file)} alt={`${name} new photo ${i + 1}`} className="aspect-[3/4] w-full rounded-md object-cover" />
+                  <span className="absolute bottom-1 left-1 rounded bg-background/90 px-1 text-[11px]">{PART_LABELS[part]}</span>
+                  <button type="button" disabled={disabled} aria-label={`Remove ${name} new photo ${i + 1}`}
+                    className="absolute right-0 top-0 flex h-11 w-11 items-start justify-end p-1"
+                    onClick={() => onFiles(slotKey(section, part), (prev) => prev.filter((f) => f !== file))}>
+                    <span className="rounded-full bg-background/90 p-1"><X className="h-4 w-4" aria-hidden /></span>
+                  </button>
+                </div>
+              ))}
+              {counts[part] < MAX_PHOTOS_PER_PART && (
+                <>
+                  <button type="button" disabled={disabled} aria-label={`Take ${name} photo`} onClick={() => openCamera(part)}
+                    className={`flex w-full flex-col items-center justify-center gap-1 rounded-md border border-dashed px-1 text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 ${counts[part] === 0 ? "aspect-[3/4]" : "min-h-12 py-2"}`}>
+                    {counts[part] === 0 && <BikeOutline part={part} mirrored={mirrored} className="h-3/5 w-full" />}
+                    <span className="text-xs">{counts[part] === 0 ? "Needed" : "Add another"}</span>
+                  </button>
+                  <Button type="button" variant="outline" className="h-11 w-full px-1 text-xs" disabled={disabled} aria-label={`Choose ${name} photo from library`}
+                    onClick={() => { target.current = part; library.current?.click(); }}>
+                    <Images className="mr-1 h-3.5 w-3.5 shrink-0" aria-hidden />Library
+                  </Button>
+                </>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {unlabelled.length > 0 && (
+        <div className="space-y-2">
+          <p className="text-xs text-muted-foreground">Earlier photos without a part. Rear, middle and front are still needed.</p>
+          <ul className="grid grid-cols-3 gap-2">
+            {unlabelled.map((photo, i) => (
+              <li key={photo.path} className="relative" aria-busy={removing === photo.path}>
+                <img src={photo.url} alt={`${label} earlier photo ${i + 1}, saved`} loading="lazy"
+                  className={`aspect-square w-full rounded-md object-cover ${removing === photo.path ? "opacity-40" : ""}`} />
+                {photo.mine && (
+                  <button type="button" disabled={disabled || !!removing} aria-label={`Remove ${label} earlier photo ${i + 1}`}
+                    className="absolute right-0 top-0 flex h-11 w-11 items-start justify-end p-1"
+                    onClick={() => onRemoveSaved(photo.path, `${label} photo ${i + 1}`)}>
+                    <span className="rounded-full bg-background/90 p-1"><X className="h-4 w-4" aria-hidden /></span>
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <input ref={phoneCamera} type="file" accept="image/*" capture="environment" className="sr-only" tabIndex={-1} aria-hidden onChange={(e) => pick(e.target)} />
+      <input ref={library} type="file" accept="image/*" multiple className="sr-only" tabIndex={-1} aria-hidden onChange={(e) => pick(e.target)} />
+      {nextPart && (
+        <Button type="button" variant="secondary" className="h-12 w-full px-2" disabled={disabled} onClick={() => openCamera(nextPart)}>
+          <Camera className="mr-2 h-4 w-4 shrink-0" aria-hidden />{done === 0 ? "Take photos" : done < 3 ? `Take ${PART_LABELS[nextPart].toLowerCase()} photo` : "Take another photo"}
+        </Button>
+      )}
+      {noLive && <p className="text-sm text-muted-foreground">The camera couldn't open on this page. Tap a part to use your phone's camera instead.</p>}
+      {problem && <p role="alert" className="text-sm text-destructive">{problem}</p>}
+      {camPart && (
+        <LiveCamera label={label} room={MAX_PHOTOS_PER_PART - counts[camPart]} onShot={shot} onClose={() => setCamPart(null)}
+          onUnavailable={() => { setCamPart(null); setNoLive(true); }}
+          guide={{ part: camPart, parts, mirrored, counts, onPart: setCamPart }} />
+      )}
+    </section>
+  );
+}
+
 /** Full-screen camera that stays open, so the driver can take several photos in a row. */
-function LiveCamera({ label, room, onShot, onClose, onUnavailable }: {
+function LiveCamera({ label, room, onShot, onClose, onUnavailable, guide }: {
   label: string; room: number; onShot: (file: File) => void; onClose: () => void; onUnavailable: () => void;
+  /** Side photos: which part to frame, shown as an outline over the picture (never saved into it). */
+  guide?: { part: SidePart; parts: SidePart[]; mirrored: boolean; counts: Record<SidePart, number>; onPart: (p: SidePart) => void };
 }) {
   const video = useRef<HTMLVideoElement>(null);
   const shutter = useRef<HTMLButtonElement>(null);
@@ -455,17 +609,50 @@ function LiveCamera({ label, room, onShot, onClose, onUnavailable }: {
   };
 
   return (
-    <div role="dialog" aria-modal="true" aria-label={`${label} camera`} className="fixed inset-0 z-50 flex flex-col bg-foreground text-background">
-      <div className="flex items-center justify-between gap-3 px-4 py-3">
-        <p className="min-w-0 truncate font-medium">{label}</p>
-        <p role="status" className="shrink-0 text-sm">{taken} taken · {room > 0 ? `${room} left` : "section full"}</p>
-      </div>
+    <div role="dialog" aria-modal="true" aria-label={guide ? `${label} ${PART_LABELS[guide.part].toLowerCase()} camera` : `${label} camera`} className="fixed inset-0 z-50 flex flex-col bg-foreground text-background">
+      {guide ? (
+        <div className="px-4 py-3">
+          <div className="flex items-center justify-between gap-3">
+            <p className="min-w-0 truncate font-medium">{label} · {PART_LABELS[guide.part]}</p>
+            <p role="status" className="shrink-0 text-sm">
+              {guide.parts.every((p) => guide.counts[p] > 0) ? "All 3 taken" : `${guide.parts.indexOf(guide.part) + 1} of 3`}
+            </p>
+          </div>
+          <p className="text-sm opacity-80">{room > 0 ? `Fit the outline: ${PART_HINTS[guide.part].toLowerCase()}` : `${PART_LABELS[guide.part]} has ${MAX_PHOTOS_PER_PART} photos. Pick another part or tap Done.`}</p>
+        </div>
+      ) : (
+        <div className="flex items-center justify-between gap-3 px-4 py-3">
+          <p className="min-w-0 truncate font-medium">{label}</p>
+          <p role="status" className="shrink-0 text-sm">{taken} taken · {room > 0 ? `${room} left` : "section full"}</p>
+        </div>
+      )}
       <div className="relative min-h-0 flex-1">
         <video ref={video} playsInline muted className="h-full w-full object-contain" aria-label="Camera view" />
-        <CameraControls camera={cam} />
+        <CameraControls camera={cam}>
+          {guide && (
+            <>
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-5">
+                <BikeOutline part={guide.part} mirrored={guide.mirrored} dashed className="h-full w-full text-background/80" />
+              </div>
+              <BikeOutline highlight={guide.part} mirrored={guide.mirrored} className="pointer-events-none absolute left-2 top-2 h-14 w-24 rounded-md bg-foreground/70 p-1 text-background" />
+            </>
+          )}
+        </CameraControls>
         {!ready && <p className="absolute inset-0 flex items-center justify-center text-sm" aria-live="polite">Opening camera…</p>}
         {busy && <div className="pointer-events-none absolute inset-0 bg-background/60" aria-hidden />}
       </div>
+      {guide && (
+        <div role="group" aria-label="Part of the bike" className="grid grid-cols-3 gap-2 px-4 pt-3">
+          {guide.parts.map((p) => (
+            <button key={p} type="button" aria-pressed={p === guide.part} onClick={() => guide.onPart(p)}
+              className={`flex h-12 items-center justify-center gap-1 rounded-md border border-background/60 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-background ${p === guide.part ? "bg-background text-foreground" : ""}`}>
+              {guide.counts[p] > 0 && <Check className="h-4 w-4 shrink-0" aria-hidden />}
+              {PART_LABELS[p]}
+              {guide.counts[p] > 0 && <span className="sr-only">, taken</span>}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="grid grid-cols-3 items-center gap-3 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4">
         <span />
         <button ref={shutter} type="button" onClick={shoot} disabled={!ready || busy || room <= 0} aria-label="Take photo"
