@@ -389,7 +389,7 @@ const BicycleInspections = () => {
         <Clock className="h-4 w-4 shrink-0 text-muted-foreground" />
         <span className="font-medium">Completed: {completed}</span>
         <span className="font-medium">Pending: {pending}</span>
-        <span className="text-muted-foreground">{bikes.length} bike{bikes.length === 1 ? "" : "s"} · {inspectionOnly ? "Inspection time" : "Repair time"}</span>
+        <span className="text-muted-foreground">{bikes.length} bike{bikes.length === 1 ? "" : "s"}{inspectionOnly ? "" : " · Repair time"}</span>
       </div>
     );
   };
@@ -2181,10 +2181,10 @@ const BicycleInspections = () => {
               <Badge variant={badgeConfig.variant} className="max-w-full whitespace-normal text-left sm:whitespace-nowrap sm:text-center">
                 {badgeConfig.label}
               </Badge>
-              {canManageInspections && (
+              {canManageInspections && inspection?.status && inspection.status !== "pending" && (
                 <Badge variant="outline" className="max-w-full whitespace-normal">
                   <Clock className="mr-1 h-3 w-3 shrink-0" />
-                  {!inspection?.status || inspection.status === "pending" ? "Inspection time: 15m" : `Total repair time: ${timeReady ? timeLabel(bikeRepairTime(orderIssues, inspection?.status, minutesByRepair, repairHourlyRate)) : "—"}`}
+                  {`Total repair time: ${timeReady ? timeLabel(bikeRepairTime(orderIssues, inspection?.status, minutesByRepair, repairHourlyRate)) : "—"}`}
                 </Badge>
               )}
               {canManageInspections && (() => {

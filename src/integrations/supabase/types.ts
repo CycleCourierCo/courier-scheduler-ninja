@@ -9729,7 +9729,6 @@ export type Database = {
       }
       is_fleet_staff: { Args: { _uid: string }; Returns: boolean }
       is_internal_staff: { Args: { _user_id: string }; Returns: boolean }
-      is_lost_found_staff: { Args: { _uid: string }; Returns: boolean }
       is_office_staff: { Args: { _user_id: string }; Returns: boolean }
       is_review_employee_stage: {
         Args: {
