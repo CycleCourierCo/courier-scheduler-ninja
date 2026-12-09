@@ -10,9 +10,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { TableError } from "@/components/ui/table-states";
 import { isPhotoPin } from "@/lib/driverPhotos";
 import { formatWorkshopDateTime } from "@/lib/workshopDates";
+import { randomPin } from "@/lib/randomPin";
 import { clearDriverPin, driverPinStatus, setDriverPin } from "@/services/driverPhotoService";
 
-const randomPin = () => String(crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000).padStart(6, "0");
 
 /** Admin: give a driver the PIN they use on the no-login photo page. */
 export default function DriverPhotoPinDialog({ driver, onClose }: { driver: { id: string; name: string } | null; onClose: () => void }) {
