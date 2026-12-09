@@ -1,5 +1,8 @@
 # Roadmap
 
+- [x] Damage check before allocation: loaders photograph scratches/damage or tick No damage before a bike goes into a bay (Loading page, Scan to bay, scan card); Damage photos button on stored bikes and scan card.
+- [ ] Damage check signed-in photo upload readback — external unmanaged authentication prevents a staff session.
+
 - [x] Workshop stage times: show completed and pending estimates separately across all bikes currently in each stage; collected inspections remain pending at 15 minutes per bike, and declined work is excluded from both figures.
 
 - [x] Collected bikes: 15 minutes each for inspection; mechanic timeslip and clock work estimates minus 20% from 9 December 2026, keeping earlier work and pay unchanged; 12 tests and preview build pass. Signed-in display remains blocked by external authentication.

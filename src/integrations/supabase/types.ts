@@ -662,6 +662,45 @@ export type Database = {
         }
         Relationships: []
       }
+      bike_damage_checks: {
+        Row: {
+          checked_by_id: string
+          checked_by_name: string | null
+          created_at: string
+          id: string
+          no_damage: boolean
+          order_id: string
+          photo_paths: string[]
+        }
+        ComputedFields: never
+        Insert: {
+          checked_by_id?: string
+          checked_by_name?: string | null
+          created_at?: string
+          id?: string
+          no_damage?: boolean
+          order_id: string
+          photo_paths?: string[]
+        }
+        Update: {
+          checked_by_id?: string
+          checked_by_name?: string | null
+          created_at?: string
+          id?: string
+          no_damage?: boolean
+          order_id?: string
+          photo_paths?: string[]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bike_damage_checks_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       bike_type_spaces: {
         Row: {
           bike_type: string

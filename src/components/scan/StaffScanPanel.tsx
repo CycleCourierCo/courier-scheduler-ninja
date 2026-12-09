@@ -1,5 +1,6 @@
 import { useState } from "react";
 import BayScanner from "@/components/scan/BayScanner";
+import { DamagePhotosButton, useDamageCheck } from "@/components/loading/DamageCheck";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -28,6 +29,7 @@ export default function StaffScanPanel({ reference, compact }: { reference: stri
   const [bay, setBay] = useState("");
   const [scanBay, setScanBay] = useState(false);
   const [selectedPanel, setSelectedPanel] = useState<ScanPanel | null>(null);
+  const { ensure: ensureDamageCheck, dialog: damageDialog } = useDamageCheck();
   const q = useQuery({
     queryKey: ["label-lookup", reference],
     queryFn: async () => {
@@ -66,6 +68,12 @@ export default function StaffScanPanel({ reference, compact }: { reference: stri
   if (d.my_registration_today && routes.length && !routes.some((r) => r.registration === d.my_registration_today)) warnings.push(`Not on your van (${d.my_registration_today}) today.`);
   const bikes = Array.isArray(o.bikes) && o.bikes.length ? o.bikes.map((b: any) => [b.brand, b.model].filter(Boolean).join(" ")).join(", ") : [o.bike_brand, o.bike_model].filter(Boolean).join(" ");
   const dState = driverScanState(routes);
+  const bikeLabel = [o.sender?.name, bikes, o.tracking_number].filter(Boolean).join(" · ");
+  // Scratches and damage are photographed (or "no damage" confirmed) before the bike goes into a bay.
+  const putInBay = async (detail: string) => {
+    if (!(await ensureDamageCheck({ orderId: o.id, label: bikeLabel, bikes: Array.isArray(o.bikes) && o.bikes.length ? o.bikes.length : 1 }))) return;
+    act.mutate({ action: "bay", detail });
+  };
 
   return (
     <Card className="border-primary">
@@ -100,12 +108,13 @@ export default function StaffScanPanel({ reference, compact }: { reference: stri
 
         {(panel === "loader" || panel === "admin") && (
           <div className="space-y-2">
+            {damageDialog}
             <div className="flex gap-2">
               <Input value={bay} onChange={(e) => setBay(e.target.value.toUpperCase())} placeholder="Bay, e.g. A-3" className="h-12" />
-              <Button className="h-12" disabled={!bay || act.isPending} onClick={() => { const b = normaliseBayDetail(bay); if (!b) { toast.error("Bay not recognised — use a letter and slot, e.g. B2"); return; } act.mutate({ action: "bay", detail: b }); }}><Warehouse className="mr-1 h-4 w-4" />Put in bay</Button>
+              <Button className="h-12" disabled={!bay || act.isPending} onClick={() => { const b = normaliseBayDetail(bay); if (!b) { toast.error("Bay not recognised — use a letter and slot, e.g. B2"); return; } void putInBay(b); }}><Warehouse className="mr-1 h-4 w-4" />Put in bay</Button>
             </div>
             {scanBay ? (
-              <BayScanner onCancel={() => setScanBay(false)} onBay={(b) => { setScanBay(false); act.mutate({ action: "bay", detail: b }); }} />
+              <BayScanner onCancel={() => setScanBay(false)} onBay={(b) => { setScanBay(false); void putInBay(b); }} />
             ) : (
               <Button variant="secondary" className="h-12 w-full" disabled={act.isPending || o.status === "cancelled"} onClick={() => setScanBay(true)}><Warehouse className="mr-1 h-4 w-4" />Allocate — scan bay location</Button>
             )}
@@ -113,6 +122,7 @@ export default function StaffScanPanel({ reference, compact }: { reference: stri
               <Button className="h-12" disabled={act.isPending || o.status === "cancelled"} onClick={() => act.mutate({ action: "load_van", detail: routes[0]?.registration ?? undefined })}><Truck className="mr-1 h-4 w-4" />Load onto van</Button>
               <Button variant="outline" className="h-12" disabled={act.isPending || !o.loaded_onto_van} onClick={() => act.mutate({ action: "unload" })}><Undo2 className="mr-1 h-4 w-4" />Unload to depot</Button>
             </div>
+            <DamagePhotosButton orderId={o.id} label={bikeLabel} className="h-12 w-full" />
           </div>
         )}
 

@@ -25,7 +25,7 @@ const loadImage = (file: File) =>
 
 // Every photo is re-encoded as a resized JPEG: small to upload on a phone and
 // directly embeddable in the PDF report.
-async function toJpeg(file: File): Promise<Blob> {
+export async function toJpeg(file: File): Promise<Blob> {
   const img = await loadImage(file);
   const { width, height } = fitWithin(img.naturalWidth, img.naturalHeight);
   const canvas = document.createElement("canvas");

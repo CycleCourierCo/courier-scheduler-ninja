@@ -9,6 +9,7 @@ import { StorageAllocation } from "@/pages/LoadingUnloadingPage";
 import { Order } from "@/types/order";
 import { Package, MapPin, Truck, Edit, Clock, Printer, Image, Wrench, ChevronDown, X } from "lucide-react";
 import { notify } from "@/lib/notify";
+import { DamagePhotosButton } from "@/components/loading/DamageCheck";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { format, differenceInDays } from "date-fns";
 import { toast } from "sonner";
@@ -281,6 +282,11 @@ export const BikesInStorage = ({ bikesInStorage, onRemoveFromStorage, onRemoveAl
                   Stored: {format(allocations[0].allocatedAt, 'MMM dd, yyyy HH:mm')}
                 </p>
                 <div className="flex flex-col gap-2 mt-3">
+                  <DamagePhotosButton
+                    orderId={orderId}
+                    label={[order?.sender?.name, [order?.bikeBrand, order?.bikeModel].filter(Boolean).join(" "), order?.trackingNumber].filter(Boolean).join(" · ") || "Bike"}
+                    className="h-9 text-xs min-h-[44px]"
+                  />
                   <div className="flex flex-col sm:flex-row gap-2">
                     <Button
                       size="sm"
