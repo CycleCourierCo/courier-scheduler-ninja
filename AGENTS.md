@@ -62,4 +62,3 @@
 - Business jobs = the business's stop: src/lib/businessJobs.ts.
 - Planner ferry stops: pinFerryStop (niDelivery.ts).
 - Fuel: driver shares lib/fuelAnalytics.ts; card weeks _shared/fuelCardWeek.ts; live price fuel_cards.price_per_litre.
-- Every in-page camera (label/bay scanners via QrScanView, the multi-shot photo camera) opens through useRearCamera / src/lib/camera.ts, which picks the main rear lens, sets autofocus and remembers a switched lens — phones otherwise default to the ultra-wide, which cannot focus on a label.
