@@ -12,6 +12,8 @@ import { getDriverAssignment } from "@/utils/driverAssignmentUtils";
 import { getCollectionPhotos } from "@/utils/collectionPhotos";
 import { ChangeStorageLocationDialog } from "@/components/loading/ChangeStorageLocationDialog";
 import InspectionComments from "@/components/inspections/InspectionComments";
+import StageHistory from "@/components/inspections/StageHistory";
+import { actionStamp } from "@/lib/workshopDates";
 import NewWorkshopInspectionDialog from "@/components/inspections/NewWorkshopInspectionDialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 
@@ -2184,6 +2186,12 @@ const BicycleInspections = () => {
                 {badgeConfig.label}
               </Badge>
               {canManageInspections && (
+                <StageHistory
+                  entries={(inspection as any)?.inspection_stage_history}
+                  labelFor={(status) => getInspectionBadge(status).label}
+                />
+              )}
+              {canManageInspections && (
                 <div className="flex max-w-full flex-wrap gap-1 sm:justify-end">
                   {standardJobs(inspection?.status).map((job) => (
                     <Badge key={job.name} variant="outline" className="whitespace-normal font-normal">
@@ -2780,9 +2788,9 @@ const BicycleInspections = () => {
                          <Label htmlFor={`in-stock-${issue.id}`} className="text-sm cursor-pointer flex min-w-0 flex-wrap items-center gap-1">
                            <PackageCheck className="h-4 w-4 shrink-0" />
                            In stock
-                           {(issue as any).parts_in_stock && (issue as any).parts_in_stock_by_name && (
+                           {(issue as any).parts_in_stock && ((issue as any).parts_in_stock_by_name || (issue as any).parts_in_stock_at) && (
                              <span className="text-xs text-muted-foreground ml-2">
-                               by {(issue as any).parts_in_stock_by_name}
+                               {actionStamp((issue as any).parts_in_stock_by_name, (issue as any).parts_in_stock_at)}
                              </span>
                            )}
                          </Label>
@@ -2798,9 +2806,9 @@ const BicycleInspections = () => {
                         <Label htmlFor={`ordered-${issue.id}`} className="text-sm cursor-pointer flex min-w-0 flex-wrap items-center gap-1">
                           <PackageCheck className="h-4 w-4 shrink-0" />
                           Parts ordered
-                          {issue.parts_ordered && issue.parts_ordered_by_name && (
+                          {issue.parts_ordered && (issue.parts_ordered_by_name || issue.parts_ordered_at) && (
                             <span className="text-xs text-muted-foreground ml-2">
-                              by {issue.parts_ordered_by_name}
+                              {actionStamp(issue.parts_ordered_by_name, issue.parts_ordered_at)}
                             </span>
                           )}
                         </Label>
@@ -2820,15 +2828,35 @@ const BicycleInspections = () => {
                         >
                           <PackageCheck className="h-4 w-4 shrink-0" />
                           Parts arrived
-                          {issue.parts_arrived && issue.parts_arrived_by_name && (
+                          {issue.parts_arrived && (issue.parts_arrived_by_name || issue.parts_arrived_at) && (
                             <span className="text-xs text-muted-foreground ml-2">
-                              by {issue.parts_arrived_by_name}
+                              {actionStamp(issue.parts_arrived_by_name, issue.parts_arrived_at)}
                             </span>
                           )}
                         </Label>
                       </div>
                     </div>
                   )}
+
+                  {/* Parts dates stay visible after the bike leaves Awaiting Parts */}
+                  {(isAdmin || isMechanic) && !(isAwaitingParts && issue.status === "approved") && (() => {
+                    const stamps = [
+                      (issue as any).parts_in_stock && (issue as any).parts_in_stock_at ? `In stock ${actionStamp((issue as any).parts_in_stock_by_name, (issue as any).parts_in_stock_at)}` : null,
+                      issue.parts_ordered && issue.parts_ordered_at ? `Parts ordered ${actionStamp(issue.parts_ordered_by_name, issue.parts_ordered_at)}` : null,
+                      issue.parts_arrived && issue.parts_arrived_at ? `Parts arrived ${actionStamp(issue.parts_arrived_by_name, issue.parts_arrived_at)}` : null,
+                    ].filter(Boolean) as string[];
+                    if (stamps.length === 0) return null;
+                    return (
+                      <div className="mt-2 flex min-w-0 flex-col gap-1 text-xs text-muted-foreground sm:flex-row sm:flex-wrap sm:gap-x-4">
+                        {stamps.map((stamp) => (
+                          <span key={stamp} className="flex min-w-0 items-center gap-1 break-words">
+                            <PackageCheck className="h-3 w-3 shrink-0" />
+                            {stamp}
+                          </span>
+                        ))}
+                      </div>
+                    );
+                  })()}
 
                   {/* Customer Response Display */}
                   {issue.customer_response && (

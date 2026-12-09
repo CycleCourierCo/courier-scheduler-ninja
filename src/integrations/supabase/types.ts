@@ -4233,6 +4233,48 @@ export type Database = {
           },
         ]
       }
+      inspection_stage_history: {
+        Row: {
+          changed_at: string
+          changed_by_id: string | null
+          changed_by_name: string | null
+          from_status: string | null
+          id: string
+          inspection_id: string
+          is_estimate: boolean
+          to_status: string
+        }
+        ComputedFields: never
+        Insert: {
+          changed_at?: string
+          changed_by_id?: string | null
+          changed_by_name?: string | null
+          from_status?: string | null
+          id?: string
+          inspection_id: string
+          is_estimate?: boolean
+          to_status: string
+        }
+        Update: {
+          changed_at?: string
+          changed_by_id?: string | null
+          changed_by_name?: string | null
+          from_status?: string | null
+          id?: string
+          inspection_id?: string
+          is_estimate?: boolean
+          to_status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "inspection_stage_history_inspection_id_fkey"
+            columns: ["inspection_id"]
+            isOneToOne: false
+            referencedRelation: "bicycle_inspections"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       inspection_upsell_offers: {
         Row: {
           accepted_at: string | null
