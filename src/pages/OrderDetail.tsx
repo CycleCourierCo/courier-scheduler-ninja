@@ -54,6 +54,7 @@ import { isPollingPaused } from "@/lib/pollingPause";
 
 import { supabase } from "@/integrations/supabase/client";
 import { hasRole } from "@/lib/roles";
+import DriverPhotosSection from "@/components/orders/DriverPhotosSection";
 import { mapDbOrderToOrderType } from "@/services/orderServiceUtils";
 import { generateSingleOrderLabel } from "@/utils/labelUtils";
 import { formatTimeslotWindow } from "@/utils/timeslotUtils";
@@ -1363,6 +1364,7 @@ const OrderDetail = () => {
   const showAdminControls = true;
   const isAdmin = hasRole(userProfile, 'admin');
   const canViewInvoices = isAdmin || hasRole(userProfile, 'cs_agent');
+  const canViewDriverPhotos = ['admin', 'cs_agent', 'route_planner', 'loader', 'mechanic', 'project_manager'].some((r) => hasRole(userProfile, r as any));
   const isAdminOrRoutePlanner = hasRole(userProfile, 'admin') || hasRole(userProfile, 'route_planner');
   
   const handleRefreshOrder = async () => {
@@ -1906,6 +1908,13 @@ const OrderDetail = () => {
               <>
                 <Separator className="my-6" />
                 <CustomerUpdatesCard orderId={order.id} />
+              </>
+            )}
+
+            {canViewDriverPhotos && (
+              <>
+                <Separator className="my-6" />
+                <DriverPhotosSection orderId={order.id} canDelete={isAdmin} />
               </>
             )}
 

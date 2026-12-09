@@ -194,3 +194,9 @@ verify_jwt = false
 
 [functions.bike-category-export]
 verify_jwt = false
+
+[functions.driver-photos]
+verify_jwt = false
+
+[functions.driver-photo-pin]
+verify_jwt = false
