@@ -278,12 +278,12 @@ function BikePhotos({ pin, bikeRef, stage, onStage, onNext, onSaved, onBadPin }:
 
       {PHOTO_SECTIONS.map((section) => isSideSection(section) ? (
         <SideSection key={section} section={section} disabled={saving}
-          saved={view.saved.filter((p) => p.section === section)} removing={removing}
+          saved={view.saved.filter((p) => p.section === section)} others={view.others ?? {}} removing={removing}
           onRemoveSaved={(path, label) => setConfirming({ path, label })}
           files={files} onFiles={setSlot} />
       ) : (
         <Section key={section} section={section} disabled={saving}
-          saved={view.saved.filter((p) => p.section === section)} removing={removing}
+          saved={view.saved.filter((p) => p.section === section)} others={view.others?.[section] ?? 0} removing={removing}
           onRemoveSaved={(path, label) => setConfirming({ path, label })}
           files={files[section] ?? []}
           onFiles={(update) => setSlot(section, update)} />
@@ -342,8 +342,8 @@ function BikePhotos({ pin, bikeRef, stage, onStage, onNext, onSaved, onBadPin }:
   );
 }
 
-function Section({ section, saved, removing, onRemoveSaved, files, onFiles, disabled }: {
-  section: PhotoSection; saved: DriverBikeView["saved"]; removing: string | null; onRemoveSaved: (path: string, label: string) => void; files: File[]; onFiles: (update: (prev: File[]) => File[]) => void; disabled: boolean;
+function Section({ section, saved, others, removing, onRemoveSaved, files, onFiles, disabled }: {
+  section: PhotoSection; saved: DriverBikeView["saved"]; /** Photos another driver saved here: counted, never shown. */ others: number; removing: string | null; onRemoveSaved: (path: string, label: string) => void; files: File[]; onFiles: (update: (prev: File[]) => File[]) => void; disabled: boolean;
 }) {
   const library = useRef<HTMLInputElement>(null);
   const phoneCamera = useRef<HTMLInputElement>(null);
@@ -353,13 +353,14 @@ function Section({ section, saved, removing, onRemoveSaved, files, onFiles, disa
   const [noLive, setNoLive] = useState(false);
   const previews = useMemo(() => files.map((f) => URL.createObjectURL(f)), [files]);
   useEffect(() => () => previews.forEach((u) => URL.revokeObjectURL(u)), [previews]);
-  const room = MAX_PHOTOS_PER_SECTION - saved.length - files.length;
+  const taken = saved.length + others;
+  const room = MAX_PHOTOS_PER_SECTION - taken - files.length;
   const label = SECTION_LABELS[section];
 
   const add = (picked: File[]) => {
     const images = picked.filter((f) => f.type.startsWith("image/"));
     setProblem(images.length > room ? `${label} can have at most ${MAX_PHOTOS_PER_SECTION} photos, so only the first ${Math.max(room, 0)} were added` : null);
-    if (images.length) onFiles((prev) => [...prev, ...images.slice(0, Math.max(MAX_PHOTOS_PER_SECTION - saved.length - prev.length, 0))]);
+    if (images.length) onFiles((prev) => [...prev, ...images.slice(0, Math.max(MAX_PHOTOS_PER_SECTION - taken - prev.length, 0))]);
   };
   const pick = (input: HTMLInputElement) => { add(Array.from(input.files ?? [])); input.value = ""; };
 
@@ -367,8 +368,11 @@ function Section({ section, saved, removing, onRemoveSaved, files, onFiles, disa
     <section aria-label={label} className="space-y-3 rounded-md border bg-card p-4">
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="font-medium">{label}</h2>
-        <span className="shrink-0 text-xs text-muted-foreground">{`${saved.length + files.length} of ${MAX_PHOTOS_PER_SECTION}`}</span>
+        <span className="shrink-0 text-xs text-muted-foreground">{`${taken + files.length} of ${MAX_PHOTOS_PER_SECTION}`}</span>
       </div>
+      {others > 0 && (
+        <p className="text-xs text-muted-foreground">{others} {others === 1 ? "photo" : "photos"} already saved by another driver.</p>
+      )}
       {(saved.length > 0 || files.length > 0) && (
         <ul className="grid grid-cols-3 gap-2">
           {saved.map((photo, i) => (
@@ -425,8 +429,8 @@ function Section({ section, saved, removing, onRemoveSaved, files, onFiles, disa
 }
 
 /** One side of the bike: three labelled parts (rear, middle, front), each of which needs a photo. */
-function SideSection({ section, saved, removing, onRemoveSaved, files, onFiles, disabled }: {
-  section: PhotoSection; saved: DriverBikeView["saved"]; removing: string | null; onRemoveSaved: (path: string, label: string) => void;
+function SideSection({ section, saved, others, removing, onRemoveSaved, files, onFiles, disabled }: {
+  section: PhotoSection; saved: DriverBikeView["saved"]; /** Photos other drivers saved, per slot: counted, never shown. */ others: SlotCounts; removing: string | null; onRemoveSaved: (path: string, label: string) => void;
   files: Partial<Record<string, File[]>>; onFiles: (slot: string, update: (prev: File[]) => File[]) => void; disabled: boolean;
 }) {
   const label = SECTION_LABELS[section];
@@ -450,7 +454,8 @@ function SideSection({ section, saved, removing, onRemoveSaved, files, onFiles, 
 
   const savedOf = (p: SidePart) => saved.filter((x) => x.part === p);
   const newOf = (p: SidePart) => files[slotKey(section, p)] ?? [];
-  const countOf = (p: SidePart) => savedOf(p).length + newOf(p).length;
+  const othersOf = (p: SidePart) => others[slotKey(section, p)] ?? 0;
+  const countOf = (p: SidePart) => savedOf(p).length + othersOf(p) + newOf(p).length;
   const counts = Object.fromEntries(parts.map((p) => [p, countOf(p)])) as Record<SidePart, number>;
   const unlabelled = saved.filter((x) => !x.part);
   const done = parts.filter((p) => counts[p] > 0).length;
@@ -460,7 +465,7 @@ function SideSection({ section, saved, removing, onRemoveSaved, files, onFiles, 
     const images = picked.filter((f) => f.type.startsWith("image/"));
     const room = MAX_PHOTOS_PER_PART - counts[part];
     setProblem(images.length > room ? `${label} – ${PART_LABELS[part]} can have at most ${MAX_PHOTOS_PER_PART} photos, so only the first ${Math.max(room, 0)} ${room === 1 ? "was" : "were"} added` : null);
-    const savedCount = savedOf(part).length;
+    const savedCount = savedOf(part).length + othersOf(part);
     if (images.length) onFiles(slotKey(section, part), (prev) => [...prev, ...images.slice(0, Math.max(MAX_PHOTOS_PER_PART - savedCount - prev.length, 0))]);
   };
   const pick = (input: HTMLInputElement) => { add(target.current, Array.from(input.files ?? [])); input.value = ""; };
@@ -501,6 +506,12 @@ function SideSection({ section, saved, removing, onRemoveSaved, files, onFiles, 
                       </span>
                     </button>
                   )}
+                </div>
+              ))}
+              {Array.from({ length: othersOf(part) }, (_, i) => (
+                <div key={`other-${i}`} className="flex aspect-[3/4] w-full flex-col items-center justify-center gap-1 rounded-md border bg-muted px-1 text-center text-muted-foreground">
+                  <Check className="h-5 w-5" aria-hidden />
+                  <span className="text-[11px] leading-tight">Saved by another driver</span>
                 </div>
               ))}
               {newOf(part).map((file, i) => (

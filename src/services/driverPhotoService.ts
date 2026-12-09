@@ -25,6 +25,9 @@ export interface DriverBikeView {
   stage: PhotoStage | null;
   /** Saved photos per slot (see slotKey). */
   counts: SlotCounts;
+  /** How many of those were taken by other drivers, per slot. Their pictures are never sent to this driver. */
+  others: SlotCounts;
+  /** This driver's own saved photos only. */
   saved: { section: PhotoSection; part: SidePart | null; url: string; path: string; mine: boolean }[];
 }
 

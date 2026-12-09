@@ -95,6 +95,12 @@ export function photoSaveError(saved: SlotCounts, adding: SlotCounts): string | 
 export const canDriverRemovePhoto = (takenBy: string | null | undefined, driverId: string, stage: PhotoStage, openStages: PhotoStage[]) =>
   !!takenBy && takenBy === driverId && openStages.includes(stage);
 
+/**
+ * On the no-login photo page a driver is shown only the photos they took themselves.
+ * Anyone else's count towards what is still needed but are never shown or linked.
+ */
+export const driverSeesPhoto = (takenBy: string | null | undefined, driverId: string) => !!takenBy && takenBy === driverId;
+
 export const driverPhotoPath = (orderId: string, stage: PhotoStage, section: PhotoSection, fileId: string, part?: SidePart | null) =>
   `${orderId}/${stage}/${section}/${part ? `${part}/` : ""}${fileId}.jpg`;
 
