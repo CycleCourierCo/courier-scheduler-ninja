@@ -64,11 +64,15 @@ export default function MessageCustomerDialog({
 }) {
   const queryClient = useQueryClient();
   const [kind, setKind] = useState<RecipientKind | null>(null);
+  const [historyKind, setHistoryKind] = useState<RecipientKind | "all" | null>(null);
   const [text, setText] = useState("");
   const [emailOnly, setEmailOnly] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
   const chosen = recipients.find((r) => r.kind === kind) ?? recipients[0] ?? null;
+  const activeHistoryKind = historyKind === "all"
+    ? "all"
+    : recipients.some((r) => r.kind === historyKind) ? historyKind : chosen?.kind ?? "all";
   const plan = chosen?.detailsKnown ? channelPlan(chosen, emailOnly) : null;
   const key = ["workshop-messages", inspectionId ?? null, orderId ?? null];
 
@@ -134,6 +138,11 @@ export default function MessageCustomerDialog({
     : noWay ? (emailOnly ? "There is no email address on file for this person." : "There is no mobile number or email address on file for this person.")
     : plan[0] === "whatsapp" ? (plan.includes("email") ? "Goes by WhatsApp. If the number isn't on WhatsApp, it is emailed instead." : "Goes by WhatsApp. There is no email address on file as a backup.")
     : emailOnly ? "Goes by email." : "No mobile number on file, so this goes by email.";
+  const allMessages = history.data ?? [];
+  const visibleMessages = activeHistoryKind === "all"
+    ? allMessages
+    : allMessages.filter((r) => r.recipient_kind === activeHistoryKind);
+  const historyRecipient = activeHistoryKind === "all" ? null : recipients.find((r) => r.kind === activeHistoryKind);
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!send.isPending) onOpenChange(o); }}>
@@ -158,7 +167,7 @@ export default function MessageCustomerDialog({
                         key={r.kind}
                         type="button"
                         aria-pressed={active}
-                        onClick={() => { setKind(r.kind); setProblem(null); }}
+                        onClick={() => { setKind(r.kind); setHistoryKind(r.kind); setProblem(null); }}
                         className={cn(
                           "min-h-12 rounded-md border px-3 py-2 text-left text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                           active ? "border-primary bg-primary/10" : "border-border hover:bg-accent",
@@ -209,17 +218,57 @@ export default function MessageCustomerDialog({
         )}
 
         <section aria-label="Messages about this bike" className="min-h-24 border-t pt-3">
-          <h3 className="mb-1 text-sm font-medium">Messages about this bike</h3>
-          <p className="mb-2 text-xs text-muted-foreground">Newest first. WhatsApp replies from the customer show here.</p>
+          <h3 className="mb-1 text-sm font-medium">
+            {historyRecipient ? `Conversation with ${historyRecipient.name || RECIPIENT_LABELS[historyRecipient.kind]}` : "Messages about this bike"}
+          </h3>
+          <p className="mb-3 text-xs text-muted-foreground">
+            {activeHistoryKind === "all" ? "Messages to every recipient, newest first." : "Only messages to and from this person, newest first."}
+          </p>
+          {recipients.length > 1 && (
+            <div className="mb-3 grid grid-cols-2 gap-2" aria-label="Filter messages by recipient">
+              <button
+                type="button"
+                aria-pressed={activeHistoryKind === "all"}
+                onClick={() => setHistoryKind("all")}
+                className={cn(
+                  "min-h-10 rounded-md border px-3 py-2 text-left text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  activeHistoryKind === "all" ? "border-primary bg-primary/10" : "border-border hover:bg-accent",
+                )}
+              >
+                All messages <span className="text-muted-foreground">({allMessages.length})</span>
+              </button>
+              {recipients.map((r) => {
+                const active = activeHistoryKind === r.kind;
+                const count = allMessages.filter((m) => m.recipient_kind === r.kind).length;
+                return (
+                  <button
+                    key={r.kind}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => { setHistoryKind(r.kind); setKind(r.kind); }}
+                    className={cn(
+                      "min-h-10 rounded-md border px-3 py-2 text-left text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      active ? "border-primary bg-primary/10" : "border-border hover:bg-accent",
+                    )}
+                  >
+                    <span className="block break-words">{RECIPIENT_LABELS[r.kind]} <span className="text-muted-foreground">({count})</span></span>
+                    <span className="block break-words font-normal text-muted-foreground">{r.name || "No name on file"}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
           {history.isPending && history.fetchStatus !== "idle" ? (
             <CardListSkeleton rows={2} label="Loading messages" />
           ) : history.isError ? (
             <TableError message="Couldn't load the messages about this bike." onRetry={() => history.refetch()} retrying={history.isFetching} />
-          ) : (history.data ?? []).length === 0 ? (
-            <p className="text-sm text-muted-foreground">Nothing has been sent yet.</p>
+          ) : visibleMessages.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              {activeHistoryKind === "all" ? "Nothing has been sent yet." : "No messages with this person yet."}
+            </p>
           ) : (
             <ul className="space-y-2">
-              {history.data!.map((r) => r.direction === "in" ? (
+              {visibleMessages.map((r) => r.direction === "in" ? (
                 <li key={r.id} className="mr-6 space-y-1 rounded-md border border-primary/40 bg-primary/10 px-3 py-2 text-sm">
                   <p className="flex flex-wrap items-center gap-x-1.5 text-xs font-medium">
                     <CornerDownLeft className="h-3 w-3" aria-hidden />
