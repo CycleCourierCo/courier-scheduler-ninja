@@ -389,7 +389,7 @@ const BicycleInspections = () => {
         <Clock className="h-4 w-4 shrink-0 text-muted-foreground" />
         <span className="font-medium">Completed: {completed}</span>
         <span className="font-medium">Pending: {pending}</span>
-        <span className="text-muted-foreground">{bikes.length} bike{bikes.length === 1 ? "" : "s"} · {inspectionOnly ? "Inspection: 15m per bike" : "Repair time"}</span>
+        <span className="text-muted-foreground">{bikes.length} bike{bikes.length === 1 ? "" : "s"} · {inspectionOnly ? "Inspection time" : "Repair time"}</span>
       </div>
     );
   };
