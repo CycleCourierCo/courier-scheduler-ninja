@@ -386,8 +386,8 @@ const BicycleInspections = () => {
     const completed = breakdown ? timeLabel(breakdown.completed) : "—";
     const pending = breakdown ? timeLabel(breakdown.pending) : "—";
     return compact ? (
-      <span className="basis-full min-w-0 whitespace-normal break-words text-left text-xs font-normal text-inherit opacity-90 sm:ml-1">
-        <span className="inline-block">Completed: {completed}</span>{" · "}<span className="inline-block">Pending: {pending}</span>
+      <span className="flex basis-full min-w-0 flex-wrap gap-x-3 gap-y-1 whitespace-normal break-words text-left text-xs font-normal text-inherit opacity-80 tabular-nums">
+        <span>Completed: {completed}</span><span>Pending: {pending}</span>
       </span>
     ) : (
       <div className="flex flex-wrap items-center gap-2 border-b py-3 text-sm">
@@ -3749,15 +3749,15 @@ const BicycleInspections = () => {
               </div>
             )}
             <div className="w-full">
-            <TabsList className="grid w-full min-w-0 grid-cols-1 gap-1 h-auto sm:flex sm:flex-wrap">
+            <TabsList className="grid h-auto w-full min-w-0 grid-cols-1 items-stretch gap-1 p-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" aria-label="Inspection stages">
               {canManageInspections && (
-                <TabsTrigger value="overdue" className="w-full min-w-0 min-h-12 flex-wrap whitespace-normal text-left justify-start sm:w-auto sm:justify-center flex items-center gap-x-2 gap-y-1">
+                <TabsTrigger value="overdue" className="flex min-h-12 w-full min-w-0 flex-wrap content-start items-center justify-start gap-x-2 gap-y-1 whitespace-normal px-3 py-3 text-left sm:min-h-20 data-[state=inactive]:hover:bg-muted">
                   Overdue
                   {overdueList.length > 0 && <Badge variant="destructive" className="ml-1">{overdueList.length}</Badge>}
                   {renderStageTime(overdueList, true)}
                 </TabsTrigger>
               )}
-              <TabsTrigger value="awaiting" className="w-full min-w-0 min-h-12 flex-wrap whitespace-normal text-left justify-start sm:w-auto sm:justify-center flex items-center gap-x-2 gap-y-1">
+              <TabsTrigger value="awaiting" className="flex min-h-12 w-full min-w-0 flex-wrap content-start items-center justify-start gap-x-2 gap-y-1 whitespace-normal px-3 py-3 text-left sm:min-h-20 data-[state=inactive]:hover:bg-muted">
                 Awaiting
                 {awaitingInspection.length > 0 && (
                   <Badge variant="secondary" className="ml-1">
@@ -3766,7 +3766,7 @@ const BicycleInspections = () => {
                 )}
                 {renderStageTime(awaitingInspection, true)}
                 </TabsTrigger>
-              <TabsTrigger value="collected" className="w-full min-w-0 min-h-12 flex-wrap whitespace-normal text-left justify-start sm:w-auto sm:justify-center flex items-center gap-x-2 gap-y-1">
+              <TabsTrigger value="collected" className="flex min-h-12 w-full min-w-0 flex-wrap content-start items-center justify-start gap-x-2 gap-y-1 whitespace-normal px-3 py-3 text-left sm:min-h-20 data-[state=inactive]:hover:bg-muted">
                 Collected
                 {collected.length > 0 && (
                   <Badge variant="secondary" className="ml-1">
@@ -3776,7 +3776,7 @@ const BicycleInspections = () => {
                 {renderStageTime(collected, true)}
                 </TabsTrigger>
               {canManageInspections && (
-                <TabsTrigger value="pricing" className="w-full min-w-0 min-h-12 flex-wrap whitespace-normal text-left justify-start sm:w-auto sm:justify-center flex items-center gap-x-2 gap-y-1">
+                <TabsTrigger value="pricing" className="flex min-h-12 w-full min-w-0 flex-wrap content-start items-center justify-start gap-x-2 gap-y-1 whitespace-normal px-3 py-3 text-left sm:min-h-20 data-[state=inactive]:hover:bg-muted">
                   Pricing
                   {awaitingPricing.length > 0 && (
                     <Badge variant="warning" className="ml-1">{awaitingPricing.length}</Badge>
@@ -3784,7 +3784,7 @@ const BicycleInspections = () => {
                   {renderStageTime(awaitingPricing, true)}
                 </TabsTrigger>
               )}
-              <TabsTrigger value="issues" className="w-full min-w-0 min-h-12 flex-wrap whitespace-normal text-left justify-start sm:w-auto sm:justify-center flex items-center gap-x-2 gap-y-1">
+              <TabsTrigger value="issues" className="flex min-h-12 w-full min-w-0 flex-wrap content-start items-center justify-start gap-x-2 gap-y-1 whitespace-normal px-3 py-3 text-left sm:min-h-20 data-[state=inactive]:hover:bg-muted">
                 Issues
                 {withIssues.length > 0 && (
                   <Badge variant="destructive" className="ml-1">
@@ -3794,7 +3794,7 @@ const BicycleInspections = () => {
                 {renderStageTime(withIssues, true)}
                 </TabsTrigger>
               {canManageInspections && (
-                <TabsTrigger value="repairs-declined" className="w-full min-w-0 min-h-12 flex-wrap whitespace-normal text-left justify-start sm:w-auto sm:justify-center flex items-center gap-x-2 gap-y-1">
+                <TabsTrigger value="repairs-declined" className="flex min-h-12 w-full min-w-0 flex-wrap content-start items-center justify-start gap-x-2 gap-y-1 whitespace-normal px-3 py-3 text-left sm:min-h-20 data-[state=inactive]:hover:bg-muted">
                   Repairs Declined
                   {repairsDeclined.length > 0 && (
                     <Badge variant="destructive" className="ml-1">{repairsDeclined.length}</Badge>
@@ -3803,7 +3803,7 @@ const BicycleInspections = () => {
                 </TabsTrigger>
               )}
               {canManageInspections && (
-                <TabsTrigger value="pending-receiver" className="w-full min-w-0 min-h-12 flex-wrap whitespace-normal text-left justify-start sm:w-auto sm:justify-center flex items-center gap-x-2 gap-y-1">
+                <TabsTrigger value="pending-receiver" className="flex min-h-12 w-full min-w-0 flex-wrap content-start items-center justify-start gap-x-2 gap-y-1 whitespace-normal px-3 py-3 text-left sm:min-h-20 data-[state=inactive]:hover:bg-muted">
                   Pending Receiver
                   {pendingReceiver.length > 0 && (
                     <Badge variant="warning" className="ml-1">{pendingReceiver.length}</Badge>
@@ -3811,21 +3811,21 @@ const BicycleInspections = () => {
                   {renderStageTime(pendingReceiver, true)}
                 </TabsTrigger>
               )}
-              <TabsTrigger value="awaiting-parts" className="w-full min-w-0 min-h-12 flex-wrap whitespace-normal text-left justify-start sm:w-auto sm:justify-center flex items-center gap-x-2 gap-y-1">
+              <TabsTrigger value="awaiting-parts" className="flex min-h-12 w-full min-w-0 flex-wrap content-start items-center justify-start gap-x-2 gap-y-1 whitespace-normal px-3 py-3 text-left sm:min-h-20 data-[state=inactive]:hover:bg-muted">
                 Awaiting Parts
                 {awaitingParts.length > 0 && (
                   <Badge variant="warning" className="ml-1">{awaitingParts.length}</Badge>
                 )}
                 {renderStageTime(awaitingParts, true)}
                 </TabsTrigger>
-              <TabsTrigger value="awaiting-repair" className="w-full min-w-0 min-h-12 flex-wrap whitespace-normal text-left justify-start sm:w-auto sm:justify-center flex items-center gap-x-2 gap-y-1">
+              <TabsTrigger value="awaiting-repair" className="flex min-h-12 w-full min-w-0 flex-wrap content-start items-center justify-start gap-x-2 gap-y-1 whitespace-normal px-3 py-3 text-left sm:min-h-20 data-[state=inactive]:hover:bg-muted">
                 Awaiting Repair
                 {awaitingRepair.length > 0 && (
                   <Badge variant="warning" className="ml-1">{awaitingRepair.length}</Badge>
                 )}
                 {renderStageTime(awaitingRepair, true)}
                 </TabsTrigger>
-              <TabsTrigger value="inspected-serviced" className="w-full min-w-0 min-h-12 flex-wrap whitespace-normal text-left justify-start sm:w-auto sm:justify-center flex items-center gap-x-2 gap-y-1">
+              <TabsTrigger value="inspected-serviced" className="flex min-h-12 w-full min-w-0 flex-wrap content-start items-center justify-start gap-x-2 gap-y-1 whitespace-normal px-3 py-3 text-left sm:min-h-20 data-[state=inactive]:hover:bg-muted">
                 Inspected &amp; Serviced
                 {inspectedAndServiced.length > 0 && (
                   <Badge variant="success" className="ml-1">
@@ -3835,7 +3835,7 @@ const BicycleInspections = () => {
                 {renderStageTime(inspectedAndServiced, true)}
                 </TabsTrigger>
               {canManageInspections && (
-                <TabsTrigger value="invoiced" className="w-full min-w-0 min-h-12 flex-wrap whitespace-normal text-left justify-start sm:w-auto sm:justify-center flex items-center gap-x-2 gap-y-1">
+                <TabsTrigger value="invoiced" className="flex min-h-12 w-full min-w-0 flex-wrap content-start items-center justify-start gap-x-2 gap-y-1 whitespace-normal px-3 py-3 text-left sm:min-h-20 data-[state=inactive]:hover:bg-muted">
                   Invoiced
                   {invoicedList.length > 0 && (
                     <Badge variant="secondary" className="ml-1">{invoicedList.length}</Badge>
@@ -3843,7 +3843,7 @@ const BicycleInspections = () => {
                   {renderStageTime(invoicedList, true)}
                 </TabsTrigger>
               )}
-              <TabsTrigger value="schedule" className="w-full min-w-0 min-h-12 flex-wrap whitespace-normal text-left justify-start sm:w-auto sm:justify-center flex items-center gap-x-2 gap-y-1">
+              <TabsTrigger value="schedule" className="flex min-h-12 w-full min-w-0 flex-wrap content-start items-center justify-start gap-x-2 gap-y-1 whitespace-normal px-3 py-3 text-left sm:min-h-20 data-[state=inactive]:hover:bg-muted">
                 Schedule
 
               </TabsTrigger>
