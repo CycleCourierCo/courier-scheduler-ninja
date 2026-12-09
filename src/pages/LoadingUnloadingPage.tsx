@@ -14,6 +14,7 @@ import { ScanToBaySection } from "@/components/loading/ScanToBaySection";
 import { LoadersListDialog } from "@/components/loading/LoadersListDialog";
 import { BikesInStorage } from "@/components/loading/BikesInStorage";
 import { useBayOverrideConfirm } from "@/components/loading/BayOverrideDialog";
+import { useDamageCheck } from "@/components/loading/DamageCheck";
 import { WronglyAllocatedSection } from "@/components/loading/WronglyAllocatedSection";
 import { overrideBaySlot, dismissMisallocated } from "@/lib/bayOverride";
 import { RemoveBikesDialog } from "@/components/loading/RemoveBikesDialog";
@@ -255,6 +256,7 @@ const LoadingUnloadingPage = () => {
   }, [orders, storageAllocations]);
 
   const { ask: askOverride, dialog: overrideDialog } = useBayOverrideConfirm();
+  const { ensure: ensureDamageCheck, dialog: damageDialog } = useDamageCheck();
 
   // Bay shows as taken: offer to override and move the old bike to "Wrongly allocated".
   const resolveOccupied = async (orderId: string, bay: string, position: number): Promise<boolean> => {
@@ -307,6 +309,14 @@ const LoadingUnloadingPage = () => {
   const allocateStorage = async (orderId: string, allocationsToMake: { bay: string; position: number; bikeIndex: number }[]): Promise<boolean> => {
     const order = orders.find(o => o.id === orderId);
     if (!order) return false;
+
+    // Scratches and damage are photographed (or "no damage" confirmed) before the bike goes into a bay.
+    const checked = await ensureDamageCheck({
+      orderId,
+      label: [order.sender?.name, [order.bikeBrand, order.bikeModel].filter(Boolean).join(" "), order.trackingNumber].filter(Boolean).join(" · "),
+      bikes: order.bikeQuantity || 1,
+    });
+    if (!checked) return false;
 
     // Check if any bay/position is already occupied
     for (const allocation of allocationsToMake) {
@@ -1173,6 +1183,7 @@ const LoadingUnloadingPage = () => {
 
         {/* Bay override confirmation — mounted at page level so it shows from every allocation path */}
         {overrideDialog}
+        {damageDialog}
 
         <BikeSearchSection
           orders={orders}

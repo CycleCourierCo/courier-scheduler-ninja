@@ -10,6 +10,7 @@ import { normaliseBayDetail, parseScannedRef } from "@/lib/labelScan";
 import BayScanner from "@/components/scan/BayScanner";
 import { useBayOverrideConfirm } from "@/components/loading/BayOverrideDialog";
 import { overrideBaySlot } from "@/lib/bayOverride";
+import { useDamageCheck } from "@/components/loading/DamageCheck";
 import { getCollectionPhotos } from "@/utils/collectionPhotos";
 
 /** Two-step allocation: scan the bike label, then the bay QR. Saves through label_scan_action. */
@@ -21,6 +22,7 @@ export function ScanToBaySection({ onSaved }: { onSaved?: () => void }) {
   const [saving, setSaving] = useState(false);
   const busy = useRef(false);
   const { ask: askOverride, dialog } = useBayOverrideConfirm();
+  const { ensure: ensureDamageCheck, dialog: damageDialog } = useDamageCheck();
 
   const pickBike = async (raw: string) => {
     const ref = parseScannedRef(raw);
@@ -41,6 +43,8 @@ export function ScanToBaySection({ onSaved }: { onSaved?: () => void }) {
     if (!bike) return;
     const bay = normaliseBayDetail(rawBay);
     if (!bay) { toast.error("Bay not recognised — use a letter and slot, e.g. B2"); return; }
+    const checked = await ensureDamageCheck({ orderId: bike.id, label: [bike.name, [bike.brand, bike.model].filter(Boolean).join(" "), bike.ref].filter(Boolean).join(" · "), bikes: bike.qty });
+    if (!checked) return;
     setSaving(true);
     let { data, error } = await supabase.rpc("label_scan_action" as any, { p_order_id: bike.id, p_action: "bay", p_detail: bay });
     if (error && /already occupied/i.test(error.message)) {
@@ -68,6 +72,7 @@ export function ScanToBaySection({ onSaved }: { onSaved?: () => void }) {
   return (
     <Card>
       {dialog}
+      {damageDialog}
       <CardHeader><CardTitle className="flex items-center gap-2"><QrCode className="h-5 w-5" />Scan to bay</CardTitle></CardHeader>
       <CardContent className="mx-auto max-w-md space-y-3">
         <ol className="flex gap-2 text-xs">
