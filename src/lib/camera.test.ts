@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lensRank, rearCameras } from "./camera";
+import { cameraVideoSize, lensRank, rearCameras, visibleCameraCrop } from "./camera";
 
 const cam = (label: string, deviceId = label) => ({ kind: "videoinput", deviceId, label });
 
@@ -21,5 +21,20 @@ describe("rear camera choice", () => {
   });
   it("ignores microphones and keeps unlabelled cameras", () => {
     expect(rearCameras([{ kind: "audioinput", deviceId: "m", label: "" }, { kind: "videoinput", deviceId: "v", label: "" }])).toEqual([{ deviceId: "v", label: "" }]);
+  });
+});
+
+describe("phone camera framing", () => {
+  it("requests a portrait sensor shape while the phone is upright", () => {
+    expect(cameraVideoSize(true, true)).toEqual({ width: { ideal: 1080 }, height: { ideal: 1920 } });
+  });
+  it("requests a landscape sensor shape when the phone is sideways", () => {
+    expect(cameraVideoSize(true, false)).toEqual({ width: { ideal: 1920 }, height: { ideal: 1080 } });
+  });
+  it("crops a landscape stream to the centre of a portrait preview", () => {
+    expect(visibleCameraCrop(1920, 1080, 390, 600)).toEqual({ x: 609, y: 0, width: 702, height: 1080 });
+  });
+  it("uses the whole frame when stream and preview have the same shape", () => {
+    expect(visibleCameraCrop(1080, 1920, 360, 640)).toEqual({ x: 0, y: 0, width: 1080, height: 1920 });
   });
 });

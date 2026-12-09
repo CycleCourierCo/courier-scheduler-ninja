@@ -30,10 +30,26 @@ export const saveCameraId = (id: string) => { try { localStorage.setItem(KEY, id
 
 const stop = (s: MediaStream) => s.getTracks().forEach((t) => t.stop());
 
+/** Ask for a sensor shape that matches the phone, rather than forcing portrait phones into landscape. */
+export function cameraVideoSize(hd: boolean | undefined, portrait: boolean): MediaTrackConstraints {
+  if (!hd) return {};
+  return portrait
+    ? { width: { ideal: 1080 }, height: { ideal: 1920 } }
+    : { width: { ideal: 1920 }, height: { ideal: 1080 } };
+}
+
+/** Source rectangle visible through an object-cover camera preview; photos crop to this same frame. */
+export function visibleCameraCrop(videoWidth: number, videoHeight: number, viewWidth: number, viewHeight: number) {
+  const scale = Math.max(viewWidth / videoWidth, viewHeight / videoHeight);
+  const width = Math.min(videoWidth, viewWidth / scale);
+  const height = Math.min(videoHeight, viewHeight / scale);
+  return { x: (videoWidth - width) / 2, y: (videoHeight - height) / 2, width, height };
+}
+
 /** Opens the rear camera on the main lens (or the one the person chose) with continuous autofocus. */
-export async function openRearCamera(opts: { deviceId?: string | null; hd?: boolean } = {}) {
+export async function openRearCamera(opts: { deviceId?: string | null; hd?: boolean; portrait?: boolean } = {}) {
   if (!navigator.mediaDevices?.getUserMedia) throw new Error("no camera");
-  const size = opts.hd ? { width: { ideal: 1920 }, height: { ideal: 1080 } } : {};
+  const size = cameraVideoSize(opts.hd, opts.portrait ?? window.innerHeight >= window.innerWidth);
   const open = (video: MediaTrackConstraints) => navigator.mediaDevices.getUserMedia({ audio: false, video: { ...video, ...size } });
   const byDefault = () => open({ facingMode: { ideal: "environment" } });
   let stream: MediaStream;

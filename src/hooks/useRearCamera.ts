@@ -9,6 +9,7 @@ export type RearCamera = {
 /** Runs the rear camera in `video` while `on`: main lens, autofocus, tap to focus, 2× zoom, lens switch. */
 export function useRearCamera(on: boolean, video: RefObject<HTMLVideoElement>, opts: { hd?: boolean; onFail?: () => void } = {}): RearCamera {
   const [deviceId, setDeviceId] = useState<string | null>(savedCameraId);
+  const [portrait, setPortrait] = useState(() => window.innerHeight >= window.innerWidth);
   const [ready, setReady] = useState(false);
   const [cameras, setCameras] = useState<CameraInfo[]>([]);
   const [zoom, setZoom] = useState<{ min: number; max: number } | null>(null);
@@ -20,11 +21,23 @@ export function useRearCamera(on: boolean, video: RefObject<HTMLVideoElement>, o
 
   useEffect(() => {
     if (!on) return;
+    const resize = () => setPortrait(window.innerHeight >= window.innerWidth);
+    window.addEventListener("resize", resize);
+    window.addEventListener("orientationchange", resize);
+    resize();
+    return () => {
+      window.removeEventListener("resize", resize);
+      window.removeEventListener("orientationchange", resize);
+    };
+  }, [on]);
+
+  useEffect(() => {
+    if (!on) return;
     let stream: MediaStream | null = null; let stopped = false;
     setReady(false); setZoomed(false);
     (async () => {
       try {
-        const cam = await openRearCamera({ deviceId, hd: opts.hd });
+        const cam = await openRearCamera({ deviceId, hd: opts.hd, portrait });
         stream = cam.stream;
         if (stopped || !video.current) { stream.getTracks().forEach((t) => t.stop()); return; }
         track.current = cam.track; current.current = cam.deviceId;
@@ -37,7 +50,7 @@ export function useRearCamera(on: boolean, video: RefObject<HTMLVideoElement>, o
     })();
     return () => { stopped = true; track.current = null; stream?.getTracks().forEach((t) => t.stop()); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [on, deviceId]);
+  }, [on, deviceId, portrait]);
 
   const apply = (c: Record<string, unknown>) => track.current?.applyConstraints({ advanced: [c as any] }).catch(() => {});
 
