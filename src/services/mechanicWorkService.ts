@@ -1,4 +1,5 @@
 import { supabase } from '@/integrations/supabase/client';
+import { mechanicJobMinutes } from '@/lib/mechanicJobTime';
 
 /**
  * Standard assumed minutes per task. Actual per-job start/finish times are not
@@ -124,8 +125,9 @@ export async function getMechanicWorkByDate(
     const day = londonDate(iso);
     if (!wanted.has(day)) return;
     if (!result[day]) result[day] = { items: [], totalMinutes: 0 };
-    result[day].items.push(item);
-    result[day].totalMinutes += item.minutes;
+    const timedItem = { ...item, minutes: mechanicJobMinutes(item.minutes, iso) };
+    result[day].items.push(timedItem);
+    result[day].totalMinutes += timedItem.minutes;
   };
 
   for (const r of (inspectionsRes.data || []) as any[]) {
@@ -174,8 +176,9 @@ export async function getMechanicWorkByDate(
 }
 
 export function formatMinutes(minutes: number): string {
-  const h = Math.floor(minutes / 60);
-  const m = Math.round(minutes % 60);
+  const rounded = Math.round(minutes);
+  const h = Math.floor(rounded / 60);
+  const m = rounded % 60;
   if (h && m) return `${h}h ${m}m`;
   if (h) return `${h}h`;
   return `${m}m`;

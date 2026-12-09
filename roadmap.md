@@ -1,5 +1,7 @@
 # Roadmap
 
+- [x] Collected bikes: 15 minutes each for inspection; mechanic timeslip and clock work estimates minus 20% from 9 December 2026, keeping earlier work and pay unchanged; 12 tests and preview build pass. Signed-in display remains blocked by external authentication.
+
 - [x] Workshop board: repair times minus 20%, bike totals and stage totals; six calculation tests pass and preview build passes; prices and schedule unchanged.
 - [ ] Workshop repair-time signed-in display check — external unmanaged authentication prevents a staff session.
 

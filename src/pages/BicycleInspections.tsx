@@ -376,14 +376,15 @@ const BicycleInspections = () => {
     time.unknown ? `${formatRepairMinutes(time.minutes)} + ${time.unknown} unestimated` : formatRepairMinutes(time.minutes);
   const renderStageTime = (bikes: any[], compact = false) => {
     if (!canManageInspections) return null;
-    const label = timeReady ? timeLabel(stageRepairTime(bikes, minutesByRepair, repairHourlyRate)) : "—";
+    const inspectionOnly = bikes.every((bike) => !bike.inspection?.status || bike.inspection.status === "pending");
+    const label = timeReady || inspectionOnly ? timeLabel(stageRepairTime(bikes, minutesByRepair, repairHourlyRate)) : "—";
     return compact ? (
-      <span className="ml-auto shrink-0 text-xs text-muted-foreground sm:ml-1" title="Total repair time (20% reduction)">{label}</span>
+      <span className="ml-auto shrink-0 text-xs text-muted-foreground sm:ml-1" title={inspectionOnly ? "Inspection time: 15 minutes per bike" : "Total repair time (20% reduction)"}>{label}</span>
     ) : (
       <div className="flex flex-wrap items-center gap-2 border-b py-3 text-sm">
         <Clock className="h-4 w-4 shrink-0 text-muted-foreground" />
         <span className="font-medium">Stage total: {label}</span>
-        <span className="text-muted-foreground">{bikes.length} bike{bikes.length === 1 ? "" : "s"} · Repair time −20%</span>
+        <span className="text-muted-foreground">{bikes.length} bike{bikes.length === 1 ? "" : "s"} · {inspectionOnly ? "Inspection: 15m per bike" : "Repair time −20%"}</span>
       </div>
     );
   };
@@ -2178,7 +2179,7 @@ const BicycleInspections = () => {
               {canManageInspections && (
                 <Badge variant="outline" className="max-w-full whitespace-normal">
                   <Clock className="mr-1 h-3 w-3 shrink-0" />
-                  Total repair time: {timeReady ? timeLabel(bikeRepairTime(orderIssues, inspection?.status, minutesByRepair, repairHourlyRate)) : "—"}
+                  {!inspection?.status || inspection.status === "pending" ? "Inspection time: 15m" : `Total repair time: ${timeReady ? timeLabel(bikeRepairTime(orderIssues, inspection?.status, minutesByRepair, repairHourlyRate)) : "—"}`}
                 </Badge>
               )}
               {canManageInspections && (() => {

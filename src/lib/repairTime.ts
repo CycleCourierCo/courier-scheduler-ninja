@@ -21,6 +21,7 @@ export function repairMinutes(issue: TimedRepair, catalogue: ReadonlyMap<string,
 }
 
 export function bikeRepairTime(issues: TimedRepair[], stage: string | undefined, catalogue: ReadonlyMap<string, number>, hourlyRate: number): RepairTimeTotal {
+  if (!stage || stage === "pending") return { minutes: 15, unknown: 0 };
   const quoted = ["pending", "awaiting_pricing", "issues_found", "pending_receiver_approval"].includes(stage ?? "pending");
   const declined = stage === "repairs_declined";
   return issues.reduce<RepairTimeTotal>((total, issue) => {

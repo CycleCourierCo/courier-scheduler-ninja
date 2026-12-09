@@ -3,6 +3,10 @@ import { bikeRepairTime, repairMinutes, stageRepairTime } from "./repairTime";
 
 const catalogue = new Map([["pads", 30], ["chain", 45], ["service", 60]]);
 describe("workshop repair time", () => {
+  it("allows 15 minutes per bike awaiting inspection", () => {
+    expect(bikeRepairTime([], "pending", catalogue, 75)).toEqual({ minutes: 15, unknown: 0 });
+    expect(stageRepairTime([{ issues: [] }, { inspection: { status: "pending" }, issues: [] }], catalogue, 75)).toEqual({ minutes: 30, unknown: 0 });
+  });
   it("reduces each catalogue repair by 20 percent", () => {
     expect(["pads", "chain", "service"].map(repair_id => repairMinutes({ repair_id, status: "approved" }, catalogue, 75))).toEqual([24, 36, 48]);
   });
