@@ -2991,7 +2991,7 @@ const BicycleInspections = () => {
                           <Button
                             size="sm"
                             variant="ghost"
-                            aria-label={`Undo approval for ${issue.description || "this repair"}`}
+                            aria-label={`Undo approval for ${issue.issue_description || "this repair"}`}
                             onClick={() => undoCustomerApprovalMutation.mutate(issue.id)}
                             disabled={undoCustomerApprovalMutation.isPending}
                           >
