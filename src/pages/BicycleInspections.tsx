@@ -104,6 +104,7 @@ import InspectionFilters, {
 } from "@/components/inspections/InspectionFilters";
 import { uuid } from "@/lib/uuid";
 import { useWorkshopSettings } from "@/lib/labourPricing";
+import { customerApproval } from "@/lib/repairApproval";
 import { bikeRepairTime, repairMinutes, stageRepairTimeBreakdown, formatRepairMinutes } from "@/lib/repairTime";
 import { getWorkshopOverdue, DEFAULT_OVERDUE_LIMITS, STAGE_LABELS, type OverdueLimits } from "@/utils/workshopOverdue";
 
@@ -1903,6 +1904,7 @@ const BicycleInspections = () => {
     const receiverApprovedCount = orderIssues.filter(
       (i: any) => i.billing_party === "receiver"
     ).length;
+    const customerApprovedCount = orderIssues.filter((i: any) => customerApproval(i)).length;
     const lastOfferedAt = orderIssues.reduce(
       (latest: string | null, i: any) =>
         i.offered_to_receiver_at && (!latest || i.offered_to_receiver_at > latest)
@@ -2292,6 +2294,11 @@ const BicycleInspections = () => {
               <Badge variant="destructive">
                 Declined: {declinedCount}
               </Badge>
+              {customerApprovedCount > 0 && (
+                <Badge variant="inspection">
+                  Customer approved: {customerApprovedCount}
+                </Badge>
+              )}
               {receiverApprovedCount > 0 && (
                 <Badge variant="inspection">
                   Receiver approved: {receiverApprovedCount}
@@ -2911,6 +2918,24 @@ const BicycleInspections = () => {
                       </Button>
                     </div>
                   )}
+
+                  {/* Approved by the account that booked */}
+                  {(() => {
+                    const approval = customerApproval(issue as any);
+                    if (!approval) return null;
+                    return (
+                      <div className="mt-3 flex flex-wrap items-center gap-2">
+                        <Badge variant="inspection" className="max-w-full whitespace-normal">
+                          Approved by customer{approval.by === "staff" ? " (recorded by staff)" : ""}
+                          {approval.at && (
+                            <span className="ml-1 font-normal">
+                              {new Date(approval.at).toLocaleString("en-GB", { timeZone: "Europe/London" })}
+                            </span>
+                          )}
+                        </Badge>
+                      </div>
+                    );
+                  })()}
 
                   {/* Receiver-funded repairs */}
                   {(issue as any).billing_party === "receiver" && (

@@ -6,3 +6,4 @@
 - Workshop shift day (mechanic_timeslips.date) is set by a database trigger from clock_in_at in Europe/London on every write — timeslip grouping and the payroll week must follow an edited clock-in, so never set date from the browser.
 - Workshop board repair estimates use repairTime.ts for repair, bike and stage totals; stage breakdowns separate repaired/resolved work from pending eligible work and exclude declined repairs — shared arithmetic prevents totals drifting without altering prices or scheduling.
 - Mechanic clock and timeslip job estimates apply mechanicJobTime.ts at work aggregation by completion day — one dated adjustment preserves historical estimates and leaves clocked pay untouched.
+- "Approved by customer" badges come only from repairApproval.ts (booking-account approval vs staff-recorded; receiver-paid excluded) — card badge and count must agree.
