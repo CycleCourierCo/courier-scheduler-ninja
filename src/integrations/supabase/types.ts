@@ -4850,10 +4850,14 @@ export type Database = {
           item_type: string
           order_id: string
           photo_path: string | null
+          posted_tracking: string | null
           reporter_email: string | null
           reporter_name: string | null
           reporter_phone: string | null
           source: string
+          stage: string
+          stage_changed_at: string
+          stage_changed_by: string | null
           updated_at: string
         }
         ComputedFields: never
@@ -4869,10 +4873,14 @@ export type Database = {
           item_type?: string
           order_id: string
           photo_path?: string | null
+          posted_tracking?: string | null
           reporter_email?: string | null
           reporter_name?: string | null
           reporter_phone?: string | null
           source?: string
+          stage?: string
+          stage_changed_at?: string
+          stage_changed_by?: string | null
           updated_at?: string
         }
         Update: {
@@ -4887,10 +4895,14 @@ export type Database = {
           item_type?: string
           order_id?: string
           photo_path?: string | null
+          posted_tracking?: string | null
           reporter_email?: string | null
           reporter_name?: string | null
           reporter_phone?: string | null
           source?: string
+          stage?: string
+          stage_changed_at?: string
+          stage_changed_by?: string | null
           updated_at?: string
         }
         Relationships: [

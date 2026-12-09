@@ -1,5 +1,12 @@
 # Roadmap
 
+- [x] Workshop stage times: show completed and pending estimates separately across all bikes currently in each stage; collected inspections remain pending at 15 minutes per bike, and declined work is excluded from both figures.
+
+- [x] Collected bikes: 15 minutes each for inspection; mechanic timeslip and clock work estimates minus 20% from 9 December 2026, keeping earlier work and pay unchanged; 12 tests and preview build pass. Signed-in display remains blocked by external authentication.
+
+- [x] Workshop board: repair times minus 20%, bike totals and stage totals; six calculation tests pass and preview build passes; prices and schedule unchanged.
+- [ ] Workshop repair-time signed-in display check — external unmanaged authentication prevents a staff session.
+
 - [x] Rename training marks to Driver Training across timeslips, payroll and new QuickBooks bills; normal driver slips and existing bills unchanged. Payroll deployed; 14 tests and build pass. Signed-in timeslip/payroll display cannot be verified on the external backend.
 
 - [x] Training slips: copy stops, jobs, locations and Google Maps links on creation/refresh; backfill existing slips without changing vehicle, saved route, pay or bill. Database readback verified; signed-in UI check unavailable on the external backend.

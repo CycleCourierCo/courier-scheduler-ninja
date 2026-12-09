@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { InlinePicker } from "@/components/ui/inline-picker";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -137,15 +137,16 @@ const PayrollDialog: React.FC<Props> = ({ open, onOpenChange }) => {
             <div className="grid gap-3 sm:grid-cols-2">
               {(["driver", "mechanic"] as const).map((kind) => (
                 <div key={kind}>
-                  <Label>{kind === "driver" ? "Driver pay account" : "Workshop pay account"}</Label>
-                  <Select value={draft[`${kind}_account_id`] ?? undefined} onValueChange={(v) => setAccount(kind, v)}>
-                    <SelectTrigger aria-label={kind === "driver" ? "Driver pay account" : "Workshop pay account"}>
-                      <SelectValue placeholder={accounts ? "Choose an account" : draft[`${kind}_account_name`] || "Loading accounts…"} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {(accounts || []).map((a) => <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
+                  <Label htmlFor={`payroll-${kind}-account`}>{kind === "driver" ? "Driver pay account" : "Workshop pay account"}</Label>
+                  <InlinePicker
+                    id={`payroll-${kind}-account`}
+                    ariaLabel={kind === "driver" ? "Driver pay account" : "Workshop pay account"}
+                    value={draft[`${kind}_account_id`] ?? ""}
+                    onChange={(v) => setAccount(kind, v)}
+                    options={(accounts || []).map((a) => ({ value: a.id, label: a.name }))}
+                    placeholder={accounts ? "Choose an account" : draft[`${kind}_account_name`] || "Loading accounts…"}
+                    searchPlaceholder="Search accounts…"
+                  />
                 </div>
               ))}
             </div>
@@ -196,8 +197,8 @@ const PayrollDialog: React.FC<Props> = ({ open, onOpenChange }) => {
                 <table className="w-full text-sm">
                   <thead className="bg-muted text-left text-xs text-muted-foreground">
                     <tr>
-                      <th className="p-2">Name</th><th className="p-2 text-right">Days</th><th className="p-2 text-right">Hours</th>
-                      <th className="p-2 text-right">Miles</th><th className="p-2 text-right">Bills</th><th className="p-2 text-right">To pay</th>
+                      <th className="p-2">Name</th><th className="hidden p-2 text-right sm:table-cell">Days</th><th className="p-2 text-right">Hours</th>
+                      <th className="hidden p-2 text-right sm:table-cell">Miles</th><th className="p-2 text-right">Bills</th><th className="p-2 text-right">To pay</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -206,20 +207,20 @@ const PayrollDialog: React.FC<Props> = ({ open, onOpenChange }) => {
                         <td className="p-2 font-medium">
                           {r.name}
                           {r.training_days > 0 && (
-                            <span className="ml-2 text-xs font-normal text-muted-foreground">
+                            <span className="block text-xs font-normal text-muted-foreground sm:ml-2 sm:inline">
                               incl. {r.training_days} driver training day{r.training_days === 1 ? "" : "s"}
                             </span>
                           )}
                         </td>
-                        <td className="p-2 text-right tabular-nums">{r.days}</td>
+                        <td className="hidden p-2 text-right tabular-nums sm:table-cell">{r.days}</td>
                         <td className="p-2 text-right tabular-nums">{r.hours.toFixed(2)}</td>
-                        <td className="p-2 text-right tabular-nums">{r.miles ? r.miles.toFixed(0) : "—"}</td>
+                        <td className="hidden p-2 text-right tabular-nums sm:table-cell">{r.miles ? r.miles.toFixed(0) : "—"}</td>
                         <td className="p-2 text-right tabular-nums">{r.billed}/{r.slips}</td>
                         <td className="p-2 text-right font-semibold tabular-nums">{money(r.total)}</td>
                       </tr>
                     ))}
                     <tr className="border-t bg-muted/50 font-semibold">
-                      <td className="p-2" colSpan={4}>Total</td>
+                      <td className="p-2">Total</td><td className="hidden sm:table-cell" /><td /><td className="hidden sm:table-cell" />
                       <td className="p-2 text-right tabular-nums">{summary.billed}/{summary.slips}</td>
                       <td className="p-2 text-right tabular-nums">{money(summary.grand_total)}</td>
                     </tr>

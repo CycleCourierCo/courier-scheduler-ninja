@@ -2,13 +2,21 @@ import { describe, expect, it, vi } from "vitest";
 const single = vi.fn().mockResolvedValue({ data: { id: "item-1" }, error: null });
 const update = vi.fn(() => ({ eq: vi.fn(() => ({ select: vi.fn(() => ({ single })) })) }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: vi.fn(() => ({ update })) } }));
-import { setLocationCheck, validateItemPhoto } from "./lostFoundService";
+import { setLocationCheck, stageChangeError, validateItemPhoto, LOST_FOUND_STAGES } from "./lostFoundService";
 import { APP_ROUTES } from "@/config/routes";
 
 describe("Lost and Found", () => {
-  it("allows customer-service agents by default, not customers", () => {
+  it("allows customer-service agents and loaders by default, not customers", () => {
     const route = APP_ROUTES.find(r => r.path === "/lost-and-found");
-    expect(route?.defaultRoles).toEqual(["cs_agent"]);
+    expect(route?.defaultRoles).toEqual(["cs_agent", "loader"]);
+  });
+  it("has the five stages in order", () => {
+    expect(LOST_FOUND_STAGES.map(s => s.key)).toEqual(["lost", "looked", "found", "posted", "compensating"]);
+  });
+  it("only allows Posted with a tracking number", () => {
+    expect(stageChangeError("posted", "  ")).toBeTruthy();
+    expect(stageChangeError("posted", "RM123456789GB")).toBeNull();
+    expect(stageChangeError("compensating", null)).toBeNull();
   });
   it("records the collection van check independently", async () => {
     await setLocationCheck("item-1", "collection_van_checked", true);
