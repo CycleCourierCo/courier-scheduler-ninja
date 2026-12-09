@@ -10077,10 +10077,6 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: boolean
       }
-      mark_workshop_replies_read: {
-        Args: { p_inspection_id: string; p_order_id: string }
-        Returns: number
-      }
       my_overdue_invoices: {
         Args: Record<PropertyKey, never>
         Returns: {
