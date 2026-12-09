@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Camera, CheckCircle2, Loader2, RotateCw, ScanLine, X } from "lucide-react";
+import BrandLogo from "@/components/BrandLogo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -40,6 +41,7 @@ export default function DriverPhotos() {
 
   return (
     <main className="mx-auto min-h-dvh w-full max-w-md bg-background px-4 py-5 text-foreground">
+      <BrandLogo compact withWordmark className="mb-5" />
       {!pin ? (
         <PinForm onDone={signIn} />
       ) : (
