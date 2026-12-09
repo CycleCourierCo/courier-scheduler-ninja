@@ -104,7 +104,7 @@ import InspectionFilters, {
 } from "@/components/inspections/InspectionFilters";
 import { uuid } from "@/lib/uuid";
 import { useWorkshopSettings } from "@/lib/labourPricing";
-import { bikeRepairTime, repairMinutes, stageRepairTime, formatRepairMinutes } from "@/lib/repairTime";
+import { bikeRepairTime, repairMinutes, stageRepairTimeBreakdown, formatRepairMinutes } from "@/lib/repairTime";
 import { getWorkshopOverdue, DEFAULT_OVERDUE_LIMITS, STAGE_LABELS, type OverdueLimits } from "@/utils/workshopOverdue";
 
 // (workshop settings/labour pricing consumed inside RepairPicker)
@@ -377,13 +377,18 @@ const BicycleInspections = () => {
   const renderStageTime = (bikes: any[], compact = false) => {
     if (!canManageInspections) return null;
     const inspectionOnly = bikes.every((bike) => !bike.inspection?.status || bike.inspection.status === "pending");
-    const label = timeReady || inspectionOnly ? timeLabel(stageRepairTime(bikes, minutesByRepair, repairHourlyRate)) : "—";
+    const breakdown = timeReady || inspectionOnly ? stageRepairTimeBreakdown(bikes, minutesByRepair, repairHourlyRate) : null;
+    const completed = breakdown ? timeLabel(breakdown.completed) : "—";
+    const pending = breakdown ? timeLabel(breakdown.pending) : "—";
     return compact ? (
-      <span className="basis-full min-w-0 whitespace-normal break-words text-left text-xs font-normal text-inherit opacity-90 sm:basis-auto sm:ml-1" title={inspectionOnly ? "Inspection time: 15 minutes per bike" : "Total repair time"}>{label}</span>
+      <span className="basis-full min-w-0 whitespace-normal break-words text-left text-xs font-normal text-inherit opacity-90 sm:ml-1">
+        <span className="inline-block">Completed: {completed}</span>{" · "}<span className="inline-block">Pending: {pending}</span>
+      </span>
     ) : (
       <div className="flex flex-wrap items-center gap-2 border-b py-3 text-sm">
         <Clock className="h-4 w-4 shrink-0 text-muted-foreground" />
-        <span className="font-medium">Stage total: {label}</span>
+        <span className="font-medium">Completed: {completed}</span>
+        <span className="font-medium">Pending: {pending}</span>
         <span className="text-muted-foreground">{bikes.length} bike{bikes.length === 1 ? "" : "s"} · {inspectionOnly ? "Inspection: 15m per bike" : "Repair time"}</span>
       </div>
     );

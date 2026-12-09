@@ -1,8 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { bikeRepairTime, repairMinutes, stageRepairTime } from "./repairTime";
+import { bikeRepairTime, repairMinutes, stageRepairTime, stageRepairTimeBreakdown } from "./repairTime";
 
 const catalogue = new Map([["pads", 30], ["chain", 45], ["service", 60]]);
 describe("workshop repair time", () => {
+  it("separates completed repairs from pending work across all bikes in a stage", () => {
+    expect(stageRepairTimeBreakdown([
+      { inspection: { status: "awaiting_repair" }, issues: [{ repair_id: "pads", status: "approved" }, { repair_id: "chain", status: "repaired" }] },
+      { inspection: { status: "awaiting_repair" }, issues: [{ repair_id: "service", status: "resolved" }, { repair_id: "service", status: "declined" }, { repair_id: "pads", status: "pending" }] },
+    ], catalogue, 75)).toEqual({ completed: { minutes: 84, unknown: 0 }, pending: { minutes: 24, unknown: 0 } });
+  });
+  it("counts collected inspection time as pending, not completed", () => {
+    expect(stageRepairTimeBreakdown([{ issues: [] }, { inspection: { status: "pending" }, issues: [] }], catalogue, 75)).toEqual({ completed: { minutes: 0, unknown: 0 }, pending: { minutes: 30, unknown: 0 } });
+  });
+  it("keeps quoted repairs pending and excludes declined work", () => {
+    expect(stageRepairTimeBreakdown([{ inspection: { status: "awaiting_pricing" }, issues: [{ repair_id: "pads", status: "pending" }, { repair_id: "chain", status: "repaired" }, { repair_id: "service", status: "declined" }] }], catalogue, 75)).toEqual({ completed: { minutes: 36, unknown: 0 }, pending: { minutes: 24, unknown: 0 } });
+    expect(stageRepairTimeBreakdown([{ inspection: { status: "repairs_declined" }, issues: [{ repair_id: "service", status: "declined" }] }], catalogue, 75)).toEqual({ completed: { minutes: 0, unknown: 0 }, pending: { minutes: 0, unknown: 0 } });
+  });
+  it("tracks unestimated completed and pending repairs separately", () => {
+    expect(stageRepairTimeBreakdown([{ inspection: { status: "awaiting_repair" }, issues: [{ status: "approved" }, { status: "repaired" }] }], catalogue, 75)).toEqual({ completed: { minutes: 0, unknown: 1 }, pending: { minutes: 0, unknown: 1 } });
+  });
   it("allows 15 minutes per bike awaiting inspection", () => {
     expect(bikeRepairTime([], "pending", catalogue, 75)).toEqual({ minutes: 15, unknown: 0 });
     expect(stageRepairTime([{ issues: [] }, { inspection: { status: "pending" }, issues: [] }], catalogue, 75)).toEqual({ minutes: 30, unknown: 0 });

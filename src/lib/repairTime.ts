@@ -9,6 +9,17 @@ export interface RepairTimeTotal {
   unknown: number;
 }
 
+export interface RepairTimeBreakdown {
+  completed: RepairTimeTotal;
+  pending: RepairTimeTotal;
+}
+
+function includesRepair(issue: TimedRepair, stage: string): boolean {
+  if (stage === "repairs_declined") return issue.status === "declined";
+  if (["awaiting_pricing", "issues_found", "pending_receiver_approval"].includes(stage)) return issue.status !== "declined";
+  return ["approved", "resolved", "repaired"].includes(issue.status);
+}
+
 // Keep fractions until formatting so per-bike and stage sums remain consistent.
 export function repairMinutes(issue: TimedRepair, catalogue: ReadonlyMap<string, number>, hourlyRate: number): number | null {
   const standard = issue.repair_id ? catalogue.get(issue.repair_id) : undefined;
@@ -22,14 +33,30 @@ export function repairMinutes(issue: TimedRepair, catalogue: ReadonlyMap<string,
 
 export function bikeRepairTime(issues: TimedRepair[], stage: string | undefined, catalogue: ReadonlyMap<string, number>, hourlyRate: number): RepairTimeTotal {
   if (!stage || stage === "pending") return { minutes: 15, unknown: 0 };
-  const quoted = ["pending", "awaiting_pricing", "issues_found", "pending_receiver_approval"].includes(stage ?? "pending");
-  const declined = stage === "repairs_declined";
   return issues.reduce<RepairTimeTotal>((total, issue) => {
-    const included = declined ? issue.status === "declined" : quoted ? issue.status !== "declined" : ["approved", "resolved", "repaired"].includes(issue.status);
-    if (!included) return total;
+    if (!includesRepair(issue, stage)) return total;
     const minutes = repairMinutes(issue, catalogue, hourlyRate);
     return { minutes: total.minutes + (minutes ?? 0), unknown: total.unknown + (minutes == null ? 1 : 0) };
   }, { minutes: 0, unknown: 0 });
+}
+
+export function stageRepairTimeBreakdown(bikes: { issues?: TimedRepair[]; inspection?: { status?: string } | null }[], catalogue: ReadonlyMap<string, number>, hourlyRate: number): RepairTimeBreakdown {
+  const result: RepairTimeBreakdown = { completed: { minutes: 0, unknown: 0 }, pending: { minutes: 0, unknown: 0 } };
+  for (const bike of bikes) {
+    const stage = bike.inspection?.status;
+    if (!stage || stage === "pending") {
+      result.pending.minutes += 15;
+      continue;
+    }
+    for (const issue of bike.issues ?? []) {
+      if (!includesRepair(issue, stage) || issue.status === "declined") continue;
+      const bucket = ["resolved", "repaired"].includes(issue.status) ? result.completed : result.pending;
+      const minutes = repairMinutes(issue, catalogue, hourlyRate);
+      bucket.minutes += minutes ?? 0;
+      bucket.unknown += minutes == null ? 1 : 0;
+    }
+  }
+  return result;
 }
 
 export function stageRepairTime(bikes: { issues?: TimedRepair[]; inspection?: { status?: string } | null }[], catalogue: ReadonlyMap<string, number>, hourlyRate: number): RepairTimeTotal {
