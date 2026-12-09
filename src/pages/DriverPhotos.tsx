@@ -168,6 +168,8 @@ function BikePhotos({ pin, bikeRef, stage, onStage, onNext, onSaved, onBadPin }:
   // A saved photo waiting for the driver's "Remove" confirmation, and the one being removed.
   const [confirming, setConfirming] = useState<{ path: string; label: string } | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
+  // Asking before leaving a bike with photos that haven't been saved yet.
+  const [leaving, setLeaving] = useState(false);
 
   const refusal = query.error instanceof DriverPhotoRefusal ? query.error : null;
   useEffect(() => { if (refusal?.code === "bad_pin") onBadPin(); }, [refusal, onBadPin]);
@@ -283,12 +285,33 @@ function BikePhotos({ pin, bikeRef, stage, onStage, onNext, onSaved, onBadPin }:
         <div className="mx-auto max-w-md space-y-2">
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           {!error && blocked && total > 0 && <p className="text-sm text-muted-foreground">{blocked}</p>}
-          <Button type="button" className="h-12 w-full" onClick={save} disabled={!!blocked || saving}>
-            {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            {saving ? "Saving photos…" : error ? "Retry saving" : total > 0 ? `Save ${total} ${total === 1 ? "photo" : "photos"}` : "Save photos"}
-          </Button>
+          <div className="grid grid-cols-[auto_1fr] gap-2">
+            <Button type="button" variant="outline" className="h-12 px-3" disabled={saving}
+              onClick={() => (total > 0 ? setLeaving(true) : onNext())}>
+              Another bike
+            </Button>
+            <Button type="button" className="h-12 w-full" onClick={save} disabled={!!blocked || saving}>
+              {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {saving ? "Saving photos…" : error ? "Retry saving" : total > 0 ? `Save ${total} ${total === 1 ? "photo" : "photos"}` : "Save photos"}
+            </Button>
+          </div>
         </div>
       </div>
+
+      <AlertDialog open={leaving} onOpenChange={setLeaving}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Leave without saving?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {total} {total === 1 ? "photo hasn't" : "photos haven't"} been saved for {view.tracking_number} and will be lost.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="h-12">Stay on this bike</AlertDialogCancel>
+            <AlertDialogAction className="h-12" onClick={onNext}>Leave, do another bike</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog open={!!confirming} onOpenChange={(o) => { if (!o) setConfirming(null); }}>
         <AlertDialogContent>
