@@ -9085,12 +9085,14 @@ export type Database = {
           body: string
           channel: string
           created_at: string
+          direction: string
           email_fallback_at: string | null
           fallback_reason: string | null
           id: string
           inspection_id: string | null
           order_id: string | null
           provider_message_id: string | null
+          read_at: string | null
           recipient_kind: string
           recipient_name: string | null
           sent_by_id: string | null
@@ -9102,12 +9104,14 @@ export type Database = {
           body: string
           channel: string
           created_at?: string
+          direction?: string
           email_fallback_at?: string | null
           fallback_reason?: string | null
           id?: string
           inspection_id?: string | null
           order_id?: string | null
           provider_message_id?: string | null
+          read_at?: string | null
           recipient_kind: string
           recipient_name?: string | null
           sent_by_id?: string | null
@@ -9118,12 +9122,14 @@ export type Database = {
           body?: string
           channel?: string
           created_at?: string
+          direction?: string
           email_fallback_at?: string | null
           fallback_reason?: string | null
           id?: string
           inspection_id?: string | null
           order_id?: string | null
           provider_message_id?: string | null
+          read_at?: string | null
           recipient_kind?: string
           recipient_name?: string | null
           sent_by_id?: string | null
@@ -10070,6 +10076,10 @@ export type Database = {
       longtransactionsenabled: {
         Args: Record<PropertyKey, never>
         Returns: boolean
+      }
+      mark_workshop_replies_read: {
+        Args: { p_inspection_id: string; p_order_id: string }
+        Returns: number
       }
       my_overdue_invoices: {
         Args: Record<PropertyKey, never>
