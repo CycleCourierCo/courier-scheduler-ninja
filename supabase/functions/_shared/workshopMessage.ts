@@ -66,8 +66,9 @@ export async function sendWorkshopWhatsApp(admin: any, o: { phone: string; name:
   });
   let ok = false;
   let respText = "";
+  const customerText = `Message from the Cycle Courier Co. workshop:\n\n${o.text}`;
   try {
-    const params = { customer_name: o.name.split(/\s+/)[0] || "there", reference: o.reference, message: toWhatsAppParam(o.text) };
+    const params = { customer_name: o.name.split(/\s+/)[0] || "there", reference: o.reference, message: toWhatsAppParam(customerText) };
     const res = await post({
       to, from: WHATSAPP_FROM, type: "template",
       template: {
@@ -79,7 +80,7 @@ export async function sendWorkshopWhatsApp(admin: any, o: { phone: string; name:
     ok = res.ok;
     if (!ok) {
       console.error(`workshop message template refused [${res.status}]`);
-      const plain = await post({ to, from: WHATSAPP_FROM, type: "text", text: { body: o.text } });
+      const plain = await post({ to, from: WHATSAPP_FROM, type: "text", text: { body: customerText } });
       respText = await plain.text();
       ok = plain.ok;
     }
