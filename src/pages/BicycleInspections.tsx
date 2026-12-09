@@ -7,13 +7,15 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { notify } from "@/lib/notify";
 import { formatDistanceToNowStrict } from "date-fns";
-import { Wrench, CheckCircle, XCircle, AlertTriangle, Loader2, RotateCcw, X, MapPin, FileText, ExternalLink, Clock, ArrowUpDown, PoundSterling, PackageCheck, Send, Search, Pencil, Trash2, Plus, Save, Truck, Copy } from "lucide-react";
+import { Wrench, CheckCircle, XCircle, AlertTriangle, Loader2, RotateCcw, X, MapPin, FileText, ExternalLink, Clock, ArrowUpDown, PoundSterling, PackageCheck, Send, Search, MessageCircle, Pencil, Trash2, Plus, Save, Truck, Copy } from "lucide-react";
 import { getDriverAssignment } from "@/utils/driverAssignmentUtils";
 import { getCollectionPhotos } from "@/utils/collectionPhotos";
 import { ChangeStorageLocationDialog } from "@/components/loading/ChangeStorageLocationDialog";
 import InspectionComments from "@/components/inspections/InspectionComments";
 import StageHistory from "@/components/inspections/StageHistory";
 import IssuePhotos from "@/components/inspections/IssuePhotos";
+import MessageCustomerDialog, { type MessageRecipientOption } from "@/components/inspections/MessageCustomerDialog";
+import { canSendWorkshopMessage } from "@/lib/workshopMessage";
 import { actionStamp, bikeWorkshopTime, formatWorkshopDateTime, repairWorkshopTime } from "@/lib/workshopDates";
 import NewWorkshopInspectionDialog from "@/components/inspections/NewWorkshopInspectionDialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
@@ -309,6 +311,11 @@ const BicycleInspections = () => {
   // Storage bay editing + bike photo lightbox (from the inspection card)
   const [storageDialogOrder, setStorageDialogOrder] = useState<any | null>(null);
   const [photoDialog, setPhotoDialog] = useState<{ title: string; urls: string[] } | null>(null);
+  // Message the customer about a bike (WhatsApp first, email as the fallback)
+  const [messageDialog, setMessageDialog] = useState<{
+    inspectionId: string | null; orderId: string | null; bikeLabel: string; recipients: MessageRecipientOption[];
+  } | null>(null);
+  const canMessageCustomers = canSendWorkshopMessage(getRoles(userProfile));
 
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -2015,6 +2022,41 @@ const BicycleInspections = () => {
                   >
                     <ExternalLink className="h-3.5 w-3.5" />
                     View order
+                  </Button>
+                )}
+                {canMessageCustomers && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="flex items-center gap-1"
+                    onClick={() => {
+                      const contact = (kind: "sender" | "receiver"): MessageRecipientOption[] => {
+                        const c = (order as any)[kind];
+                        return c?.name || c?.phone || c?.email
+                          ? [{ kind, name: c.name || "", phone: c.phone || null, email: c.email || null, detailsKnown: true }]
+                          : [];
+                      };
+                      const recipients: MessageRecipientOption[] = isWorkshopOnly
+                        ? [{ kind: "walkin", name: inspection?.customer_name || "", phone: inspection?.customer_phone || null, email: inspection?.customer_email || null, detailsKnown: true }]
+                        : [
+                            ...contact("receiver"),
+                            ...contact("sender"),
+                            ...((order as any).booking_customer_name
+                              ? [{ kind: "customer" as const, name: (order as any).booking_customer_name, detailsKnown: false }]
+                              : []),
+                          ];
+                      setMessageDialog({
+                        inspectionId: inspection?.id ?? null,
+                        orderId: isWorkshopOnly ? null : order.id,
+                        bikeLabel: isWorkshopOnly
+                          ? `${order.bike_brand || ""} ${order.bike_model || ""}`.trim() || inspection?.reference || "Workshop bike"
+                          : `${`${order.bike_brand || ""} ${order.bike_model || ""}`.trim() || "Bike"} · #${order.tracking_number}`,
+                        recipients,
+                      });
+                    }}
+                  >
+                    <MessageCircle className="h-3.5 w-3.5" />
+                    Message customer
                   </Button>
                 )}
                 {!canManageInspections && isOwner && customerReportUrl && (
@@ -4438,6 +4480,16 @@ const BicycleInspections = () => {
         </Dialog>
 
         {/* Change storage bay from the inspection card */}
+        {messageDialog && (
+          <MessageCustomerDialog
+            open
+            onOpenChange={(o) => { if (!o) setMessageDialog(null); }}
+            inspectionId={messageDialog.inspectionId}
+            orderId={messageDialog.orderId}
+            bikeLabel={messageDialog.bikeLabel}
+            recipients={messageDialog.recipients}
+          />
+        )}
         <ChangeStorageLocationDialog
           open={!!storageDialogOrder}
           onOpenChange={(open) => !open && setStorageDialogOrder(null)}

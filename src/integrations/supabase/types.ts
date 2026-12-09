@@ -9080,6 +9080,73 @@ export type Database = {
         }
         Relationships: []
       }
+      workshop_messages: {
+        Row: {
+          body: string
+          channel: string
+          created_at: string
+          email_fallback_at: string | null
+          fallback_reason: string | null
+          id: string
+          inspection_id: string | null
+          order_id: string | null
+          provider_message_id: string | null
+          recipient_kind: string
+          recipient_name: string | null
+          sent_by_id: string | null
+          sent_by_name: string | null
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          body: string
+          channel: string
+          created_at?: string
+          email_fallback_at?: string | null
+          fallback_reason?: string | null
+          id?: string
+          inspection_id?: string | null
+          order_id?: string | null
+          provider_message_id?: string | null
+          recipient_kind: string
+          recipient_name?: string | null
+          sent_by_id?: string | null
+          sent_by_name?: string | null
+          status?: string
+        }
+        Update: {
+          body?: string
+          channel?: string
+          created_at?: string
+          email_fallback_at?: string | null
+          fallback_reason?: string | null
+          id?: string
+          inspection_id?: string | null
+          order_id?: string | null
+          provider_message_id?: string | null
+          recipient_kind?: string
+          recipient_name?: string | null
+          sent_by_id?: string | null
+          sent_by_name?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workshop_messages_inspection_id_fkey"
+            columns: ["inspection_id"]
+            isOneToOne: false
+            referencedRelation: "bicycle_inspections"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workshop_messages_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       workshop_settings: {
         Row: {
           daily_capacity_minutes: number

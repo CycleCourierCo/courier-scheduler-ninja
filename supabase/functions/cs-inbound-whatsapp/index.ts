@@ -6,6 +6,7 @@ import { parseWhatsAppWebhook, normaliseWaHandle, nextDeliveryStatus } from "../
 import { canReopenClosed } from "../_shared/csTicketRules.ts";
 import { queueCannedAutoReply } from "../_shared/cannedAutoReplyQueue.ts";
 import { downloadWhatsAppMedia, findPhoneNumberId } from "../_shared/whatsappMediaStore.ts";
+import { emailFallbackForUndelivered } from '../_shared/workshopMessage.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -61,6 +62,8 @@ serve(async (req) => {
     // Delivery tracking for our replies
     let statusUpdated = 0;
     for (const s of statuses) {
+      // A workshop message WhatsApp couldn't deliver (e.g. number not on WhatsApp) is emailed instead.
+      if (s.status === 'failed') await emailFallbackForUndelivered(supabase, s.externalId);
       const { data: msg } = await supabase.from('cs_messages')
         .select('id, delivery_status, delivery_events')
         .or(`provider_message_id.eq.${s.externalId},external_id.eq.${s.externalId}`)
