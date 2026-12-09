@@ -9,7 +9,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
-import { UserPlus, Trash2, Pencil, Search, Truck, Loader2 } from "lucide-react";
+import { UserPlus, Trash2, Pencil, Search, Truck, Loader2, KeyRound } from "lucide-react";
+import DriverPhotoPinDialog from "@/components/users/DriverPhotoPinDialog";
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { CardListSkeleton, RefreshMask, RowActionsMenu, TableEmptyRow, TableError, TableErrorRow, TableSkeleton, TableSkeletonRows } from "@/components/ui/table-states";
 import { UserProfile, UserRole } from "@/types/user";
@@ -32,6 +33,7 @@ const UserManagement: React.FC = () => {
   const [rolesByUser, setRolesByUser] = useState<Record<string, UserRole[]>>({});
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
+  const [pinDriver, setPinDriver] = useState<{ id: string; name: string } | null>(null);
   const [deleting, setDeleting] = useState<{ kind: "user" | "contact"; id: string; name: string; savedBy: string | null } | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
@@ -454,6 +456,9 @@ const UserManagement: React.FC = () => {
 
   const userActions = (user: UserProfile) => [
     { label: "Edit details", icon: Pencil, onSelect: () => setEditingUser(user) },
+    ...(getUserRoles(user).includes("driver")
+      ? [{ label: "Photo PIN", icon: KeyRound, onSelect: () => setPinDriver({ id: user.id, name: user.name || user.email || "this driver" }) }]
+      : []),
     {
       label: "Delete user",
       icon: Trash2,
@@ -834,6 +839,8 @@ const UserManagement: React.FC = () => {
             )}
           </CardContent>
         </Card>
+
+        <DriverPhotoPinDialog driver={pinDriver} onClose={() => setPinDriver(null)} />
 
         <AlertDialog open={!!deleting} onOpenChange={(open) => !open && !deleteBusy && setDeleting(null)}>
           <AlertDialogContent>

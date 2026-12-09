@@ -1,5 +1,7 @@
 # Roadmap
 
+- [x] Driver photo page (/driver-photos): own PIN per driver, scan label, collection or delivery photos in four sections; Photo PIN in User Management; Driver photos on the order page.
+
 - [x] Damage check before allocation: loaders photograph scratches/damage or tick No damage before a bike goes into a bay (Loading page, Scan to bay, scan card); Damage photos button on stored bikes and scan card.
 - [ ] Damage check signed-in photo upload readback — external unmanaged authentication prevents a staff session.
 

@@ -2267,6 +2267,107 @@ export type Database = {
         }
         Relationships: []
       }
+      driver_bike_photos: {
+        Row: {
+          created_at: string
+          driver_id: string | null
+          driver_name: string | null
+          id: string
+          order_id: string
+          path: string
+          section: string
+          stage: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          driver_id?: string | null
+          driver_name?: string | null
+          id?: string
+          order_id: string
+          path: string
+          section: string
+          stage: string
+        }
+        Update: {
+          created_at?: string
+          driver_id?: string | null
+          driver_name?: string | null
+          id?: string
+          order_id?: string
+          path?: string
+          section?: string
+          stage?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "driver_bike_photos_driver_id_fkey"
+            columns: ["driver_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "driver_bike_photos_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      driver_photo_pin_attempts: {
+        Row: {
+          attempted_at: string
+          id: string
+          ip: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempted_at?: string
+          id?: string
+          ip: string
+        }
+        Update: {
+          attempted_at?: string
+          id?: string
+          ip?: string
+        }
+        Relationships: []
+      }
+      driver_photo_pins: {
+        Row: {
+          created_at: string
+          driver_id: string
+          pin_hash: string
+          set_by: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          driver_id: string
+          pin_hash: string
+          set_by?: string | null
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          driver_id?: string
+          pin_hash?: string
+          set_by?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "driver_photo_pins_driver_id_fkey"
+            columns: ["driver_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       driver_positions: {
         Row: {
           accuracy: number | null

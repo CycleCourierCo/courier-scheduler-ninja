@@ -20,6 +20,7 @@ import RepairOffer from "./pages/RepairOffer";
 import InspectionApproval from "./pages/InspectionApproval";
 import InspectionOffer from "./pages/InspectionOffer";
 import DeliveryRating from "./pages/DeliveryRating";
+import DriverPhotos from "./pages/DriverPhotos";
 import NiPartnerUpload from "./pages/NiPartnerUpload";
 import TrackingPage from "./pages/TrackingPage";
 import ScanPage from "./pages/ScanPage";
@@ -233,6 +234,7 @@ function App() {
               <Route path="/inspection-approval/:id" element={<InspectionApproval />} />
               <Route path="/inspection-offer/:token" element={<InspectionOffer />} />
               <Route path="/rate/:token" element={<DeliveryRating />} />
+              <Route path="/driver-photos" element={<DriverPhotos />} />
               <Route path="/ni-partner/:orderId" element={<NiPartnerUpload />} />
 
               <Route path="/bulk-availability" element={
