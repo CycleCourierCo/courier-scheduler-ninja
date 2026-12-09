@@ -6,7 +6,8 @@ import { mechanicJobMinutes } from '@/lib/mechanicJobTime';
  * recorded, so these are estimates — edit here to tune.
  */
 export const STANDARD_MINUTES = {
-  inspection: 45,
+  inspection: 15,
+  service: 30,
   boxMyBike: 20,
   foamMyBike: 15,
   repairFallback: 30,
@@ -15,7 +16,7 @@ export const STANDARD_MINUTES = {
 /** Difference (in minutes) between clocked time and recorded work that triggers the clock-out explanation. */
 export const EXPLANATION_THRESHOLD_MINUTES = 30;
 
-export type WorkKind = 'inspection' | 'repair' | 'box' | 'foam';
+export type WorkKind = 'inspection' | 'service' | 'repair' | 'box' | 'foam';
 
 export interface WorkItem {
   kind: WorkKind;
@@ -59,7 +60,7 @@ function matchRepairMinutes(description: string, labour: Map<string, number>): n
 
 /**
  * Fetch the work a mechanic did across a set of dates (YYYY-MM-DD, Europe/London)
- * and group it by date. Covers inspections, repairs, Box My Bike and Foam My Bike.
+ * and group it by date. Covers inspections, services, repairs, Box My Bike and Foam My Bike.
  */
 export async function getMechanicWorkByDate(
   userId: string,
@@ -121,24 +122,21 @@ export async function getMechanicWorkByDate(
     (orders || []).forEach((o: any) => trackingById.set(o.id, o.tracking_number));
   }
 
-  const add = (iso: string, item: WorkItem) => {
+  // Inspection and service are fixed standard jobs, so the dated estimate adjustment skips them.
+  const add = (iso: string, item: WorkItem, fixed = false) => {
     const day = londonDate(iso);
     if (!wanted.has(day)) return;
     if (!result[day]) result[day] = { items: [], totalMinutes: 0 };
-    const timedItem = { ...item, minutes: mechanicJobMinutes(item.minutes, iso) };
+    const timedItem = { ...item, minutes: fixed ? item.minutes : mechanicJobMinutes(item.minutes, iso) };
     result[day].items.push(timedItem);
     result[day].totalMinutes += timedItem.minutes;
   };
 
   for (const r of (inspectionsRes.data || []) as any[]) {
     const bike = [r.bike_brand, r.bike_model].filter(Boolean).join(' ') || 'Bike';
-    add(r.inspected_at, {
-      kind: 'inspection',
-      at: r.inspected_at,
-      label: `Inspection — ${bike}`,
-      detail: r.order_id ? trackingById.get(r.order_id) ?? null : null,
-      minutes: STANDARD_MINUTES.inspection,
-    });
+    const detail = r.order_id ? trackingById.get(r.order_id) ?? null : null;
+    add(r.inspected_at, { kind: 'inspection', at: r.inspected_at, label: `Inspection — ${bike}`, detail, minutes: STANDARD_MINUTES.inspection }, true);
+    add(r.inspected_at, { kind: 'service', at: r.inspected_at, label: `Service — ${bike}`, detail, minutes: STANDARD_MINUTES.service }, true);
   }
   for (const r of (issuesRes.data || []) as any[]) {
     const desc = (r.issue_description || 'Repair').trim();

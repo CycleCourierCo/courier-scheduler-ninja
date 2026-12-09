@@ -105,7 +105,7 @@ import InspectionFilters, {
 import { uuid } from "@/lib/uuid";
 import { useWorkshopSettings } from "@/lib/labourPricing";
 import { customerApproval } from "@/lib/repairApproval";
-import { bikeRepairTime, repairMinutes, stageRepairTimeBreakdown, formatRepairMinutes } from "@/lib/repairTime";
+import { bikeRepairTime, standardJobs, repairMinutes, stageRepairTimeBreakdown, formatRepairMinutes } from "@/lib/repairTime";
 import { getWorkshopOverdue, DEFAULT_OVERDUE_LIMITS, STAGE_LABELS, type OverdueLimits } from "@/utils/workshopOverdue";
 
 // (workshop settings/labour pricing consumed inside RepairPicker)
@@ -390,7 +390,7 @@ const BicycleInspections = () => {
         <Clock className="h-4 w-4 shrink-0 text-muted-foreground" />
         <span className="font-medium">Completed: {completed}</span>
         <span className="font-medium">Pending: {pending}</span>
-        <span className="text-muted-foreground">{bikes.length} bike{bikes.length === 1 ? "" : "s"}{inspectionOnly ? "" : " · Repair time"}</span>
+        <span className="text-muted-foreground">{bikes.length} bike{bikes.length === 1 ? "" : "s"}</span>
       </div>
     );
   };
@@ -2183,10 +2183,20 @@ const BicycleInspections = () => {
               <Badge variant={badgeConfig.variant} className="max-w-full whitespace-normal text-left sm:whitespace-nowrap sm:text-center">
                 {badgeConfig.label}
               </Badge>
-              {canManageInspections && inspection?.status && inspection.status !== "pending" && (
+              {canManageInspections && (
+                <div className="flex max-w-full flex-wrap gap-1 sm:justify-end">
+                  {standardJobs(inspection?.status).map((job) => (
+                    <Badge key={job.name} variant="outline" className="whitespace-normal font-normal">
+                      {job.done && <CheckCircle className="mr-1 h-3 w-3 shrink-0" />}
+                      {`${job.name}: ${formatRepairMinutes(job.minutes)}`}
+                    </Badge>
+                  ))}
+                </div>
+              )}
+              {canManageInspections && (
                 <Badge variant="outline" className="max-w-full whitespace-normal">
                   <Clock className="mr-1 h-3 w-3 shrink-0" />
-                  {`Total repair time: ${timeReady ? timeLabel(bikeRepairTime(orderIssues, inspection?.status, minutesByRepair, repairHourlyRate)) : "—"}`}
+                  {`Total time: ${timeReady || !inspection?.status || inspection.status === "pending" ? timeLabel(bikeRepairTime(orderIssues, inspection?.status, minutesByRepair, repairHourlyRate)) : "—"}`}
                 </Badge>
               )}
               {canManageInspections && (() => {

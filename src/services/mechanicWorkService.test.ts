@@ -30,11 +30,11 @@ vi.mock("@/integrations/supabase/client", () => ({
 import { getMechanicWorkByDate } from "./mechanicWorkService";
 
 describe("mechanic timeslip work totals", () => {
-  it("reduces all four job kinds and their total only from 9 December", async () => {
+  it("lists a 15 minute inspection and a 30 minute service separately, reducing only other jobs from 9 December", async () => {
     const work = await getMechanicWorkByDate("mechanic", ["2026-12-08", "2026-12-09"]);
-    expect(work["2026-12-08"].items.map(item => item.minutes)).toEqual([45, 30, 20, 15]);
+    expect(work["2026-12-08"].items.map(item => [item.kind, item.minutes])).toEqual([["inspection", 15], ["service", 30], ["repair", 30], ["box", 20], ["foam", 15]]);
     expect(work["2026-12-08"].totalMinutes).toBe(110);
-    expect(work["2026-12-09"].items.map(item => item.minutes)).toEqual([36, 24, 16, 12]);
-    expect(work["2026-12-09"].totalMinutes).toBe(88);
+    expect(work["2026-12-09"].items.map(item => [item.kind, item.minutes])).toEqual([["inspection", 15], ["service", 30], ["repair", 24], ["box", 16], ["foam", 12]]);
+    expect(work["2026-12-09"].totalMinutes).toBe(97);
   });
 });
