@@ -379,12 +379,12 @@ const BicycleInspections = () => {
     const inspectionOnly = bikes.every((bike) => !bike.inspection?.status || bike.inspection.status === "pending");
     const label = timeReady || inspectionOnly ? timeLabel(stageRepairTime(bikes, minutesByRepair, repairHourlyRate)) : "—";
     return compact ? (
-      <span className="basis-full min-w-0 whitespace-normal break-words text-left text-xs font-normal text-inherit opacity-90 sm:basis-auto sm:ml-1" title={inspectionOnly ? "Inspection time: 15 minutes per bike" : "Total repair time (20% reduction)"}>{label}</span>
+      <span className="basis-full min-w-0 whitespace-normal break-words text-left text-xs font-normal text-inherit opacity-90 sm:basis-auto sm:ml-1" title={inspectionOnly ? "Inspection time: 15 minutes per bike" : "Total repair time"}>{label}</span>
     ) : (
       <div className="flex flex-wrap items-center gap-2 border-b py-3 text-sm">
         <Clock className="h-4 w-4 shrink-0 text-muted-foreground" />
         <span className="font-medium">Stage total: {label}</span>
-        <span className="text-muted-foreground">{bikes.length} bike{bikes.length === 1 ? "" : "s"} · {inspectionOnly ? "Inspection: 15m per bike" : "Repair time −20%"}</span>
+        <span className="text-muted-foreground">{bikes.length} bike{bikes.length === 1 ? "" : "s"} · {inspectionOnly ? "Inspection: 15m per bike" : "Repair time"}</span>
       </div>
     );
   };
@@ -2428,7 +2428,7 @@ const BicycleInspections = () => {
                           <Clock className="h-3 w-3 shrink-0" />
                           <span>{!timeReady ? "Time: —" : (() => {
                             const minutes = repairMinutes(issue, minutesByRepair, repairHourlyRate);
-                            return minutes == null ? "Time not estimated" : `Repair time: ${formatRepairMinutes(minutes)} (−20%)`;
+                            return minutes == null ? "Time not estimated" : `Repair time: ${formatRepairMinutes(minutes)}`;
                           })()}</span>
                         </div>
                       )}
