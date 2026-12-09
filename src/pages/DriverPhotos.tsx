@@ -10,7 +10,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { useQrScanner } from "@/hooks/useQrScanner";
+import QrScanView from "@/components/scan/QrScanView";
+import { CameraControls } from "@/components/scan/CameraControls";
+import { useRearCamera } from "@/hooks/useRearCamera";
 import { parseScannedRef } from "@/lib/labelScan";
 import {
   isPhotoPin, MAX_PHOTOS_PER_SECTION, PHOTO_SECTIONS, photoSaveError, REQUIRED_SECTIONS, SECTION_LABELS,
@@ -107,11 +109,10 @@ function PinForm({ onDone }: { onDone: (pin: string, name: string) => void }) {
 }
 
 function Scan({ note, onRef }: { note: string | null; onRef: (ref: string) => void }) {
-  const video = useRef<HTMLVideoElement>(null);
   const [camera, setCamera] = useState(true);
   const [typed, setTyped] = useState("");
   const [error, setError] = useState<string | null>(null);
-  useQrScanner(camera, video, (text) => { const r = parseScannedRef(text); if (r && !/^CCCBAY/i.test(r)) onRef(r); }, () => setCamera(false));
+  const onCode = (text: string) => { const r = parseScannedRef(text); if (r && !/^CCCBAY/i.test(r)) onRef(r); };
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const r = parseScannedRef(typed);
@@ -128,10 +129,9 @@ function Scan({ note, onRef }: { note: string | null; onRef: (ref: string) => vo
       )}
       <h1 className="text-2xl font-semibold">{note ? "Scan the next bike's label" : "Scan the bike's label"}</h1>
       {camera ? (
-        <div className="relative overflow-hidden rounded-md bg-muted">
-          <video ref={video} playsInline muted className="aspect-square w-full object-cover" aria-label="Camera" />
+        <QrScanView onCode={onCode} onFail={() => setCamera(false)}>
           <ScanLine className="pointer-events-none absolute inset-0 m-auto h-24 w-24 text-primary-foreground/80" aria-hidden />
-        </div>
+        </QrScanView>
       ) : (
         <Button type="button" variant="secondary" className="h-12 w-full" onClick={() => setCamera(true)}>
           <Camera className="mr-2 h-4 w-4" />Open camera
@@ -400,33 +400,18 @@ function LiveCamera({ label, room, onShot, onClose, onUnavailable }: {
 }) {
   const video = useRef<HTMLVideoElement>(null);
   const shutter = useRef<HTMLButtonElement>(null);
-  const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [taken, setTaken] = useState(0);
+  const cam = useRearCamera(true, video, { hd: true, onFail: onUnavailable });
+  const ready = cam.ready;
+  useEffect(() => { if (ready) shutter.current?.focus(); }, [ready]);
 
   useEffect(() => {
-    let stream: MediaStream | null = null; let stopped = false;
-    (async () => {
-      try {
-        if (!navigator.mediaDevices?.getUserMedia) throw new Error("no camera");
-        stream = await navigator.mediaDevices.getUserMedia({
-          audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } },
-        });
-        if (stopped || !video.current) { stream.getTracks().forEach((t) => t.stop()); return; }
-        video.current.srcObject = stream;
-        await video.current.play();
-        setReady(true);
-        shutter.current?.focus();
-      } catch {
-        if (!stopped) onUnavailable();
-      }
-    })();
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
     document.addEventListener("keydown", onKey);
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
-      stopped = true; stream?.getTracks().forEach((t) => t.stop());
       document.removeEventListener("keydown", onKey);
       document.body.style.overflow = overflow;
     };
@@ -454,6 +439,7 @@ function LiveCamera({ label, room, onShot, onClose, onUnavailable }: {
       </div>
       <div className="relative min-h-0 flex-1">
         <video ref={video} playsInline muted className="h-full w-full object-contain" aria-label="Camera view" />
+        <CameraControls camera={cam} />
         {!ready && <p className="absolute inset-0 flex items-center justify-center text-sm" aria-live="polite">Opening camera…</p>}
         {busy && <div className="pointer-events-none absolute inset-0 bg-background/60" aria-hidden />}
       </div>

@@ -5,7 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
-import { useQrScanner } from "@/hooks/useQrScanner";
+import QrScanView from "@/components/scan/QrScanView";
 import { normaliseBayDetail, parseScannedRef } from "@/lib/labelScan";
 import BayScanner from "@/components/scan/BayScanner";
 import { useBayOverrideConfirm } from "@/components/loading/BayOverrideDialog";
@@ -15,7 +15,6 @@ import { getCollectionPhotos } from "@/utils/collectionPhotos";
 
 /** Two-step allocation: scan the bike label, then the bay QR. Saves through label_scan_action. */
 export function ScanToBaySection({ onSaved }: { onSaved?: () => void }) {
-  const video = useRef<HTMLVideoElement>(null);
   const [on, setOn] = useState(false);
   const [typed, setTyped] = useState("");
   const [bike, setBike] = useState<{ id: string; ref: string; name: string; brand?: string; model?: string; type?: string; qty?: number; receiver?: string; photo?: string } | null>(null);
@@ -37,7 +36,6 @@ export function ScanToBaySection({ onSaved }: { onSaved?: () => void }) {
       type: d.bike_type ?? "", qty: d.bike_quantity ?? 1, receiver: d.receiver?.name ?? "",
       photo: getCollectionPhotos(d.tracking_events, d.shipday_pickup_id ?? null)[0] });
   };
-  useQrScanner(on && !bike, video, pickBike, () => setOn(false));
 
   const save = async (rawBay: string) => {
     if (!bike) return;
@@ -81,7 +79,7 @@ export function ScanToBaySection({ onSaved }: { onSaved?: () => void }) {
         </ol>
         {!bike ? (
           <>
-            {on && <video ref={video} playsInline muted className="aspect-square w-full rounded-md bg-muted object-cover" />}
+            {on && <QrScanView onCode={pickBike} onFail={() => setOn(false)} />}
             <Button className="h-12 w-full" variant={on ? "outline" : "default"} onClick={() => setOn(!on)}>{on ? "Stop camera" : "Start scanning"}</Button>
             <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); pickBike(typed); setTyped(""); }}>
               <Input className="h-12" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Or type CCC number" />
