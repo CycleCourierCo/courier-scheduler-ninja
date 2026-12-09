@@ -12,3 +12,13 @@ export function customerApproval(issue: ApprovalIssue): CustomerApproval {
   const byStaff = /\b(by staff|added by|recorded by|reversed by)\b/i.test(response);
   return { by: byStaff ? "staff" : "customer", at: issue.customer_responded_at ?? null };
 }
+
+// Who may take a customer's approval back (repair returns to "pending"): admin and project
+// managers, and only before the repair has been carried out.
+export const UNDO_APPROVAL_ROLES = ["admin", "project_manager"] as const;
+
+export function canUndoCustomerApproval(issue: ApprovalIssue, roles: readonly string[]): boolean {
+  if (issue.status !== "approved") return false;
+  if (!customerApproval(issue)) return false;
+  return roles.some((role) => (UNDO_APPROVAL_ROLES as readonly string[]).includes(role));
+}

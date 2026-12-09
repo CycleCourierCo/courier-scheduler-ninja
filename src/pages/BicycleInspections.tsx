@@ -93,7 +93,7 @@ import {
 
 } from "@/services/inspectionService";
 import { InspectionIssue, InspectionStatus } from "@/types/inspection";
-import { hasRole } from "@/lib/roles";
+import { hasRole, getRoles } from "@/lib/roles";
 import { toPublicFileUrl } from "@/lib/publicFileUrl";
 import { RepairPicker, type RepairPickerSelection } from "@/components/inspections/RepairPicker";
 import { BikeCategoryPicker } from "@/components/inspections/BikeCategoryPicker";
@@ -106,7 +106,7 @@ import InspectionFilters, {
 } from "@/components/inspections/InspectionFilters";
 import { uuid } from "@/lib/uuid";
 import { useWorkshopSettings } from "@/lib/labourPricing";
-import { customerApproval } from "@/lib/repairApproval";
+import { customerApproval, canUndoCustomerApproval } from "@/lib/repairApproval";
 import { bikeRepairTime, standardJobs, repairMinutes, stageRepairTimeBreakdown, formatRepairMinutes } from "@/lib/repairTime";
 import { getWorkshopOverdue, DEFAULT_OVERDUE_LIMITS, STAGE_LABELS, type OverdueLimits } from "@/utils/workshopOverdue";
 
@@ -244,8 +244,8 @@ const BicycleInspections = () => {
   const isAdmin = hasRole(userProfile, "admin");
   const isMechanic = hasRole(userProfile, "mechanic");
   const canManageInspections = isAdmin || isMechanic;
-  // Per-bike time badges are for admin and customer service only, not mechanics.
-  const canSeeBikeTimes = isAdmin || hasRole(userProfile, "cs_agent");
+  // Per-bike time badges are for admin, customer service and project managers, not plain mechanics or route planners.
+  const canSeeBikeTimes = isAdmin || hasRole(userProfile, "cs_agent") || hasRole(userProfile, "project_manager");
 
   const [issueDialogOpen, setIssueDialogOpen] = useState(false);
   const [skipInvoiceDialog, setSkipInvoiceDialog] = useState<{
@@ -583,6 +583,20 @@ const BicycleInspections = () => {
     },
     onError: (error) => {
       toast.error("Failed to update issue status");
+      console.error(error);
+    },
+  });
+
+  // Take back a customer's approval so the repair waits for a decision again
+  const undoCustomerApprovalMutation = useMutation({
+    mutationFn: async (issueId: string) =>
+      setIssueStatusAsAdmin(issueId, "pending", userProfile?.name || user?.email || "Staff"),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["bicycle-inspections"] });
+      toast.success("Approval removed — repair is waiting for a decision again");
+    },
+    onError: (error) => {
+      toast.error("Couldn't remove the approval. Try again.");
       console.error(error);
     },
   });
@@ -2973,6 +2987,22 @@ const BicycleInspections = () => {
                             </span>
                           )}
                         </Badge>
+                        {canUndoCustomerApproval(issue as any, getRoles(userProfile)) && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            aria-label={`Undo approval for ${issue.description || "this repair"}`}
+                            onClick={() => undoCustomerApprovalMutation.mutate(issue.id)}
+                            disabled={undoCustomerApprovalMutation.isPending}
+                          >
+                            {undoCustomerApprovalMutation.isPending && undoCustomerApprovalMutation.variables === issue.id ? (
+                              <Loader2 className="h-4 w-4 mr-1 animate-spin" />
+                            ) : (
+                              <RotateCcw className="h-4 w-4 mr-1" />
+                            )}
+                            Undo approval
+                          </Button>
+                        )}
                       </div>
                     );
                   })()}
