@@ -244,6 +244,8 @@ const BicycleInspections = () => {
   const isAdmin = hasRole(userProfile, "admin");
   const isMechanic = hasRole(userProfile, "mechanic");
   const canManageInspections = isAdmin || isMechanic;
+  // Per-bike time badges are for admin and customer service only, not mechanics.
+  const canSeeBikeTimes = isAdmin || hasRole(userProfile, "cs_agent");
 
   const [issueDialogOpen, setIssueDialogOpen] = useState(false);
   const [skipInvoiceDialog, setSkipInvoiceDialog] = useState<{
@@ -2191,7 +2193,7 @@ const BicycleInspections = () => {
                   labelFor={(status) => getInspectionBadge(status).label}
                 />
               )}
-              {canManageInspections && (
+              {canSeeBikeTimes && (
                 <div className="flex max-w-full flex-wrap gap-1 sm:justify-end">
                   {standardJobs(inspection?.status).map((job) => (
                     <Badge key={job.name} variant="outline" className="whitespace-normal font-normal">
@@ -2201,7 +2203,7 @@ const BicycleInspections = () => {
                   ))}
                 </div>
               )}
-              {canManageInspections && (
+              {canSeeBikeTimes && (
                 <Badge variant="outline" className="max-w-full whitespace-normal">
                   <Clock className="mr-1 h-3 w-3 shrink-0" />
                   {`Total time: ${timeReady || !inspection?.status || inspection.status === "pending" ? timeLabel(bikeRepairTime(orderIssues, inspection?.status, minutesByRepair, repairHourlyRate)) : "—"}`}

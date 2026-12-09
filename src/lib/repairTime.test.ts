@@ -7,17 +7,17 @@ describe("workshop repair time", () => {
     expect(stageRepairTimeBreakdown([
       { inspection: { status: "awaiting_repair" }, issues: [{ repair_id: "pads", status: "approved" }, { repair_id: "chain", status: "repaired" }] },
       { inspection: { status: "awaiting_repair" }, issues: [{ repair_id: "service", status: "resolved" }, { repair_id: "service", status: "declined" }, { repair_id: "pads", status: "pending" }] },
-    ], catalogue, 75)).toEqual({ completed: { minutes: 114, unknown: 0 }, pending: { minutes: 84, unknown: 0 } });
+    ], catalogue, 75)).toEqual({ completed: { minutes: 114, unknown: 0 }, pending: { minutes: 24, unknown: 0 } });
   });
-  it("counts a collected bike 15 minute inspection and 30 minute service as pending", () => {
-    expect(stageRepairTimeBreakdown([{ issues: [] }, { inspection: { status: "pending" }, issues: [] }], catalogue, 75)).toEqual({ completed: { minutes: 0, unknown: 0 }, pending: { minutes: 90, unknown: 0 } });
+  it("counts only the 15 minute inspection, not the service, for a collected bike", () => {
+    expect(stageRepairTimeBreakdown([{ issues: [] }, { inspection: { status: "pending" }, issues: [] }], catalogue, 75)).toEqual({ completed: { minutes: 0, unknown: 0 }, pending: { minutes: 30, unknown: 0 } });
   });
   it("keeps quoted repairs pending and excludes declined work", () => {
-    expect(stageRepairTimeBreakdown([{ inspection: { status: "awaiting_pricing" }, issues: [{ repair_id: "pads", status: "pending" }, { repair_id: "chain", status: "repaired" }, { repair_id: "service", status: "declined" }] }], catalogue, 75)).toEqual({ completed: { minutes: 51, unknown: 0 }, pending: { minutes: 54, unknown: 0 } });
-    expect(stageRepairTimeBreakdown([{ inspection: { status: "repairs_declined" }, issues: [{ repair_id: "service", status: "declined" }] }], catalogue, 75)).toEqual({ completed: { minutes: 15, unknown: 0 }, pending: { minutes: 30, unknown: 0 } });
+    expect(stageRepairTimeBreakdown([{ inspection: { status: "awaiting_pricing" }, issues: [{ repair_id: "pads", status: "pending" }, { repair_id: "chain", status: "repaired" }, { repair_id: "service", status: "declined" }] }], catalogue, 75)).toEqual({ completed: { minutes: 51, unknown: 0 }, pending: { minutes: 24, unknown: 0 } });
+    expect(stageRepairTimeBreakdown([{ inspection: { status: "repairs_declined" }, issues: [{ repair_id: "service", status: "declined" }] }], catalogue, 75)).toEqual({ completed: { minutes: 15, unknown: 0 }, pending: { minutes: 0, unknown: 0 } });
   });
   it("tracks unestimated completed and pending repairs separately", () => {
-    expect(stageRepairTimeBreakdown([{ inspection: { status: "awaiting_repair" }, issues: [{ status: "approved" }, { status: "repaired" }] }], catalogue, 75)).toEqual({ completed: { minutes: 15, unknown: 1 }, pending: { minutes: 30, unknown: 1 } });
+    expect(stageRepairTimeBreakdown([{ inspection: { status: "awaiting_repair" }, issues: [{ status: "approved" }, { status: "repaired" }] }], catalogue, 75)).toEqual({ completed: { minutes: 15, unknown: 1 }, pending: { minutes: 0, unknown: 1 } });
   });
   it("allows 45 minutes of standard jobs per bike awaiting inspection", () => {
     expect(bikeRepairTime([], "pending", catalogue, 75)).toEqual({ minutes: 45, unknown: 0 });
@@ -46,6 +46,6 @@ describe("workshop repair time", () => {
     expect(standardJobs("pending")).toEqual([{ name: "Inspection", minutes: 15, done: false }, { name: "Service", minutes: 30, done: false }]);
     expect(standardJobs("awaiting_repair").map(job => job.done)).toEqual([true, false]);
     expect(standardJobs("inspected").map(job => job.done)).toEqual([true, true]);
-    expect(stageRepairTimeBreakdown([{ inspection: { status: "repaired" }, issues: [] }], catalogue, 75)).toEqual({ completed: { minutes: 45, unknown: 0 }, pending: { minutes: 0, unknown: 0 } });
+    expect(stageRepairTimeBreakdown([{ inspection: { status: "repaired" }, issues: [] }], catalogue, 75)).toEqual({ completed: { minutes: 15, unknown: 0 }, pending: { minutes: 0, unknown: 0 } });
   });
 });

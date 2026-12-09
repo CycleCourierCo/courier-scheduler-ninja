@@ -63,7 +63,11 @@ export function stageRepairTimeBreakdown(bikes: { issues?: TimedRepair[]; inspec
   const result: RepairTimeBreakdown = { completed: { minutes: 0, unknown: 0 }, pending: { minutes: 0, unknown: 0 } };
   for (const bike of bikes) {
     const stage = bike.inspection?.status;
-    for (const job of standardJobs(stage)) (job.done ? result.completed : result.pending).minutes += job.minutes;
+    // Stage totals count the inspection but not the service; the service stays on the bike's own total.
+    for (const job of standardJobs(stage)) {
+      if (job.name === "Service") continue;
+      (job.done ? result.completed : result.pending).minutes += job.minutes;
+    }
     if (!stage || stage === "pending") continue;
     for (const issue of bike.issues ?? []) {
       if (!includesRepair(issue, stage) || issue.status === "declined") continue;
