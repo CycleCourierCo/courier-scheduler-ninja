@@ -9085,6 +9085,7 @@ export type Database = {
           body: string
           channel: string
           created_at: string
+          cs_conversation_id: string | null
           direction: string
           email_fallback_at: string | null
           fallback_reason: string | null
@@ -9104,6 +9105,7 @@ export type Database = {
           body: string
           channel: string
           created_at?: string
+          cs_conversation_id?: string | null
           direction?: string
           email_fallback_at?: string | null
           fallback_reason?: string | null
@@ -9122,6 +9124,7 @@ export type Database = {
           body?: string
           channel?: string
           created_at?: string
+          cs_conversation_id?: string | null
           direction?: string
           email_fallback_at?: string | null
           fallback_reason?: string | null
@@ -9137,6 +9140,13 @@ export type Database = {
           status?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "workshop_messages_cs_conversation_id_fkey"
+            columns: ["cs_conversation_id"]
+            isOneToOne: false
+            referencedRelation: "cs_conversations"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "workshop_messages_inspection_id_fkey"
             columns: ["inspection_id"]

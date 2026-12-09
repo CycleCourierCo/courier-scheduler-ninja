@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FunctionsHttpError } from "@supabase/supabase-js";
-import { Loader2, Mail, MessageCircle, Send } from "lucide-react";
+import { CornerDownLeft, Loader2, Mail, MessageCircle, Send } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -36,7 +36,12 @@ interface Row {
   fallback_reason: string | null;
   sent_by_name: string | null;
   created_at: string;
+  direction: "out" | "in";
+  read_at: string | null;
 }
+
+/** Bikes with a customer reply nobody in the workshop has opened yet. */
+export const UNREAD_WORKSHOP_REPLIES_KEY = ["workshop-unread-replies"];
 
 const howSent = (r: Row): string => {
   if (r.status === "failed") return "Not sent";
@@ -72,7 +77,7 @@ export default function MessageCustomerDialog({
     enabled: open && !!(inspectionId || orderId),
     queryFn: async () => {
       let q = supabase.from("workshop_messages" as any)
-        .select("id, recipient_kind, recipient_name, body, channel, status, fallback_reason, sent_by_name, created_at")
+        .select("id, recipient_kind, recipient_name, body, channel, status, fallback_reason, sent_by_name, created_at, direction, read_at")
         .order("created_at", { ascending: false }).limit(50);
       // A booking's messages are kept together even if they were sent before its inspection existed.
       q = orderId ? q.eq("order_id", orderId) : q.eq("inspection_id", inspectionId);
@@ -80,7 +85,20 @@ export default function MessageCustomerDialog({
       if (error) throw error;
       return (data || []) as unknown as Row[];
     },
+    // Replies arrive while the popup is open.
+    refetchInterval: open ? 15_000 : false,
   });
+
+  // Opening the bike's messages counts as reading its replies.
+  const unreadIds = (history.data ?? []).filter((r) => r.direction === "in" && !r.read_at).map((r) => r.id).join(",");
+  useEffect(() => {
+    if (!open || !unreadIds) return;
+    supabase.functions.invoke("workshop-message", {
+      body: { action: "markRead", ...(orderId ? { orderId } : { inspectionId }) },
+    }).then(({ error }) => {
+      if (!error) queryClient.invalidateQueries({ queryKey: UNREAD_WORKSHOP_REPLIES_KEY });
+    });
+  }, [open, unreadIds, orderId, inspectionId, queryClient]);
 
   const send = useMutation({
     mutationFn: async () => {
@@ -190,18 +208,29 @@ export default function MessageCustomerDialog({
           </div>
         )}
 
-        <section aria-label="Messages sent about this bike" className="min-h-24 border-t pt-3">
-          <h3 className="mb-1 text-sm font-medium">Sent about this bike</h3>
+        <section aria-label="Messages about this bike" className="min-h-24 border-t pt-3">
+          <h3 className="mb-1 text-sm font-medium">Messages about this bike</h3>
+          <p className="mb-2 text-xs text-muted-foreground">Newest first. WhatsApp replies from the customer show here.</p>
           {history.isPending && history.fetchStatus !== "idle" ? (
-            <CardListSkeleton rows={2} label="Loading sent messages" />
+            <CardListSkeleton rows={2} label="Loading messages" />
           ) : history.isError ? (
-            <TableError message="Couldn't load the messages sent about this bike." onRetry={() => history.refetch()} retrying={history.isFetching} />
+            <TableError message="Couldn't load the messages about this bike." onRetry={() => history.refetch()} retrying={history.isFetching} />
           ) : (history.data ?? []).length === 0 ? (
             <p className="text-sm text-muted-foreground">Nothing has been sent yet.</p>
           ) : (
-            <ul className="divide-y">
-              {history.data!.map((r) => (
-                <li key={r.id} className="space-y-1 py-2 text-sm">
+            <ul className="space-y-2">
+              {history.data!.map((r) => r.direction === "in" ? (
+                <li key={r.id} className="mr-6 space-y-1 rounded-md border border-primary/40 bg-primary/10 px-3 py-2 text-sm">
+                  <p className="flex flex-wrap items-center gap-x-1.5 text-xs font-medium">
+                    <CornerDownLeft className="h-3 w-3" aria-hidden />
+                    <span>Reply from {r.recipient_name || "the customer"}</span>
+                    {!r.read_at && <span className="rounded-sm bg-primary px-1.5 py-0.5 text-primary-foreground">New</span>}
+                  </p>
+                  <p className="whitespace-pre-line break-words">{r.body}</p>
+                  <p className="text-xs text-muted-foreground">WhatsApp · {formatWorkshopDateTime(r.created_at)}</p>
+                </li>
+              ) : (
+                <li key={r.id} className="ml-6 space-y-1 rounded-md border bg-muted/40 px-3 py-2 text-sm">
                   <p className="whitespace-pre-line break-words">{r.body}</p>
                   <p className={cn("flex flex-wrap items-center gap-x-1.5 text-xs", r.status === "failed" ? "text-destructive" : "text-muted-foreground")}>
                     {r.channel === "whatsapp" ? <MessageCircle className="h-3 w-3" aria-hidden /> : <Mail className="h-3 w-3" aria-hidden />}

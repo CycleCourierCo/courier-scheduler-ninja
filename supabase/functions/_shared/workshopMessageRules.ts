@@ -79,3 +79,27 @@ export function outcomeText(o: { channel: MessageChannel; reason?: string | null
   if (o.reason === "whatsapp_refused" || o.reason === "whatsapp_undelivered") return `WhatsApp couldn't reach this number, so it was emailed to ${who}`;
   return `Emailed to ${who}`;
 }
+
+/** How a workshop message is filed in the customer's support chat. One format, so replies can be traced back to it. */
+export const workshopMirrorText = (staffName: string, text: string): string => `[Workshop: ${staffName}] ${text}`;
+export const isWorkshopMirror = (text: unknown): boolean => String(text ?? "").startsWith("[Workshop: ");
+
+export const WORKSHOP_REPLY_WINDOW_DAYS = 7;
+
+/**
+ * Does a customer's WhatsApp message belong on the bike's workshop thread?
+ * Yes when they reply directly to a workshop message, or when the last thing we sent them
+ * was a workshop message within the last week. Once anyone else has written to them since,
+ * it is an ordinary customer service message.
+ */
+export function replyBelongsToWorkshop(o: {
+  lastOutbound?: { text: unknown; at: string } | null;
+  quotedText?: string | null;
+  now?: Date;
+}): boolean {
+  if (o.quotedText) return isWorkshopMirror(o.quotedText);
+  const last = o.lastOutbound;
+  if (!last || !isWorkshopMirror(last.text)) return false;
+  const age = (o.now ?? new Date()).getTime() - new Date(last.at).getTime();
+  return age >= 0 && age <= WORKSHOP_REPLY_WINDOW_DAYS * 86_400_000;
+}

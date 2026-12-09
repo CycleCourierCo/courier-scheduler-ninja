@@ -5,18 +5,20 @@
 export function waProviderId(respText: string): string | null {
   try {
     const j = JSON.parse(respText);
-    return j?.messages?.[0]?.id || j?.data?.messages?.[0]?.id || j?.id || j?.message_id || j?.data?.id || null;
+    const first = Array.isArray(j?.data) ? j.data[0] : null;
+    return j?.messages?.[0]?.id || j?.data?.messages?.[0]?.id || j?.id || j?.message_id || j?.data?.id || j?.data?.message_id
+      || first?.message_id || first?.id || j?.messages?.[0]?.message_id || null;
   } catch { return null; }
 }
 
 export async function mirrorWhatsAppOutbound(admin: any, opts: {
   phone: string; text: string; ok: boolean; respText?: string; orderId?: string | null; name?: string | null;
-}) {
+}): Promise<string | null> {
   try {
     let d = String(opts.phone || '').replace(/\D/g, '');
     if (d.startsWith('00')) d = d.slice(2);
     else if (d.startsWith('0')) d = `44${d.slice(1)}`;
-    if (d.length < 8) return;
+    if (d.length < 8) return null;
     const { data: existing } = await admin.from('cs_contacts').select('id')
       .eq('channel', 'whatsapp').in('handle', [d, `+${d}`]).limit(1).maybeSingle();
     let contactId = existing?.id;
@@ -24,7 +26,7 @@ export async function mirrorWhatsAppOutbound(admin: any, opts: {
       const { data: c, error } = await admin.from('cs_contacts')
         .upsert({ channel: 'whatsapp', handle: d, ...(opts.name ? { display_name: opts.name } : {}) }, { onConflict: 'channel,handle' })
         .select('id').single();
-      if (error) return;
+      if (error) return null;
       contactId = c.id;
     }
     const now = new Date().toISOString();
@@ -44,7 +46,7 @@ export async function mirrorWhatsAppOutbound(admin: any, opts: {
       }).select('id').single();
       convId = created?.id;
     }
-    if (!convId) return;
+    if (!convId) return null;
     const ext = opts.ok && opts.respText ? waProviderId(opts.respText) : null;
     await admin.from('cs_messages').insert({
       conversation_id: convId, direction: 'out', author_id: null, body_text: opts.text,
@@ -52,7 +54,9 @@ export async function mirrorWhatsAppOutbound(admin: any, opts: {
       delivery_status: opts.ok ? 'sent' : 'failed', status: opts.ok ? 'sent' : 'failed',
       error: opts.ok ? null : String(opts.respText || 'send failed').slice(0, 300),
     });
+    return convId;
   } catch (e) {
     console.error('mirrorWhatsAppOutbound failed:', (e as Error)?.message);
+    return null;
   }
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  canSendWorkshopMessage, channelPlan, outcomeText, resolveRecipient, toWhatsAppParam, whatsAppNumber, workshopMessageError,
+  canSendWorkshopMessage, channelPlan, outcomeText, replyBelongsToWorkshop, resolveRecipient, workshopMirrorText, toWhatsAppParam, whatsAppNumber, workshopMessageError,
 } from "./workshopMessage";
 
 describe("workshop messages to customers", () => {
@@ -56,5 +56,30 @@ describe("workshop messages to customers", () => {
     expect(outcomeText({ channel: "whatsapp", name: "Rae" })).toBe("Sent to Rae on WhatsApp");
     expect(outcomeText({ channel: "email", reason: "whatsapp_refused", name: "Rae" })).toContain("emailed to Rae");
     expect(outcomeText({ channel: "email", reason: "no_number", name: "Rae" })).toContain("No mobile number");
+  });
+
+  describe("customer replies", () => {
+    const now = new Date("2026-12-09T19:20:00Z");
+    const ours = workshopMirrorText("Sami", "Your tyre is worn");
+
+    it("go on the bike when the last thing we sent was a workshop message", () => {
+      expect(replyBelongsToWorkshop({ lastOutbound: { text: ours, at: "2026-12-09T19:09:00Z" }, now })).toBe(true);
+    });
+
+    it("stay with customer service once someone else has written since", () => {
+      expect(replyBelongsToWorkshop({ lastOutbound: { text: "[Automated: timeslot] Your delivery is booked", at: "2026-12-09T19:15:00Z" }, now })).toBe(false);
+      expect(replyBelongsToWorkshop({ lastOutbound: null, now })).toBe(false);
+    });
+
+    it("stop counting a week after the workshop message", () => {
+      expect(replyBelongsToWorkshop({ lastOutbound: { text: ours, at: "2026-12-02T19:21:00Z" }, now })).toBe(true);
+      expect(replyBelongsToWorkshop({ lastOutbound: { text: ours, at: "2026-12-02T19:19:00Z" }, now })).toBe(false);
+    });
+
+    it("follow the message the customer replied to", () => {
+      const other = { text: "[Automated: review] How did we do?", at: "2026-12-09T19:15:00Z" };
+      expect(replyBelongsToWorkshop({ lastOutbound: other, quotedText: ours, now })).toBe(true);
+      expect(replyBelongsToWorkshop({ lastOutbound: { text: ours, at: "2026-12-09T19:09:00Z" }, quotedText: "Your delivery is booked", now })).toBe(false);
+    });
   });
 });

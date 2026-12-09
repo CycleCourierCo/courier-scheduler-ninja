@@ -3,7 +3,7 @@
 import { Resend } from "https://esm.sh/resend@2.0.0";
 import { trackResend, trackedFetch } from "./integrationLog.ts";
 import { mirrorWhatsAppOutbound, waProviderId } from "./csMirror.ts";
-import { type RecipientKind, type WorkshopContact, resolveRecipient, toWhatsAppParam, validEmail, whatsAppNumber } from "./workshopMessageRules.ts";
+import { type RecipientKind, type WorkshopContact, replyBelongsToWorkshop, resolveRecipient, toWhatsAppParam, validEmail, whatsAppNumber, workshopMirrorText } from "./workshopMessageRules.ts";
 
 const WHATSAPP_FROM = "441217980767";
 const FROM = "CCC - Cycle Courier Co. <Ccc@notification.cyclecourierco.com>";
@@ -55,10 +55,10 @@ export async function loadWorkshopBike(admin: any, ids: { inspectionId?: string 
 }
 
 /** Approved template first (works any time); a plain message if that is refused (only inside WhatsApp's 24-hour window). */
-export async function sendWorkshopWhatsApp(admin: any, o: { phone: string; name: string; reference: string; text: string; staffName: string; orderId: string | null }): Promise<{ ok: boolean; providerId: string | null }> {
+export async function sendWorkshopWhatsApp(admin: any, o: { phone: string; name: string; reference: string; text: string; staffName: string; orderId: string | null }): Promise<{ ok: boolean; providerId: string | null; conversationId: string | null }> {
   const key = Deno.env.get("SENDZEN_API_KEY");
   const to = whatsAppNumber(o.phone);
-  if (!key || !to) return { ok: false, providerId: null };
+  if (!key || !to) return { ok: false, providerId: null, conversationId: null };
   const post = (payload: unknown) => trackedFetch("whatsapp", "workshop message", "https://api.sendzen.io/v1/messages", {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
@@ -87,11 +87,22 @@ export async function sendWorkshopWhatsApp(admin: any, o: { phone: string; name:
   } catch (_e) {
     console.error("workshop message WhatsApp error");
   }
-  await mirrorWhatsAppOutbound(admin, {
+  const conversationId = await mirrorWhatsAppOutbound(admin, {
     phone: to, ok, respText: respText.slice(0, 500), orderId: o.orderId, name: o.name || null,
-    text: `[Workshop: ${o.staffName}] ${o.text}`,
+    text: workshopMirrorText(o.staffName, o.text),
   });
-  return { ok, providerId: ok ? waProviderId(respText) : null };
+  const providerId = ok ? waProviderId(respText) : null;
+  if (ok && !providerId) {
+    // Field names only (no values), so the reply shape can be matched later without logging customer data.
+    let keys = "unreadable";
+    try {
+      const j = JSON.parse(respText);
+      const inner = j?.data && typeof j.data === "object" ? Object.keys(Array.isArray(j.data) ? (j.data[0] ?? {}) : j.data).join(",") : "";
+      keys = `${Object.keys(j ?? {}).join(",")}${inner ? ` | data: ${inner}` : ""}`;
+    } catch (_e) { /* keep default */ }
+    console.warn(`workshop message: WhatsApp accepted it but gave no message id (fields: ${keys.slice(0, 200)})`);
+  }
+  return { ok, providerId, conversationId };
 }
 
 export async function sendWorkshopEmail(o: { email: string; name: string; reference: string; bikeName: string; text: string }): Promise<boolean> {
@@ -127,7 +138,7 @@ export async function emailFallbackForUndelivered(admin: any, providerMessageId:
     if (!providerMessageId) return;
     const { data: rows } = await admin.from("workshop_messages")
       .update({ email_fallback_at: new Date().toISOString(), fallback_reason: "whatsapp_undelivered" })
-      .eq("provider_message_id", providerMessageId).eq("channel", "whatsapp").is("email_fallback_at", null)
+      .eq("provider_message_id", providerMessageId).eq("channel", "whatsapp").eq("direction", "out").is("email_fallback_at", null)
       .select("id, inspection_id, order_id, recipient_kind, body");
     for (const row of rows || []) {
       const bike = await loadWorkshopBike(admin, { inspectionId: row.inspection_id, orderId: row.order_id }, row.recipient_kind);
@@ -138,5 +149,36 @@ export async function emailFallbackForUndelivered(admin: any, providerMessageId:
     }
   } catch (_e) {
     console.error("workshop message email fallback failed");
+  }
+}
+
+/**
+ * A customer's WhatsApp message arrived: if it answers a workshop message, file a copy on that bike
+ * so the workshop sees it next to what they sent. Never throws: the support inbox copy must still be saved.
+ */
+export async function recordWorkshopReply(admin: any, o: {
+  conversationId: string; text: string; externalId: string | null; quotedText?: string | null; isReaction?: boolean;
+}): Promise<void> {
+  try {
+    const { data: last } = await admin.from("cs_messages").select("body_text, created_at")
+      .eq("conversation_id", o.conversationId).eq("direction", "out")
+      .order("created_at", { ascending: false }).limit(1).maybeSingle();
+    if (!replyBelongsToWorkshop({ lastOutbound: last ? { text: last.body_text, at: last.created_at } : null, quotedText: o.quotedText })) return;
+    const { data: sent } = await admin.from("workshop_messages")
+      .select("inspection_id, order_id, recipient_kind, recipient_name")
+      .eq("cs_conversation_id", o.conversationId).eq("direction", "out")
+      .order("created_at", { ascending: false }).limit(1).maybeSingle();
+    if (!sent) return;
+    const { error } = await admin.from("workshop_messages").insert({
+      inspection_id: sent.inspection_id, order_id: sent.order_id,
+      recipient_kind: sent.recipient_kind, recipient_name: sent.recipient_name,
+      body: o.text.slice(0, 4000), channel: "whatsapp", status: "sent", direction: "in",
+      provider_message_id: o.externalId, cs_conversation_id: o.conversationId,
+      // A reaction is shown but doesn't count as a new reply to read.
+      read_at: o.isReaction ? new Date().toISOString() : null,
+    });
+    if (error) console.error("workshop reply not filed");
+  } catch (_e) {
+    console.error("workshop reply not filed");
   }
 }
