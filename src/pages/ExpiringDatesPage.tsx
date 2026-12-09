@@ -1,10 +1,12 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarClock, CalendarX, ExternalLink, PackageOpen } from "lucide-react";
 
 import Layout from "@/components/Layout";
 import DashboardHeader from "@/components/DashboardHeader";
 import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 import type { ContactInfo, Address } from "@/types/order";
 import { getGroupedBikes } from "@/utils/bikeSummary";
@@ -195,6 +197,8 @@ const ExpiringDatesPage = () => {
     return out;
   }, [data]);
 
+  const [showAwkward, setShowAwkward] = useState(false);
+
   const legs = useMemo(() => openLegs.filter((l) => l.daysLeft <= 3), [openLegs]);
 
   const awkwardLegs = useMemo(
@@ -213,7 +217,7 @@ const ExpiringDatesPage = () => {
   const mapLegs = useMemo<MapLeg[]>(
     () =>
       openLegs
-        .filter((l) => (l.daysLeft <= 3 || l.gaps.length > 0) && l.lat != null && l.lng != null)
+        .filter((l) => (l.daysLeft <= 3 || (showAwkward && l.gaps.length > 0)) && l.lat != null && l.lng != null)
         .map((l) => ({
           key: l.key,
           trackingNumber: l.trackingNumber,
@@ -222,11 +226,11 @@ const ExpiringDatesPage = () => {
           legType: l.legType,
           dates: l.dates,
           daysLeft: l.daysLeft,
-          worstGap: l.worstGap,
+          worstGap: showAwkward ? l.worstGap : 0,
           lat: l.lat as number,
           lng: l.lng as number,
         })),
-    [openLegs],
+    [openLegs, showAwkward],
   );
 
   const columns = useMemo(() => {
@@ -272,7 +276,7 @@ const ExpiringDatesPage = () => {
           <>
             {mapLegs.length > 0 && <ExpiringDatesMap legs={mapLegs} />}
             <section className="mt-6 rounded-lg border bg-card" aria-labelledby="awkward-dates-title">
-              <header className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2">
+              <header className={`flex flex-wrap items-center justify-between gap-2 px-3 py-2 ${showAwkward ? "border-b" : ""}`}>
                 <div className="flex items-center gap-2">
                   <CalendarX className="h-4 w-4 text-muted-foreground" />
                   <h2 id="awkward-dates-title" className="text-sm font-semibold">Awkward dates</h2>
@@ -280,12 +284,18 @@ const ExpiringDatesPage = () => {
                     {awkwardLegs.length}
                   </Badge>
                 </div>
-                <p className="text-xs text-muted-foreground">
-                  Chosen dates with a hole of more than one day we could have come. Fridays we
-                  don't run and holidays are not counted.
-                </p>
+                <div className="flex min-h-11 items-center gap-2">
+                  <Switch id="show-awkward-dates" checked={showAwkward} onCheckedChange={setShowAwkward} />
+                  <Label htmlFor="show-awkward-dates" className="text-sm font-normal">Show awkward dates</Label>
+                </div>
+                {showAwkward && (
+                  <p className="basis-full text-xs text-muted-foreground">
+                    Chosen dates with a hole of more than one day we could have come. Fridays we
+                    don't run and holidays are not counted.
+                  </p>
+                )}
               </header>
-              {awkwardLegs.length === 0 ? (
+              {!showAwkward ? null : awkwardLegs.length === 0 ? (
                 <p className="px-3 py-4 text-center text-sm text-muted-foreground">None</p>
               ) : (
                 <div className="grid max-h-[520px] grid-cols-1 gap-2 overflow-y-auto p-2 md:grid-cols-2 xl:grid-cols-4">

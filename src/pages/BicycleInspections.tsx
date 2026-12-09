@@ -12,6 +12,8 @@ import { getDriverAssignment } from "@/utils/driverAssignmentUtils";
 import { getCollectionPhotos } from "@/utils/collectionPhotos";
 import { ChangeStorageLocationDialog } from "@/components/loading/ChangeStorageLocationDialog";
 import InspectionComments from "@/components/inspections/InspectionComments";
+import StageHistory from "@/components/inspections/StageHistory";
+import { actionStamp } from "@/lib/workshopDates";
 import NewWorkshopInspectionDialog from "@/components/inspections/NewWorkshopInspectionDialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 
@@ -91,7 +93,7 @@ import {
 
 } from "@/services/inspectionService";
 import { InspectionIssue, InspectionStatus } from "@/types/inspection";
-import { hasRole } from "@/lib/roles";
+import { hasRole, getRoles } from "@/lib/roles";
 import { toPublicFileUrl } from "@/lib/publicFileUrl";
 import { RepairPicker, type RepairPickerSelection } from "@/components/inspections/RepairPicker";
 import { BikeCategoryPicker } from "@/components/inspections/BikeCategoryPicker";
@@ -104,8 +106,8 @@ import InspectionFilters, {
 } from "@/components/inspections/InspectionFilters";
 import { uuid } from "@/lib/uuid";
 import { useWorkshopSettings } from "@/lib/labourPricing";
-import { customerApproval } from "@/lib/repairApproval";
-import { bikeRepairTime, repairMinutes, stageRepairTimeBreakdown, formatRepairMinutes } from "@/lib/repairTime";
+import { customerApproval, canUndoCustomerApproval } from "@/lib/repairApproval";
+import { bikeRepairTime, standardJobs, repairMinutes, stageRepairTimeBreakdown, formatRepairMinutes } from "@/lib/repairTime";
 import { getWorkshopOverdue, DEFAULT_OVERDUE_LIMITS, STAGE_LABELS, type OverdueLimits } from "@/utils/workshopOverdue";
 
 // (workshop settings/labour pricing consumed inside RepairPicker)
@@ -242,6 +244,8 @@ const BicycleInspections = () => {
   const isAdmin = hasRole(userProfile, "admin");
   const isMechanic = hasRole(userProfile, "mechanic");
   const canManageInspections = isAdmin || isMechanic;
+  // Per-bike time badges are for admin, customer service and project managers, not plain mechanics or route planners.
+  const canSeeBikeTimes = isAdmin || hasRole(userProfile, "cs_agent") || hasRole(userProfile, "project_manager");
 
   const [issueDialogOpen, setIssueDialogOpen] = useState(false);
   const [skipInvoiceDialog, setSkipInvoiceDialog] = useState<{
@@ -382,15 +386,15 @@ const BicycleInspections = () => {
     const completed = breakdown ? timeLabel(breakdown.completed) : "—";
     const pending = breakdown ? timeLabel(breakdown.pending) : "—";
     return compact ? (
-      <span className="basis-full min-w-0 whitespace-normal break-words text-left text-xs font-normal text-inherit opacity-90 sm:ml-1">
-        <span className="inline-block">Completed: {completed}</span>{" · "}<span className="inline-block">Pending: {pending}</span>
+      <span className="flex basis-full min-w-0 flex-wrap gap-x-3 gap-y-1 whitespace-normal break-words text-left text-xs font-normal text-inherit opacity-80 tabular-nums">
+        <span>Completed: {completed}</span><span>Pending: {pending}</span>
       </span>
     ) : (
       <div className="flex flex-wrap items-center gap-2 border-b py-3 text-sm">
         <Clock className="h-4 w-4 shrink-0 text-muted-foreground" />
         <span className="font-medium">Completed: {completed}</span>
         <span className="font-medium">Pending: {pending}</span>
-        <span className="text-muted-foreground">{bikes.length} bike{bikes.length === 1 ? "" : "s"}{inspectionOnly ? "" : " · Repair time"}</span>
+        <span className="text-muted-foreground">{bikes.length} bike{bikes.length === 1 ? "" : "s"}</span>
       </div>
     );
   };
@@ -579,6 +583,20 @@ const BicycleInspections = () => {
     },
     onError: (error) => {
       toast.error("Failed to update issue status");
+      console.error(error);
+    },
+  });
+
+  // Take back a customer's approval so the repair waits for a decision again
+  const undoCustomerApprovalMutation = useMutation({
+    mutationFn: async (issueId: string) =>
+      setIssueStatusAsAdmin(issueId, "pending", userProfile?.name || user?.email || "Staff"),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["bicycle-inspections"] });
+      toast.success("Approval removed — repair is waiting for a decision again");
+    },
+    onError: (error) => {
+      toast.error("Couldn't remove the approval. Try again.");
       console.error(error);
     },
   });
@@ -2183,10 +2201,26 @@ const BicycleInspections = () => {
               <Badge variant={badgeConfig.variant} className="max-w-full whitespace-normal text-left sm:whitespace-nowrap sm:text-center">
                 {badgeConfig.label}
               </Badge>
-              {canManageInspections && inspection?.status && inspection.status !== "pending" && (
+              {canManageInspections && (
+                <StageHistory
+                  entries={(inspection as any)?.inspection_stage_history}
+                  labelFor={(status) => getInspectionBadge(status).label}
+                />
+              )}
+              {canSeeBikeTimes && (
+                <div className="flex max-w-full flex-wrap gap-1 sm:justify-end">
+                  {standardJobs(inspection?.status).map((job) => (
+                    <Badge key={job.name} variant="outline" className="whitespace-normal font-normal">
+                      {job.done && <CheckCircle className="mr-1 h-3 w-3 shrink-0" />}
+                      {`${job.name}: ${formatRepairMinutes(job.minutes)}`}
+                    </Badge>
+                  ))}
+                </div>
+              )}
+              {canSeeBikeTimes && (
                 <Badge variant="outline" className="max-w-full whitespace-normal">
                   <Clock className="mr-1 h-3 w-3 shrink-0" />
-                  {`Total repair time: ${timeReady ? timeLabel(bikeRepairTime(orderIssues, inspection?.status, minutesByRepair, repairHourlyRate)) : "—"}`}
+                  {`Total time: ${timeReady || !inspection?.status || inspection.status === "pending" ? timeLabel(bikeRepairTime(orderIssues, inspection?.status, minutesByRepair, repairHourlyRate)) : "—"}`}
                 </Badge>
               )}
               {canManageInspections && (() => {
@@ -2770,9 +2804,9 @@ const BicycleInspections = () => {
                          <Label htmlFor={`in-stock-${issue.id}`} className="text-sm cursor-pointer flex min-w-0 flex-wrap items-center gap-1">
                            <PackageCheck className="h-4 w-4 shrink-0" />
                            In stock
-                           {(issue as any).parts_in_stock && (issue as any).parts_in_stock_by_name && (
+                           {(issue as any).parts_in_stock && ((issue as any).parts_in_stock_by_name || (issue as any).parts_in_stock_at) && (
                              <span className="text-xs text-muted-foreground ml-2">
-                               by {(issue as any).parts_in_stock_by_name}
+                               {actionStamp((issue as any).parts_in_stock_by_name, (issue as any).parts_in_stock_at)}
                              </span>
                            )}
                          </Label>
@@ -2788,9 +2822,9 @@ const BicycleInspections = () => {
                         <Label htmlFor={`ordered-${issue.id}`} className="text-sm cursor-pointer flex min-w-0 flex-wrap items-center gap-1">
                           <PackageCheck className="h-4 w-4 shrink-0" />
                           Parts ordered
-                          {issue.parts_ordered && issue.parts_ordered_by_name && (
+                          {issue.parts_ordered && (issue.parts_ordered_by_name || issue.parts_ordered_at) && (
                             <span className="text-xs text-muted-foreground ml-2">
-                              by {issue.parts_ordered_by_name}
+                              {actionStamp(issue.parts_ordered_by_name, issue.parts_ordered_at)}
                             </span>
                           )}
                         </Label>
@@ -2810,15 +2844,35 @@ const BicycleInspections = () => {
                         >
                           <PackageCheck className="h-4 w-4 shrink-0" />
                           Parts arrived
-                          {issue.parts_arrived && issue.parts_arrived_by_name && (
+                          {issue.parts_arrived && (issue.parts_arrived_by_name || issue.parts_arrived_at) && (
                             <span className="text-xs text-muted-foreground ml-2">
-                              by {issue.parts_arrived_by_name}
+                              {actionStamp(issue.parts_arrived_by_name, issue.parts_arrived_at)}
                             </span>
                           )}
                         </Label>
                       </div>
                     </div>
                   )}
+
+                  {/* Parts dates stay visible after the bike leaves Awaiting Parts */}
+                  {(isAdmin || isMechanic) && !(isAwaitingParts && issue.status === "approved") && (() => {
+                    const stamps = [
+                      (issue as any).parts_in_stock && (issue as any).parts_in_stock_at ? `In stock ${actionStamp((issue as any).parts_in_stock_by_name, (issue as any).parts_in_stock_at)}` : null,
+                      issue.parts_ordered && issue.parts_ordered_at ? `Parts ordered ${actionStamp(issue.parts_ordered_by_name, issue.parts_ordered_at)}` : null,
+                      issue.parts_arrived && issue.parts_arrived_at ? `Parts arrived ${actionStamp(issue.parts_arrived_by_name, issue.parts_arrived_at)}` : null,
+                    ].filter(Boolean) as string[];
+                    if (stamps.length === 0) return null;
+                    return (
+                      <div className="mt-2 flex min-w-0 flex-col gap-1 text-xs text-muted-foreground sm:flex-row sm:flex-wrap sm:gap-x-4">
+                        {stamps.map((stamp) => (
+                          <span key={stamp} className="flex min-w-0 items-center gap-1 break-words">
+                            <PackageCheck className="h-3 w-3 shrink-0" />
+                            {stamp}
+                          </span>
+                        ))}
+                      </div>
+                    );
+                  })()}
 
                   {/* Customer Response Display */}
                   {issue.customer_response && (
@@ -2933,6 +2987,22 @@ const BicycleInspections = () => {
                             </span>
                           )}
                         </Badge>
+                        {canUndoCustomerApproval(issue as any, getRoles(userProfile)) && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            aria-label={`Undo approval for ${issue.issue_description || "this repair"}`}
+                            onClick={() => undoCustomerApprovalMutation.mutate(issue.id)}
+                            disabled={undoCustomerApprovalMutation.isPending}
+                          >
+                            {undoCustomerApprovalMutation.isPending && undoCustomerApprovalMutation.variables === issue.id ? (
+                              <Loader2 className="h-4 w-4 mr-1 animate-spin" />
+                            ) : (
+                              <RotateCcw className="h-4 w-4 mr-1" />
+                            )}
+                            Undo approval
+                          </Button>
+                        )}
                       </div>
                     );
                   })()}
@@ -3709,15 +3779,15 @@ const BicycleInspections = () => {
               </div>
             )}
             <div className="w-full">
-            <TabsList className="grid w-full min-w-0 grid-cols-1 gap-1 h-auto sm:flex sm:flex-wrap">
+            <TabsList className="grid h-auto w-full min-w-0 grid-cols-1 items-stretch gap-1 p-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" aria-label="Inspection stages">
               {canManageInspections && (
-                <TabsTrigger value="overdue" className="w-full min-w-0 min-h-12 flex-wrap whitespace-normal text-left justify-start sm:w-auto sm:justify-center flex items-center gap-x-2 gap-y-1">
+                <TabsTrigger value="overdue" className="flex min-h-12 w-full min-w-0 flex-wrap content-start items-center justify-start gap-x-2 gap-y-1 whitespace-normal px-3 py-3 text-left sm:min-h-20 data-[state=inactive]:hover:bg-muted">
                   Overdue
                   {overdueList.length > 0 && <Badge variant="destructive" className="ml-1">{overdueList.length}</Badge>}
                   {renderStageTime(overdueList, true)}
                 </TabsTrigger>
               )}
-              <TabsTrigger value="awaiting" className="w-full min-w-0 min-h-12 flex-wrap whitespace-normal text-left justify-start sm:w-auto sm:justify-center flex items-center gap-x-2 gap-y-1">
+              <TabsTrigger value="awaiting" className="flex min-h-12 w-full min-w-0 flex-wrap content-start items-center justify-start gap-x-2 gap-y-1 whitespace-normal px-3 py-3 text-left sm:min-h-20 data-[state=inactive]:hover:bg-muted">
                 Awaiting
                 {awaitingInspection.length > 0 && (
                   <Badge variant="secondary" className="ml-1">
@@ -3726,7 +3796,7 @@ const BicycleInspections = () => {
                 )}
                 {renderStageTime(awaitingInspection, true)}
                 </TabsTrigger>
-              <TabsTrigger value="collected" className="w-full min-w-0 min-h-12 flex-wrap whitespace-normal text-left justify-start sm:w-auto sm:justify-center flex items-center gap-x-2 gap-y-1">
+              <TabsTrigger value="collected" className="flex min-h-12 w-full min-w-0 flex-wrap content-start items-center justify-start gap-x-2 gap-y-1 whitespace-normal px-3 py-3 text-left sm:min-h-20 data-[state=inactive]:hover:bg-muted">
                 Collected
                 {collected.length > 0 && (
                   <Badge variant="secondary" className="ml-1">
@@ -3736,7 +3806,7 @@ const BicycleInspections = () => {
                 {renderStageTime(collected, true)}
                 </TabsTrigger>
               {canManageInspections && (
-                <TabsTrigger value="pricing" className="w-full min-w-0 min-h-12 flex-wrap whitespace-normal text-left justify-start sm:w-auto sm:justify-center flex items-center gap-x-2 gap-y-1">
+                <TabsTrigger value="pricing" className="flex min-h-12 w-full min-w-0 flex-wrap content-start items-center justify-start gap-x-2 gap-y-1 whitespace-normal px-3 py-3 text-left sm:min-h-20 data-[state=inactive]:hover:bg-muted">
                   Pricing
                   {awaitingPricing.length > 0 && (
                     <Badge variant="warning" className="ml-1">{awaitingPricing.length}</Badge>
@@ -3744,7 +3814,7 @@ const BicycleInspections = () => {
                   {renderStageTime(awaitingPricing, true)}
                 </TabsTrigger>
               )}
-              <TabsTrigger value="issues" className="w-full min-w-0 min-h-12 flex-wrap whitespace-normal text-left justify-start sm:w-auto sm:justify-center flex items-center gap-x-2 gap-y-1">
+              <TabsTrigger value="issues" className="flex min-h-12 w-full min-w-0 flex-wrap content-start items-center justify-start gap-x-2 gap-y-1 whitespace-normal px-3 py-3 text-left sm:min-h-20 data-[state=inactive]:hover:bg-muted">
                 Issues
                 {withIssues.length > 0 && (
                   <Badge variant="destructive" className="ml-1">
@@ -3754,7 +3824,7 @@ const BicycleInspections = () => {
                 {renderStageTime(withIssues, true)}
                 </TabsTrigger>
               {canManageInspections && (
-                <TabsTrigger value="repairs-declined" className="w-full min-w-0 min-h-12 flex-wrap whitespace-normal text-left justify-start sm:w-auto sm:justify-center flex items-center gap-x-2 gap-y-1">
+                <TabsTrigger value="repairs-declined" className="flex min-h-12 w-full min-w-0 flex-wrap content-start items-center justify-start gap-x-2 gap-y-1 whitespace-normal px-3 py-3 text-left sm:min-h-20 data-[state=inactive]:hover:bg-muted">
                   Repairs Declined
                   {repairsDeclined.length > 0 && (
                     <Badge variant="destructive" className="ml-1">{repairsDeclined.length}</Badge>
@@ -3763,7 +3833,7 @@ const BicycleInspections = () => {
                 </TabsTrigger>
               )}
               {canManageInspections && (
-                <TabsTrigger value="pending-receiver" className="w-full min-w-0 min-h-12 flex-wrap whitespace-normal text-left justify-start sm:w-auto sm:justify-center flex items-center gap-x-2 gap-y-1">
+                <TabsTrigger value="pending-receiver" className="flex min-h-12 w-full min-w-0 flex-wrap content-start items-center justify-start gap-x-2 gap-y-1 whitespace-normal px-3 py-3 text-left sm:min-h-20 data-[state=inactive]:hover:bg-muted">
                   Pending Receiver
                   {pendingReceiver.length > 0 && (
                     <Badge variant="warning" className="ml-1">{pendingReceiver.length}</Badge>
@@ -3771,21 +3841,21 @@ const BicycleInspections = () => {
                   {renderStageTime(pendingReceiver, true)}
                 </TabsTrigger>
               )}
-              <TabsTrigger value="awaiting-parts" className="w-full min-w-0 min-h-12 flex-wrap whitespace-normal text-left justify-start sm:w-auto sm:justify-center flex items-center gap-x-2 gap-y-1">
+              <TabsTrigger value="awaiting-parts" className="flex min-h-12 w-full min-w-0 flex-wrap content-start items-center justify-start gap-x-2 gap-y-1 whitespace-normal px-3 py-3 text-left sm:min-h-20 data-[state=inactive]:hover:bg-muted">
                 Awaiting Parts
                 {awaitingParts.length > 0 && (
                   <Badge variant="warning" className="ml-1">{awaitingParts.length}</Badge>
                 )}
                 {renderStageTime(awaitingParts, true)}
                 </TabsTrigger>
-              <TabsTrigger value="awaiting-repair" className="w-full min-w-0 min-h-12 flex-wrap whitespace-normal text-left justify-start sm:w-auto sm:justify-center flex items-center gap-x-2 gap-y-1">
+              <TabsTrigger value="awaiting-repair" className="flex min-h-12 w-full min-w-0 flex-wrap content-start items-center justify-start gap-x-2 gap-y-1 whitespace-normal px-3 py-3 text-left sm:min-h-20 data-[state=inactive]:hover:bg-muted">
                 Awaiting Repair
                 {awaitingRepair.length > 0 && (
                   <Badge variant="warning" className="ml-1">{awaitingRepair.length}</Badge>
                 )}
                 {renderStageTime(awaitingRepair, true)}
                 </TabsTrigger>
-              <TabsTrigger value="inspected-serviced" className="w-full min-w-0 min-h-12 flex-wrap whitespace-normal text-left justify-start sm:w-auto sm:justify-center flex items-center gap-x-2 gap-y-1">
+              <TabsTrigger value="inspected-serviced" className="flex min-h-12 w-full min-w-0 flex-wrap content-start items-center justify-start gap-x-2 gap-y-1 whitespace-normal px-3 py-3 text-left sm:min-h-20 data-[state=inactive]:hover:bg-muted">
                 Inspected &amp; Serviced
                 {inspectedAndServiced.length > 0 && (
                   <Badge variant="success" className="ml-1">
@@ -3795,7 +3865,7 @@ const BicycleInspections = () => {
                 {renderStageTime(inspectedAndServiced, true)}
                 </TabsTrigger>
               {canManageInspections && (
-                <TabsTrigger value="invoiced" className="w-full min-w-0 min-h-12 flex-wrap whitespace-normal text-left justify-start sm:w-auto sm:justify-center flex items-center gap-x-2 gap-y-1">
+                <TabsTrigger value="invoiced" className="flex min-h-12 w-full min-w-0 flex-wrap content-start items-center justify-start gap-x-2 gap-y-1 whitespace-normal px-3 py-3 text-left sm:min-h-20 data-[state=inactive]:hover:bg-muted">
                   Invoiced
                   {invoicedList.length > 0 && (
                     <Badge variant="secondary" className="ml-1">{invoicedList.length}</Badge>
@@ -3803,7 +3873,7 @@ const BicycleInspections = () => {
                   {renderStageTime(invoicedList, true)}
                 </TabsTrigger>
               )}
-              <TabsTrigger value="schedule" className="w-full min-w-0 min-h-12 flex-wrap whitespace-normal text-left justify-start sm:w-auto sm:justify-center flex items-center gap-x-2 gap-y-1">
+              <TabsTrigger value="schedule" className="flex min-h-12 w-full min-w-0 flex-wrap content-start items-center justify-start gap-x-2 gap-y-1 whitespace-normal px-3 py-3 text-left sm:min-h-20 data-[state=inactive]:hover:bg-muted">
                 Schedule
 
               </TabsTrigger>

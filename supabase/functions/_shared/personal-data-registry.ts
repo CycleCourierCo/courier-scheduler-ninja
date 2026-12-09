@@ -16,4 +16,5 @@ export const PERSONAL_DATA_REGISTRY: PersonalDataEntry[] = [
   { table: "delivery_ratings", find: "order_id → orders.receiver (email / phone); contact_hash = sha256(email or phone digits)", erasure: "delete", reason: "Removed with the order (cascade). Rating and comment can be deleted on request without affecting the order." },
   { table: "bike_category_exports", find: "CSV files in bike-category-exports bucket: Customer column = booking account name", erasure: "retain", reason: "Files purge after 12 months; account names only, no sender or receiver details." },
   { table: "marketing_email_optouts", find: "email_hash = sha256(lower(trim(email)))", erasure: "retain", reason: "Hash only; kept so the opt-out is honoured." },
+  { table: "inspection_stage_history", find: "changed_by_id (staff member who moved the bike), changed_by_name", erasure: "anonymise", reason: "Workshop audit trail; removed with the inspection (cascade). Clear the staff name and id on request." },
 ];
