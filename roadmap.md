@@ -1,5 +1,8 @@
 # Roadmap
 
+- [x] Workshop board: repair times minus 20%, bike totals and stage totals; six calculation tests pass and preview build passes; prices and schedule unchanged.
+- [ ] Workshop repair-time signed-in display check — external unmanaged authentication prevents a staff session.
+
 - [x] Rename training marks to Driver Training across timeslips, payroll and new QuickBooks bills; normal driver slips and existing bills unchanged. Payroll deployed; 14 tests and build pass. Signed-in timeslip/payroll display cannot be verified on the external backend.
 
 - [x] Training slips: copy stops, jobs, locations and Google Maps links on creation/refresh; backfill existing slips without changing vehicle, saved route, pay or bill. Database readback verified; signed-in UI check unavailable on the external backend.

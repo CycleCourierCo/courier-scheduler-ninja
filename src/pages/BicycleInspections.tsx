@@ -103,6 +103,8 @@ import InspectionFilters, {
   type InspectionFilterState,
 } from "@/components/inspections/InspectionFilters";
 import { uuid } from "@/lib/uuid";
+import { useWorkshopSettings } from "@/lib/labourPricing";
+import { bikeRepairTime, repairMinutes, stageRepairTime, formatRepairMinutes } from "@/lib/repairTime";
 import { getWorkshopOverdue, DEFAULT_OVERDUE_LIMITS, STAGE_LABELS, type OverdueLimits } from "@/utils/workshopOverdue";
 
 // (workshop settings/labour pricing consumed inside RepairPicker)
@@ -340,6 +342,51 @@ const BicycleInspections = () => {
     enabled: !!user,
     staleTime: 60 * 1000,
   });
+
+  const workshopSettings = useWorkshopSettings();
+  const repairIds = useMemo(() => Array.from(new Set(inspections.flatMap((bike: any) =>
+    (bike.issues ?? []).map((issue: InspectionIssue) => issue.repair_id).filter((id: string | null): id is string => !!id)
+  ))).sort(), [inspections]);
+  const repairTimes = useQuery({
+    queryKey: ["workshop-board-repair-times", repairIds],
+    enabled: canManageInspections && !!user,
+    staleTime: 5 * 60 * 1000,
+    queryFn: async () => {
+      const minutes = new Map<string, number>();
+      for (let offset = 0; offset < repairIds.length; offset += 100) {
+        for (let page = 0; ; page += 1000) {
+          const { data, error } = await supabase.from("labour_times")
+            .select("repair_id, labour_minutes")
+            .in("repair_id", repairIds.slice(offset, offset + 100))
+            .order("repair_id").range(page, page + 999);
+          if (error) throw error;
+          for (const row of data ?? []) {
+            if (row.repair_id && row.labour_minutes != null) minutes.set(row.repair_id, Number(row.labour_minutes));
+          }
+          if ((data?.length ?? 0) < 1000) break;
+        }
+      }
+      return minutes;
+    },
+  });
+  const timeReady = repairTimes.isSuccess && workshopSettings.isSuccess;
+  const minutesByRepair = repairTimes.data ?? new Map<string, number>();
+  const repairHourlyRate = workshopSettings.data?.hourly_rate_gbp ?? 0;
+  const timeLabel = (time: { minutes: number; unknown: number }) =>
+    time.unknown ? `${formatRepairMinutes(time.minutes)} + ${time.unknown} unestimated` : formatRepairMinutes(time.minutes);
+  const renderStageTime = (bikes: any[], compact = false) => {
+    if (!canManageInspections) return null;
+    const label = timeReady ? timeLabel(stageRepairTime(bikes, minutesByRepair, repairHourlyRate)) : "—";
+    return compact ? (
+      <span className="ml-auto shrink-0 text-xs text-muted-foreground sm:ml-1" title="Total repair time (20% reduction)">{label}</span>
+    ) : (
+      <div className="flex flex-wrap items-center gap-2 border-b py-3 text-sm">
+        <Clock className="h-4 w-4 shrink-0 text-muted-foreground" />
+        <span className="font-medium">Stage total: {label}</span>
+        <span className="text-muted-foreground">{bikes.length} bike{bikes.length === 1 ? "" : "s"} · Repair time −20%</span>
+      </div>
+    );
+  };
 
   // Admin clears a bike details mismatch flag once reviewed
   const identityReviewMutation = useMutation({
@@ -2128,6 +2175,12 @@ const BicycleInspections = () => {
               <Badge variant={badgeConfig.variant} className="max-w-full whitespace-normal text-left sm:whitespace-nowrap sm:text-center">
                 {badgeConfig.label}
               </Badge>
+              {canManageInspections && (
+                <Badge variant="outline" className="max-w-full whitespace-normal">
+                  <Clock className="mr-1 h-3 w-3 shrink-0" />
+                  Total repair time: {timeReady ? timeLabel(bikeRepairTime(orderIssues, inspection?.status, minutesByRepair, repairHourlyRate)) : "—"}
+                </Badge>
+              )}
               {canManageInspections && (() => {
                 const od = getWorkshopOverdue(order, overdueLimits);
                 if (!od?.overdue) return null;
@@ -2368,6 +2421,15 @@ const BicycleInspections = () => {
                             </span>
                           )}
                         </p>
+                      )}
+                      {canManageInspections && (
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                          <Clock className="h-3 w-3 shrink-0" />
+                          <span>{!timeReady ? "Time: —" : (() => {
+                            const minutes = repairMinutes(issue, minutesByRepair, repairHourlyRate);
+                            return minutes == null ? "Time not estimated" : `Repair time: ${formatRepairMinutes(minutes)} (−20%)`;
+                          })()}</span>
+                        </div>
                       )}
                       {canManageInspections && (issue as any).repair_id && (
                         <p className="text-[10px] text-muted-foreground mt-0.5">
@@ -3609,12 +3671,19 @@ const BicycleInspections = () => {
                 showBilling={isAdmin}
               />
             )}
+            {canManageInspections && (repairTimes.isError || workshopSettings.isError) && (
+              <div role="alert" className="flex flex-wrap items-center gap-2 py-2 text-sm">
+                Repair times didn’t load.
+                <Button variant="outline" size="sm" onClick={() => { void repairTimes.refetch(); void workshopSettings.refetch(); }}>Retry</Button>
+              </div>
+            )}
             <div className="w-full">
             <TabsList className="grid w-full grid-cols-1 gap-1 h-auto sm:flex sm:flex-wrap">
               {canManageInspections && (
                 <TabsTrigger value="overdue" className="w-full justify-start sm:w-auto sm:justify-center flex items-center gap-1">
                   Overdue
                   {overdueList.length > 0 && <Badge variant="destructive" className="ml-1">{overdueList.length}</Badge>}
+                  {renderStageTime(overdueList, true)}
                 </TabsTrigger>
               )}
               <TabsTrigger value="awaiting" className="w-full justify-start sm:w-auto sm:justify-center flex items-center gap-1">
@@ -3624,7 +3693,8 @@ const BicycleInspections = () => {
                     {awaitingInspection.length}
                   </Badge>
                 )}
-              </TabsTrigger>
+                {renderStageTime(awaitingInspection, true)}
+                </TabsTrigger>
               <TabsTrigger value="collected" className="w-full justify-start sm:w-auto sm:justify-center flex items-center gap-1">
                 Collected
                 {collected.length > 0 && (
@@ -3632,13 +3702,15 @@ const BicycleInspections = () => {
                     {collected.length}
                   </Badge>
                 )}
-              </TabsTrigger>
+                {renderStageTime(collected, true)}
+                </TabsTrigger>
               {canManageInspections && (
                 <TabsTrigger value="pricing" className="w-full justify-start sm:w-auto sm:justify-center flex items-center gap-1">
                   Pricing
                   {awaitingPricing.length > 0 && (
                     <Badge variant="warning" className="ml-1">{awaitingPricing.length}</Badge>
                   )}
+                  {renderStageTime(awaitingPricing, true)}
                 </TabsTrigger>
               )}
               <TabsTrigger value="issues" className="w-full justify-start sm:w-auto sm:justify-center flex items-center gap-1">
@@ -3648,13 +3720,15 @@ const BicycleInspections = () => {
                     {withIssues.length}
                   </Badge>
                 )}
-              </TabsTrigger>
+                {renderStageTime(withIssues, true)}
+                </TabsTrigger>
               {canManageInspections && (
                 <TabsTrigger value="repairs-declined" className="w-full justify-start sm:w-auto sm:justify-center flex items-center gap-1">
                   Repairs Declined
                   {repairsDeclined.length > 0 && (
                     <Badge variant="destructive" className="ml-1">{repairsDeclined.length}</Badge>
                   )}
+                  {renderStageTime(repairsDeclined, true)}
                 </TabsTrigger>
               )}
               {canManageInspections && (
@@ -3663,6 +3737,7 @@ const BicycleInspections = () => {
                   {pendingReceiver.length > 0 && (
                     <Badge variant="warning" className="ml-1">{pendingReceiver.length}</Badge>
                   )}
+                  {renderStageTime(pendingReceiver, true)}
                 </TabsTrigger>
               )}
               <TabsTrigger value="awaiting-parts" className="w-full justify-start sm:w-auto sm:justify-center flex items-center gap-1">
@@ -3670,13 +3745,15 @@ const BicycleInspections = () => {
                 {awaitingParts.length > 0 && (
                   <Badge variant="warning" className="ml-1">{awaitingParts.length}</Badge>
                 )}
-              </TabsTrigger>
+                {renderStageTime(awaitingParts, true)}
+                </TabsTrigger>
               <TabsTrigger value="awaiting-repair" className="w-full justify-start sm:w-auto sm:justify-center flex items-center gap-1">
                 Awaiting Repair
                 {awaitingRepair.length > 0 && (
                   <Badge variant="warning" className="ml-1">{awaitingRepair.length}</Badge>
                 )}
-              </TabsTrigger>
+                {renderStageTime(awaitingRepair, true)}
+                </TabsTrigger>
               <TabsTrigger value="inspected-serviced" className="w-full justify-start sm:w-auto sm:justify-center flex items-center gap-1">
                 Inspected &amp; Serviced
                 {inspectedAndServiced.length > 0 && (
@@ -3684,13 +3761,15 @@ const BicycleInspections = () => {
                     {inspectedAndServiced.length}
                   </Badge>
                 )}
-              </TabsTrigger>
+                {renderStageTime(inspectedAndServiced, true)}
+                </TabsTrigger>
               {canManageInspections && (
                 <TabsTrigger value="invoiced" className="w-full justify-start sm:w-auto sm:justify-center flex items-center gap-1">
                   Invoiced
                   {invoicedList.length > 0 && (
                     <Badge variant="secondary" className="ml-1">{invoicedList.length}</Badge>
                   )}
+                  {renderStageTime(invoicedList, true)}
                 </TabsTrigger>
               )}
               <TabsTrigger value="schedule" className="w-full justify-start sm:w-auto sm:justify-center flex items-center gap-1">
@@ -3701,6 +3780,7 @@ const BicycleInspections = () => {
             </div>
 
             <TabsContent value="awaiting" className="space-y-4">
+              {renderStageTime(awaitingInspection)}
               {awaitingInspection.length === 0 ? (
                 <p className="text-muted-foreground text-center py-8">
                   No bikes awaiting inspection
@@ -3711,6 +3791,7 @@ const BicycleInspections = () => {
             </TabsContent>
 
             <TabsContent value="collected" className="space-y-4">
+              {renderStageTime(collected)}
               {collected.length === 0 ? (
                 <p className="text-muted-foreground text-center py-8">
                   No collected bikes awaiting inspection
@@ -3721,6 +3802,7 @@ const BicycleInspections = () => {
             </TabsContent>
 
             <TabsContent value="issues" className="space-y-4">
+              {renderStageTime(withIssues)}
               {withIssues.length === 0 ? (
                 <p className="text-muted-foreground text-center py-8">
                   No bikes with issues awaiting customer response
@@ -3732,6 +3814,7 @@ const BicycleInspections = () => {
 
             {canManageInspections && (
               <TabsContent value="repairs-declined" className="space-y-4">
+              {renderStageTime(repairsDeclined)}
                 {repairsDeclined.length === 0 ? (
                   <p className="text-muted-foreground text-center py-8">
                     No declined repairs waiting to be offered to the receiver
@@ -3744,6 +3827,7 @@ const BicycleInspections = () => {
 
             {canManageInspections && (
               <TabsContent value="pending-receiver" className="space-y-4">
+              {renderStageTime(pendingReceiver)}
                 {pendingReceiver.length === 0 ? (
                   <p className="text-muted-foreground text-center py-8">
                     No offers awaiting a receiver decision
@@ -3756,6 +3840,7 @@ const BicycleInspections = () => {
 
             {canManageInspections && (
               <TabsContent value="pricing" className="space-y-4">
+              {renderStageTime(awaitingPricing)}
                 {awaitingPricing.length === 0 ? (
                   <p className="text-muted-foreground text-center py-8">No bikes awaiting pricing</p>
                 ) : (
@@ -3765,6 +3850,7 @@ const BicycleInspections = () => {
             )}
 
             <TabsContent value="awaiting-parts" className="space-y-4">
+              {renderStageTime(awaitingParts)}
               {awaitingParts.length === 0 ? (
                 <p className="text-muted-foreground text-center py-8">No bikes awaiting parts</p>
               ) : (
@@ -3773,6 +3859,7 @@ const BicycleInspections = () => {
             </TabsContent>
 
             <TabsContent value="overdue" className="space-y-4">
+              {renderStageTime(overdueList)}
               <p className="text-sm text-muted-foreground">
                 Bikes past their workshop time limit (Mon–Fri working days), longest first. Mechanics also get their own list by email at 8am each working day.
               </p>
@@ -3784,6 +3871,7 @@ const BicycleInspections = () => {
             </TabsContent>
 
             <TabsContent value="awaiting-repair" className="space-y-4">
+              {renderStageTime(awaitingRepair)}
               {awaitingRepair.length === 0 ? (
                 <p className="text-muted-foreground text-center py-8">No bikes currently in repair</p>
               ) : (
@@ -3792,6 +3880,7 @@ const BicycleInspections = () => {
             </TabsContent>
 
             <TabsContent value="inspected-serviced" className="space-y-4">
+              {renderStageTime(inspectedAndServiced)}
               {inspectedAndServiced.length === 0 ? (
                 <p className="text-muted-foreground text-center py-8">
                   No bikes inspected and serviced yet
@@ -3803,6 +3892,7 @@ const BicycleInspections = () => {
 
             {canManageInspections && (
               <TabsContent value="invoiced" className="space-y-4">
+              {renderStageTime(invoicedList)}
                 {invoicedList.length === 0 ? (
                   <p className="text-muted-foreground text-center py-8">
                     No invoiced jobs yet

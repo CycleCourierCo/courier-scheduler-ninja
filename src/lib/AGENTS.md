@@ -4,3 +4,4 @@
 - User Management lists users (in memory) then contacts (server-paged) through one page window in directoryPaging.ts — the address book is too large to load whole.
 - Demand forecast rules live only in demandForecast.ts, fed by demand_forecast_data (admin/route planner, totals only); forecast = higher of usual weekday and diary, vans per depot — page, export and tests share one calculation.
 - Workshop shift day (mechanic_timeslips.date) is set by a database trigger from clock_in_at in Europe/London on every write — timeslip grouping and the payroll week must follow an edited clock-in, so never set date from the browser.
+- Workshop board repair estimates use repairTime.ts for repair, bike and stage totals — shared arithmetic prevents totals drifting; these estimates do not alter prices or scheduling.
