@@ -14,7 +14,7 @@ import { ChangeStorageLocationDialog } from "@/components/loading/ChangeStorageL
 import InspectionComments from "@/components/inspections/InspectionComments";
 import StageHistory from "@/components/inspections/StageHistory";
 import IssuePhotos from "@/components/inspections/IssuePhotos";
-import { actionStamp } from "@/lib/workshopDates";
+import { actionStamp, bikeWorkshopTime, formatWorkshopDateTime, repairWorkshopTime } from "@/lib/workshopDates";
 import NewWorkshopInspectionDialog from "@/components/inspections/NewWorkshopInspectionDialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 
@@ -2106,14 +2106,24 @@ const BicycleInspections = () => {
                     </Badge>
                   );
                 })()}
-                {canManageInspections && (
-                  <Badge variant="outline" className="flex items-center gap-1">
-                    <Clock className="h-3 w-3" />
-                    {getInspectionCollectedAt(order)
-                      ? `Collected ${formatDistanceToNowStrict(new Date(getInspectionCollectedAt(order)!))} ago`
-                      : `Awaiting collection · created ${formatDistanceToNowStrict(new Date(order.created_at))} ago`}
-                  </Badge>
-                )}
+                {canManageInspections && (() => {
+                  const inWorkshop = bikeWorkshopTime(order, getInspectionCollectedAt(order));
+                  if (inWorkshop) {
+                    return (
+                      <Badge variant="outline" className="flex max-w-full items-center gap-1 whitespace-normal" title={`Since ${formatWorkshopDateTime(inWorkshop.since)}`}>
+                        <Clock className="h-3 w-3 shrink-0" />
+                        {inWorkshop.label}
+                      </Badge>
+                    );
+                  }
+                  if (isWorkshopOnly || getInspectionCollectedAt(order)) return null;
+                  return (
+                    <Badge variant="outline" className="flex max-w-full items-center gap-1 whitespace-normal">
+                      <Clock className="h-3 w-3 shrink-0" />
+                      {`Awaiting collection · created ${formatDistanceToNowStrict(new Date(order.created_at))} ago`}
+                    </Badge>
+                  );
+                })()}
                 {canManageInspections && inspection?.id && (
                   <div className="flex min-w-0 w-full flex-col gap-1 sm:w-auto sm:flex-row sm:items-center">
                     <Badge variant={inspection.bike_type ? "secondary" : "outline"} className="flex min-w-0 max-w-full items-center gap-1 self-start">
@@ -2479,6 +2489,7 @@ const BicycleInspections = () => {
                             const minutes = repairMinutes(issue, minutesByRepair, repairHourlyRate);
                             return minutes == null ? "Time not estimated" : `Repair time: ${formatRepairMinutes(minutes)}`;
                           })()}</span>
+                          {repairWorkshopTime(issue) && <span>· {repairWorkshopTime(issue)}</span>}
                         </div>
                       )}
                       {canManageInspections && (issue as any).repair_id && (

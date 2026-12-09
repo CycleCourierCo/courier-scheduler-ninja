@@ -210,7 +210,7 @@ const MechanicTimeslipCard: React.FC<MechanicTimeslipCardProps> = ({
             <div className="font-medium">Work done — {formatMinutes(work.totalMinutes)} recorded</div>
             {work.items.map((item, i) => (
               <div key={i} className="flex items-baseline justify-between gap-2">
-                <span className="min-w-0 truncate">
+                <span className="min-w-0 break-words">
                   {format(new Date(item.at), 'HH:mm')} — {item.label}
                   {item.detail ? ` (${item.detail})` : ''}
                 </span>
