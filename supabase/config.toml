@@ -200,3 +200,6 @@ verify_jwt = false
 
 [functions.driver-photo-pin]
 verify_jwt = false
+
+[functions.workshop-message]
+verify_jwt = false

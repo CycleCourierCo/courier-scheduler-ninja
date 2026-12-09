@@ -7,6 +7,7 @@ import { MapPin, Check, X, Pencil, Trash2, LogIn, LogOut, Wrench, Layers } from 
 import { MechanicTimeslip, getSignedPhotoUrl } from '@/services/mechanicTimeslipService';
 import { formatMinutes, DayWork } from '@/services/mechanicWorkService';
 import BillStatus from './BillStatus';
+import WorkDoneDialog from './WorkDoneDialog';
 
 function PhotoCell({ path }: { path: string | null }) {
   const [url, setUrl] = useState<string | null>(null);
@@ -114,6 +115,7 @@ const MechanicTimeslipCard: React.FC<MechanicTimeslipCardProps> = ({
   retryingBill,
 }) => {
   const first = slips[0];
+  const [showWork, setShowWork] = useState(false);
   const multi = slips.length > 1;
   const status = overallStatus(slips);
   const ids = slips.map((s) => s.id);
@@ -206,17 +208,20 @@ const MechanicTimeslipCard: React.FC<MechanicTimeslipCardProps> = ({
         ))}
 
         {work && work.items.length > 0 && (
-          <div className="text-xs rounded-md border bg-muted/30 p-2 space-y-0.5">
-            <div className="font-medium">Work done — {formatMinutes(work.totalMinutes)} recorded</div>
-            {work.items.map((item, i) => (
-              <div key={i} className="flex items-baseline justify-between gap-2">
-                <span className="min-w-0 truncate">
-                  {format(new Date(item.at), 'HH:mm')} — {item.label}
-                  {item.detail ? ` (${item.detail})` : ''}
-                </span>
-                <span className="shrink-0 text-muted-foreground">{formatMinutes(item.minutes)}</span>
-              </div>
-            ))}
+          <div className="flex items-center justify-between gap-2 rounded-md border bg-muted/30 p-2 text-xs">
+            <div className="min-w-0">
+              <span className="font-medium">Work done</span> — {formatMinutes(work.totalMinutes)} recorded ·{' '}
+              {work.items.length} {work.items.length === 1 ? 'job' : 'jobs'}
+            </div>
+            <Button size="sm" variant="outline" className="shrink-0" onClick={() => setShowWork(true)}>
+              View jobs
+            </Button>
+            <WorkDoneDialog
+              open={showWork}
+              onOpenChange={setShowWork}
+              work={work}
+              subtitle={[first.driver?.name, format(new Date(first.date), 'EEEE d MMMM')].filter(Boolean).join(' · ')}
+            />
           </div>
         )}
 

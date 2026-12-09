@@ -1,5 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
-import { DRIVER_PHOTO_BUCKET, type PhotoSection, type PhotoStage } from "@/lib/driverPhotos";
+import { DRIVER_PHOTO_BUCKET, type PhotoSection, type PhotoStage, type SidePart, type SlotCounts } from "@/lib/driverPhotos";
 import { toJpeg } from "./issuePhotoService";
 
 /** A refusal the page can act on (wrong PIN, locked out, unknown label, …). */
@@ -23,8 +23,9 @@ export interface DriverBikeView {
   state: PhotoStage | "done" | "cancelled";
   stages: PhotoStage[];
   stage: PhotoStage | null;
-  counts: Partial<Record<PhotoSection, number>>;
-  saved: { section: PhotoSection; url: string; path: string; mine: boolean }[];
+  /** Saved photos per slot (see slotKey). */
+  counts: SlotCounts;
+  saved: { section: PhotoSection; part: SidePart | null; url: string; path: string; mine: boolean }[];
 }
 
 export const checkDriverPin = (pin: string) => call<{ driver: string }>({ action: "check", pin });
@@ -43,15 +44,17 @@ export async function saveDriverPhotos(args: {
   pin: string;
   orderId: string;
   stage: PhotoStage;
-  files: Partial<Record<PhotoSection, File[]>>;
+  /** New photos per slot (see slotKey): "damage", "drive_side:rear", … */
+  files: Partial<Record<string, File[]>>;
   uploaded: Map<File, string>;
 }): Promise<void> {
   const paths: string[] = [];
-  for (const [section, list] of Object.entries(args.files) as [PhotoSection, File[]][]) {
+  for (const [slot, list] of Object.entries(args.files) as [string, File[]][]) {
+    const [section, part] = slot.split(":");
     const pending = (list ?? []).filter((f) => !args.uploaded.has(f));
     if (pending.length) {
       const { uploads } = await call<{ uploads: { path: string; token: string }[] }>({
-        action: "reserve", pin: args.pin, order_id: args.orderId, stage: args.stage, section, count: pending.length,
+        action: "reserve", pin: args.pin, order_id: args.orderId, stage: args.stage, section, ...(part ? { part } : {}), count: pending.length,
       });
       for (let i = 0; i < pending.length; i++) {
         const blob = await toJpeg(pending[i]);
@@ -72,6 +75,7 @@ export interface DriverBikePhoto {
   id: string;
   stage: PhotoStage;
   section: PhotoSection;
+  part: SidePart | null;
   path: string;
   driver_name: string | null;
   created_at: string;
@@ -81,7 +85,7 @@ export interface DriverBikePhoto {
 /** Every driver photo on a booking, oldest first, with short-lived links. */
 export async function listDriverPhotos(orderId: string): Promise<DriverBikePhoto[]> {
   const { data, error } = await (supabase as any).from("driver_bike_photos")
-    .select("id, stage, section, path, driver_name, created_at").eq("order_id", orderId).order("created_at", { ascending: true });
+    .select("id, stage, section, part, path, driver_name, created_at").eq("order_id", orderId).order("created_at", { ascending: true });
   if (error) throw error;
   const rows = (data ?? []) as Omit<DriverBikePhoto, "url">[];
   const links: Record<string, string> = {};

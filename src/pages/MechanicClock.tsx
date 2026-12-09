@@ -113,7 +113,7 @@ function WorkDoneSection({ work, clockedHours }: { work: DayWork | undefined; cl
         <ul className="space-y-0.5">
           {items.map((item, i) => (
             <li key={i} className="text-xs flex items-baseline justify-between gap-2">
-              <span className="min-w-0 truncate">
+              <span className="min-w-0 break-words">
                 {format(new Date(item.at), 'HH:mm')} — {item.label}
                 {item.detail ? ` (${item.detail})` : ''}
               </span>

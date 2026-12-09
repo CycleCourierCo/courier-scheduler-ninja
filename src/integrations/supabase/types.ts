@@ -2274,6 +2274,7 @@ export type Database = {
           driver_name: string | null
           id: string
           order_id: string
+          part: string | null
           path: string
           section: string
           stage: string
@@ -2285,6 +2286,7 @@ export type Database = {
           driver_name?: string | null
           id?: string
           order_id: string
+          part?: string | null
           path: string
           section: string
           stage: string
@@ -2295,6 +2297,7 @@ export type Database = {
           driver_name?: string | null
           id?: string
           order_id?: string
+          part?: string | null
           path?: string
           section?: string
           stage?: string
@@ -9076,6 +9079,89 @@ export type Database = {
           week_start?: string
         }
         Relationships: []
+      }
+      workshop_messages: {
+        Row: {
+          body: string
+          channel: string
+          created_at: string
+          cs_conversation_id: string | null
+          direction: string
+          email_fallback_at: string | null
+          fallback_reason: string | null
+          id: string
+          inspection_id: string | null
+          order_id: string | null
+          provider_message_id: string | null
+          read_at: string | null
+          recipient_kind: string
+          recipient_name: string | null
+          sent_by_id: string | null
+          sent_by_name: string | null
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          body: string
+          channel: string
+          created_at?: string
+          cs_conversation_id?: string | null
+          direction?: string
+          email_fallback_at?: string | null
+          fallback_reason?: string | null
+          id?: string
+          inspection_id?: string | null
+          order_id?: string | null
+          provider_message_id?: string | null
+          read_at?: string | null
+          recipient_kind: string
+          recipient_name?: string | null
+          sent_by_id?: string | null
+          sent_by_name?: string | null
+          status?: string
+        }
+        Update: {
+          body?: string
+          channel?: string
+          created_at?: string
+          cs_conversation_id?: string | null
+          direction?: string
+          email_fallback_at?: string | null
+          fallback_reason?: string | null
+          id?: string
+          inspection_id?: string | null
+          order_id?: string | null
+          provider_message_id?: string | null
+          read_at?: string | null
+          recipient_kind?: string
+          recipient_name?: string | null
+          sent_by_id?: string | null
+          sent_by_name?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "workshop_messages_cs_conversation_id_fkey"
+            columns: ["cs_conversation_id"]
+            isOneToOne: false
+            referencedRelation: "cs_conversations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workshop_messages_inspection_id_fkey"
+            columns: ["inspection_id"]
+            isOneToOne: false
+            referencedRelation: "bicycle_inspections"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "workshop_messages_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       workshop_settings: {
         Row: {

@@ -1,5 +1,7 @@
 import { supabase } from '@/integrations/supabase/client';
 import { mechanicJobMinutes } from '@/lib/mechanicJobTime';
+import { getInspectionCollectedAt } from '@/lib/inspectionCollection';
+import { bikeWorkshopTime } from '@/lib/workshopDates';
 
 /**
  * Standard assumed minutes per task. Actual per-job start/finish times are not
@@ -24,6 +26,8 @@ export interface WorkItem {
   label: string;
   detail: string | null; // tracking number
   minutes: number;
+  /** How long the bike has been (or was) with us, e.g. "In workshop 3 days 4 hrs". */
+  withUs?: string | null;
 }
 
 export interface DayWork {
@@ -113,14 +117,23 @@ export async function getMechanicWorkByDate(
   const orderIds = new Set<string>();
   (inspectionsRes.data || []).forEach((r: any) => r.order_id && orderIds.add(r.order_id));
   (issuesRes.data || []).forEach((r: any) => r.order_id && orderIds.add(r.order_id));
+  (boxRes.data || []).forEach((r: any) => r.id && orderIds.add(r.id));
+  (foamRes.data || []).forEach((r: any) => r.id && orderIds.add(r.id));
   const trackingById = new Map<string, string>();
+  const withUsById = new Map<string, string>();
   if (orderIds.size) {
     const { data: orders } = await supabase
       .from('orders')
-      .select('id, tracking_number')
+      .select('id, tracking_number, status, order_collected, order_delivered, collection_confirmation_sent_at, delivery_confirmation_sent_at, scheduled_pickup_date, updated_at, created_at')
       .in('id', Array.from(orderIds));
-    (orders || []).forEach((o: any) => trackingById.set(o.id, o.tracking_number));
+    (orders || []).forEach((o: any) => {
+      trackingById.set(o.id, o.tracking_number);
+      // Same rule as the workshop board: from collection until delivered, or until now.
+      const time = bikeWorkshopTime(o, getInspectionCollectedAt(o));
+      if (time) withUsById.set(o.id, time.label);
+    });
   }
+  const withUs = (orderId: string | null | undefined) => (orderId ? withUsById.get(orderId) ?? null : null);
 
   // Inspection and service are fixed standard jobs, so the dated estimate adjustment skips them.
   const add = (iso: string, item: WorkItem, fixed = false) => {
@@ -135,8 +148,8 @@ export async function getMechanicWorkByDate(
   for (const r of (inspectionsRes.data || []) as any[]) {
     const bike = [r.bike_brand, r.bike_model].filter(Boolean).join(' ') || 'Bike';
     const detail = r.order_id ? trackingById.get(r.order_id) ?? null : null;
-    add(r.inspected_at, { kind: 'inspection', at: r.inspected_at, label: `Inspection — ${bike}`, detail, minutes: STANDARD_MINUTES.inspection }, true);
-    add(r.inspected_at, { kind: 'service', at: r.inspected_at, label: `Service — ${bike}`, detail, minutes: STANDARD_MINUTES.service }, true);
+    add(r.inspected_at, { kind: 'inspection', at: r.inspected_at, label: `Inspection — ${bike}`, detail, withUs: withUs(r.order_id), minutes: STANDARD_MINUTES.inspection }, true);
+    add(r.inspected_at, { kind: 'service', at: r.inspected_at, label: `Service — ${bike}`, detail, withUs: withUs(r.order_id), minutes: STANDARD_MINUTES.service }, true);
   }
   for (const r of (issuesRes.data || []) as any[]) {
     const desc = (r.issue_description || 'Repair').trim();
@@ -145,6 +158,7 @@ export async function getMechanicWorkByDate(
       at: r.resolved_at,
       label: `Repair — ${desc}`,
       detail: r.order_id ? trackingById.get(r.order_id) ?? null : null,
+      withUs: withUs(r.order_id),
       minutes: matchRepairMinutes(desc, labour),
     });
   }
@@ -154,6 +168,7 @@ export async function getMechanicWorkByDate(
       at: r.box_boxed_at,
       label: 'Box My Bike — boxed',
       detail: r.tracking_number ?? null,
+      withUs: withUs(r.id),
       minutes: STANDARD_MINUTES.boxMyBike,
     });
   }
@@ -163,6 +178,7 @@ export async function getMechanicWorkByDate(
       at: r.foam_foamed_at,
       label: 'Foam My Bike — foamed',
       detail: r.tracking_number ?? null,
+      withUs: withUs(r.id),
       minutes: STANDARD_MINUTES.foamMyBike,
     });
   }

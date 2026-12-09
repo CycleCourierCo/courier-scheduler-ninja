@@ -6,6 +6,7 @@ import { parseWhatsAppWebhook, normaliseWaHandle, nextDeliveryStatus } from "../
 import { canReopenClosed } from "../_shared/csTicketRules.ts";
 import { queueCannedAutoReply } from "../_shared/cannedAutoReplyQueue.ts";
 import { downloadWhatsAppMedia, findPhoneNumberId } from "../_shared/whatsappMediaStore.ts";
+import { emailFallbackForUndelivered, recordWorkshopReply } from '../_shared/workshopMessage.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -61,6 +62,8 @@ serve(async (req) => {
     // Delivery tracking for our replies
     let statusUpdated = 0;
     for (const s of statuses) {
+      // A workshop message WhatsApp couldn't deliver (e.g. number not on WhatsApp) is emailed instead.
+      if (s.status === 'failed') await emailFallbackForUndelivered(supabase, s.externalId);
       const { data: msg } = await supabase.from('cs_messages')
         .select('id, delivery_status, delivery_events')
         .or(`provider_message_id.eq.${s.externalId},external_id.eq.${s.externalId}`)
@@ -134,10 +137,12 @@ serve(async (req) => {
       const now = new Date().toISOString();
       // Quote the message being replied to / reacted to so staff see the context.
       let bodyText = m.text;
+      let quotedText: string | null = null;
       if (m.replyTo) {
         const { data: quoted } = await supabase.from('cs_messages').select('body_text')
           .or(`external_id.eq.${m.replyTo},provider_message_id.eq.${m.replyTo}`).limit(1).maybeSingle();
         if (quoted?.body_text) {
+          quotedText = String(quoted.body_text);
           const q = String(quoted.body_text).replace(/\s+/g, ' ').slice(0, 120);
           bodyText = m.isReaction ? `${m.text} to: "${q}"` : `↪ Replying to: "${q}"\n${m.text}`;
         }
@@ -195,6 +200,8 @@ serve(async (req) => {
       }).select('id').single();
       if (mErr) throw mErr;
       saved.push(conversationId);
+      // A reply to a workshop message also shows on that bike for the workshop.
+      if (!m.isCall) await recordWorkshopReply(supabase, { conversationId, text: m.text, externalId: m.externalId, quotedText, isReaction: m.isReaction });
       if (!m.isReaction && !m.isCall && inRow?.id) queueCannedAutoReply(conversationId, inRow.id);
 
       if (!conv!.auto_link_locked) {
