@@ -1,6 +1,6 @@
 # Project architecture
 
-- Lost and Found: order-linked, private item-scoped photos; admin/CS/loader only (RLS + route defaults); location checks save independently. Stages: LOST_FOUND_STAGES (lostFoundService.ts) + table check; Posted needs tracking.
+- Lost and Found: order-linked, private item-scoped photos; admin/CS/loader only (RLS + routes); location checks save independently. Stages: LOST_FOUND_STAGES (lostFoundService.ts) + table check; Posted needs tracking
 
 - Thermal-label QR codes use a stable public tracking URL, print at the bottom-right of the label with a four-module quiet zone, and take the largest whole number of 203-dpi dots (three to five) that still fits; future signed-in destinations should be resolved at the destination so existing labels remain usable.
 
