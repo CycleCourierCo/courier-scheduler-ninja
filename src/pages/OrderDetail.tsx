@@ -1404,7 +1404,6 @@ const OrderDetail = () => {
           onChanged={handleRefreshOrder}
         />
         {canViewInvoices && <OrderInvoiceLinks orderId={order.id} canInvoice={isAdmin} />}
-        {canViewDriverPhotos && <DriverPhotosSection orderId={order.id} canDelete={isAdmin} />}
 
 
         <Card>
@@ -1909,6 +1908,13 @@ const OrderDetail = () => {
               <>
                 <Separator className="my-6" />
                 <CustomerUpdatesCard orderId={order.id} />
+              </>
+            )}
+
+            {canViewDriverPhotos && (
+              <>
+                <Separator className="my-6" />
+                <DriverPhotosSection orderId={order.id} canDelete={isAdmin} />
               </>
             )}
 
