@@ -222,6 +222,23 @@ function BikePhotos({ pin, bikeRef, stage, onStage, onNext, onSaved, onBadPin }:
 
   const current = view.stage;
   const other = view.stages.find((s) => s !== current);
+  if (view.taken) {
+    return (
+      <div className="space-y-4">
+        {header}
+        <h1 className="text-2xl font-semibold">{STAGE_TITLE[current]}</h1>
+        <p className="rounded-md bg-muted/50 p-4 text-sm">
+          Another driver has already saved the {STAGE_TITLE[current].toLowerCase()} for this bike, so you can't add more.
+        </p>
+        {other && (
+          <Button type="button" variant="outline" className="h-12 w-full" onClick={() => onStage(other)}>
+            Switch to {STAGE_TITLE[other].toLowerCase()}
+          </Button>
+        )}
+        <Button type="button" className="h-12 w-full" onClick={onNext}>Scan another bike</Button>
+      </div>
+    );
+  }
   const adding: SlotCounts = Object.fromEntries(Object.entries(files).map(([slot, list]) => [slot, list?.length ?? 0]));
   const total = Object.values(adding).reduce<number>((a, b) => a + (b ?? 0), 0);
   const setSlot = (slot: string, update: (prev: File[]) => File[]) => { setFiles((f) => ({ ...f, [slot]: update(f[slot] ?? []) })); setError(null); };
