@@ -4025,6 +4025,42 @@ export type Database = {
           },
         ]
       }
+      inspection_issue_photos: {
+        Row: {
+          created_at: string
+          id: string
+          issue_id: string
+          path: string
+          uploaded_by_id: string
+          uploaded_by_name: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          issue_id: string
+          path: string
+          uploaded_by_id?: string
+          uploaded_by_name?: string | null
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          issue_id?: string
+          path?: string
+          uploaded_by_id?: string
+          uploaded_by_name?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "inspection_issue_photos_issue_id_fkey"
+            columns: ["issue_id"]
+            isOneToOne: false
+            referencedRelation: "inspection_issues"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       inspection_issues: {
         Row: {
           billing_party: string

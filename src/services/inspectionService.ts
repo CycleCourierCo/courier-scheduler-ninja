@@ -667,14 +667,14 @@ export const getPendingInspections = async () => {
     ] = await Promise.all([
       supabase
         .from('bicycle_inspections')
-        .select('*, inspection_issues(*), inspection_stage_history(*)')
+        .select('*, inspection_issues(*, inspection_issue_photos(*)), inspection_stage_history(*)')
         .in('order_id', orderIds),
       userIds.length > 0
         ? (supabase.rpc as any)('get_booking_account_names', { p_user_ids: userIds })
         : Promise.resolve({ data: [] as any[], error: null } as any),
       supabase
         .from('bicycle_inspections')
-        .select('*, inspection_issues(*), inspection_stage_history(*)')
+        .select('*, inspection_issues(*, inspection_issue_photos(*)), inspection_stage_history(*)')
         .is('order_id', null)
         .order('created_at', { ascending: true }),
     ]);

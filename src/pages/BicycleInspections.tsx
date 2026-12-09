@@ -13,6 +13,7 @@ import { getCollectionPhotos } from "@/utils/collectionPhotos";
 import { ChangeStorageLocationDialog } from "@/components/loading/ChangeStorageLocationDialog";
 import InspectionComments from "@/components/inspections/InspectionComments";
 import StageHistory from "@/components/inspections/StageHistory";
+import IssuePhotos from "@/components/inspections/IssuePhotos";
 import { actionStamp } from "@/lib/workshopDates";
 import NewWorkshopInspectionDialog from "@/components/inspections/NewWorkshopInspectionDialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
@@ -245,6 +246,8 @@ const BicycleInspections = () => {
   const isMechanic = hasRole(userProfile, "mechanic");
   const canManageInspections = isAdmin || isMechanic;
   // Per-bike time badges are for admin, customer service and project managers, not plain mechanics or route planners.
+  // Photos on an issue: workshop staff and project managers add/remove them.
+  const canEditIssuePhotos = canManageInspections || hasRole(userProfile, "project_manager");
   const canSeeBikeTimes = isAdmin || hasRole(userProfile, "cs_agent") || hasRole(userProfile, "project_manager");
 
   const [issueDialogOpen, setIssueDialogOpen] = useState(false);
@@ -2501,6 +2504,15 @@ const BicycleInspections = () => {
                       <p className="text-xs text-muted-foreground mt-1">
                         Reported by {issue.requested_by_name}
                       </p>
+                      <IssuePhotos
+                        issueId={issue.id}
+                        inspectionId={inspection?.id}
+                        issueLabel={issue.issue_description || "Issue"}
+                        photos={(issue as any).inspection_issue_photos}
+                        canEdit={canEditIssuePhotos}
+                        uploadedByName={userProfile?.name || user?.email || null}
+                        onChanged={() => queryClient.invalidateQueries({ queryKey: ["bicycle-inspections"] })}
+                      />
                     </div>
                     <Badge variant={getIssueBadgeVariant(issue.status)} className="self-start shrink-0">
                       {issue.status}

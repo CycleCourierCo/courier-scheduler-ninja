@@ -4,6 +4,12 @@ import { jsPDF } from "https://esm.sh/jspdf@2.5.1";
 import { toPublicFileUrl } from "./publicFileUrl.ts";
 
 const BUCKET = "inspection-reports";
+const PHOTO_BUCKET = "inspection-issue-photos";
+// Photo grid under each issue: three across, each fitted inside this box (mm).
+const PHOTO_BOX_W = 56;
+const PHOTO_BOX_H = 42;
+const PHOTO_GAP = 4;
+const PHOTOS_PER_ROW = 3;
 // Long-lived signed link (bucket is private) — ~10 years.
 const SIGNED_URL_TTL = 60 * 60 * 24 * 365 * 10;
 
@@ -14,6 +20,8 @@ export type ReportIssue = {
   status?: string | null;
   resolved_at?: string | null;
   customer_responded_at?: string | null;
+  // Resized JPEG bytes of the photos staff attached to this issue.
+  photos?: Uint8Array[];
 };
 
 const londonDateTime = (iso?: string | null) => {
@@ -266,7 +274,31 @@ export const buildInspectionReportPdf = ({ order, inspection, issues }: ReportCo
       if (decision === "Completed" || decision === "Approved") doc.setTextColor(21, 128, 61);
       else if (decision === "Declined") doc.setTextColor(185, 28, 28);
       else doc.setTextColor(180, 83, 9);
+      // Drawn before any photos so it stays on the page the item started on.
       doc.text(decision, decisionX, startY);
+      doc.setTextColor(31, 41, 55);
+
+      const photos = issue.photos || [];
+      for (let i = 0; i < photos.length; i += PHOTOS_PER_ROW) {
+        const row = photos.slice(i, i + PHOTOS_PER_ROW);
+        ensureSpace(PHOTO_BOX_H + 6);
+        y += 1.5;
+        let drawn = false;
+        row.forEach((bytes, col) => {
+          try {
+            const props = doc.getImageProperties(bytes);
+            const scale = Math.min(PHOTO_BOX_W / props.width, PHOTO_BOX_H / props.height);
+            const w = props.width * scale;
+            const h = props.height * scale;
+            const x = margin + 3 + col * (PHOTO_BOX_W + PHOTO_GAP);
+            doc.addImage(bytes, "JPEG", x, y, w, h, undefined, "FAST");
+            drawn = true;
+          } catch {
+            // An unreadable photo must never stop the report being produced.
+          }
+        });
+        if (drawn) y += PHOTO_BOX_H + 3;
+      }
       doc.setTextColor(31, 41, 55);
       doc.setDrawColor(233, 236, 241);
       doc.line(margin, y, pageWidth - margin, y);
@@ -301,15 +333,42 @@ export const regenerateInspectionReport = async (
 
   const { data: issues, error: issuesError } = await admin
     .from("inspection_issues")
-    .select("issue_description, part_name, part_number, status, resolved_at, customer_responded_at, created_at")
+    .select("id, issue_description, part_name, part_number, status, resolved_at, customer_responded_at, created_at")
     .eq("inspection_id", inspectionId)
     .order("created_at", { ascending: true });
   if (issuesError) throw issuesError;
 
+  // Photos staff attached to each issue (already stored as resized JPEGs).
+  const issueIds = (issues || []).map((issue: any) => issue.id);
+  const photosByIssue = new Map<string, Uint8Array[]>();
+  if (issueIds.length) {
+    const { data: photoRows, error: photoError } = await admin
+      .from("inspection_issue_photos")
+      .select("issue_id, path, created_at")
+      .in("issue_id", issueIds)
+      .order("created_at", { ascending: true });
+    if (photoError) throw photoError;
+    const loaded = await Promise.all(
+      (photoRows || []).map(async (row: any) => {
+        try {
+          const { data: blob, error } = await admin.storage.from(PHOTO_BUCKET).download(row.path);
+          if (error || !blob) return null;
+          return { issueId: row.issue_id as string, bytes: new Uint8Array(await blob.arrayBuffer()) };
+        } catch {
+          return null;
+        }
+      })
+    );
+    loaded.forEach((entry) => {
+      if (!entry) return;
+      photosByIssue.set(entry.issueId, [...(photosByIssue.get(entry.issueId) || []), entry.bytes]);
+    });
+  }
+
   const bytes = buildInspectionReportPdf({
     order,
     inspection,
-    issues: (issues || []) as ReportIssue[],
+    issues: (issues || []).map((issue: any) => ({ ...issue, photos: photosByIssue.get(issue.id) || [] })) as ReportIssue[],
   });
 
   const path = `${order.id}.pdf`;
