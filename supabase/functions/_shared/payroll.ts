@@ -86,7 +86,7 @@ export function driverBillLines(s: DriverSlip, opts: { trainedName?: string | nu
     };
     add("Driving", s.driving_hours);
     add("Stops", s.stop_hours);
-    add("Lunch", s.lunch_hours);
+    add("Loading", s.lunch_hours);
     add("Add-ons", s.custom_addon_hours);
   }
   if (van > 0) lines.push({ description: "Van allowance", amount: van });

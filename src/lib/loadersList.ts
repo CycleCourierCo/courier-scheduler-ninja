@@ -26,3 +26,12 @@ export function groupLoadersList<T extends LoadersListBike>(bikes: T[]) {
         : a.bay.localeCompare(b.bay, undefined, { numeric: true })),
     }));
 }
+
+const nameKey = (s: string | null | undefined) => (s ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+
+/** The driver profile behind a loaders list heading (exact name, ignoring case and spacing). */
+export function matchLoadingDriver<T extends { driver_name: string | null }>(heading: string, drivers: T[]): T | undefined {
+  const key = nameKey(heading);
+  if (!key || heading === UNASSIGNED_DRIVER) return undefined;
+  return drivers.find((d) => nameKey(d.driver_name) === key);
+}

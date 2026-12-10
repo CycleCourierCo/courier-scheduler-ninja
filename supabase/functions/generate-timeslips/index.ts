@@ -4,6 +4,7 @@ import { Resend } from 'npm:resend@4.0.0';
 import { requireAdminOrCronAuth, createAuthErrorResponse } from '../_shared/auth.ts';
 import { trackResend } from "../_shared/integrationLog.ts";
 import { pickTimeslipVehicle } from "../_shared/timeslipVehicle.ts";
+import { loadingHours } from "../_shared/loadingPay.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -395,6 +396,14 @@ const handler = async (req: Request): Promise<Response> => {
         defaultVehicleId: driver.default_vehicle_id,
       });
 
+      // Loading pay follows the loader's on-time mark for this driver and day.
+      const { data: loadingMark } = await supabaseClient
+        .from('driver_loading_attendance')
+        .select('on_time')
+        .eq('driver_id', driver.id)
+        .eq('date', date)
+        .maybeSingle();
+
       // Create the day's timeslip, or update the existing one. Training timeslips are separate
       // rows (a trainer may have one beside their own), so this never matches or overwrites them.
       const slipValues = {
@@ -403,7 +412,7 @@ const handler = async (req: Request): Promise<Response> => {
           status: 'draft',
           driving_hours: 6.00,
           stop_hours: stopHours,
-          lunch_hours: 1.00,
+          lunch_hours: loadingHours(loadingMark?.on_time),
           hourly_rate: driver.hourly_rate || 11.00,
           van_allowance: driver.uses_own_van ? (driver.van_allowance || 0.00) : 0.00,
           mileage: (driver.van_allowance || 0) > 0 ? 160 : null,

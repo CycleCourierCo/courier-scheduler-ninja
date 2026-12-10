@@ -21,7 +21,7 @@ describe("bill lines", () => {
   it("bill an hourly driver for every hour type plus van allowance, adding up to the saved pay", () => {
     const lines = driverBillLines({ id: "a", driver_id: "d", date: "2026-11-23", status: "approved",
       driving_hours: 6.33, stop_hours: 1.5, lunch_hours: 1, custom_addon_hours: 0.5, hourly_rate: 12.5, van_allowance: 20, total_pay: 136.625 });
-    expect(lines.map((l) => l.description.split(":")[0])).toEqual(["Driving", "Stops", "Lunch", "Add-ons", "Van allowance"]);
+    expect(lines.map((l) => l.description.split(":")[0])).toEqual(["Driving", "Stops", "Loading", "Add-ons", "Van allowance"]);
     expect(Math.round(lines.reduce((s, l) => s + l.amount, 0) * 100)).toBe(13663);
   });
   it("bill a per-mile driver for miles and van allowance only, ignoring hours", () => {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { format, startOfDay, endOfDay } from "date-fns";
-import { CalendarIcon, Loader2, Truck, Undo2 } from "lucide-react";
+import { CalendarIcon, Loader2, Truck, Undo2, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -9,13 +9,36 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Calendar } from "@/components/ui/calendar";
 import { getCollectionPhotos } from "@/utils/collectionPhotos";
 import { normaliseDriverName } from "@/utils/driverAssignmentUtils";
-import { groupLoadersList } from "@/lib/loadersList";
+import { groupLoadersList, matchLoadingDriver, UNASSIGNED_DRIVER } from "@/lib/loadersList";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 
 interface Row {
   id: string; ref: string; driver: string | null; brand: string; model: string; customer: string; sender: string;
   photo?: string; bay: string; takenOut: boolean; takenOutAt: string | null; takenOutBy: string | null;
+}
+
+interface DriverMark { driver_id: string; driver_name: string | null; on_time: boolean | null; marked_by_name: string | null; marked_at: string | null }
+
+/** Loaders mark whether a driver turned up on time for loading; that sets Loading pay on the day's timeslip. */
+function OnTimeControl({ mark, busy, onSet }: { mark: DriverMark; busy: boolean; onSet: (onTime: boolean) => void }) {
+  const who = mark.marked_by_name ? ` by ${mark.marked_by_name}` : "";
+  const when = mark.marked_at ? ` at ${format(new Date(mark.marked_at), "HH:mm")}` : "";
+  const status = mark.on_time === null ? "Not marked — no Loading pay yet"
+    : mark.on_time ? `On time — marked${who}${when}` : `Late, no Loading pay — marked${who}${when}`;
+  return (
+    <div className="space-y-1.5 border-t px-3 py-2" role="group" aria-label={`Was ${mark.driver_name ?? "this driver"} on time for loading?`}>
+      <p className="text-sm font-medium">On time for loading?</p>
+      <div className="grid grid-cols-2 gap-2">
+        <Button type="button" className="min-h-12" disabled={busy} aria-pressed={mark.on_time === true}
+          variant={mark.on_time === true ? "default" : "outline"} onClick={() => onSet(true)}>On time</Button>
+        <Button type="button" className="min-h-12" disabled={busy} aria-pressed={mark.on_time === false}
+          variant={mark.on_time === false ? "destructive" : "outline"} onClick={() => onSet(false)}>Late</Button>
+      </div>
+      <p className="text-xs text-muted-foreground" aria-live="polite">{status}</p>
+    </div>
+  );
 }
 
 const bayText = (locs: any): string =>
@@ -29,6 +52,10 @@ export function LoadersListDialog({ isAdmin, onChanged, onTakeOut }: { isAdmin: 
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [calOpen, setCalOpen] = useState(false);
+  const [marks, setMarks] = useState<DriverMark[]>([]);
+  const [added, setAdded] = useState<string[]>([]);
+  const [marking, setMarking] = useState<string | null>(null);
+  const day = format(date, "yyyy-MM-dd");
 
   const load = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
@@ -38,6 +65,8 @@ export function LoadersListDialog({ isAdmin, onChanged, onTakeOut }: { isAdmin: 
       .gte("scheduled_delivery_date", from).lte("scheduled_delivery_date", to)
       .not("status", "in", "(cancelled)")
       .or(`storage_locations.not.is.null,and(loaded_onto_van.eq.true,loaded_from_locations.not.is.null)`);
+    const att = await (supabase as any).rpc("loading_attendance_for_date", { p_date: format(date, "yyyy-MM-dd") });
+    if (!att.error) setMarks(att.data ?? []);
     setLoading(false);
     if (error) { if (!silent) toast.error("Couldn't load the loaders list"); return; }
     setRows((data ?? []).filter((d: any) => d.loaded_onto_van || bayText(d.storage_locations)).map((d: any) => ({
@@ -62,6 +91,22 @@ export function LoadersListDialog({ isAdmin, onChanged, onTakeOut }: { isAdmin: 
     return () => { clearTimeout(t); clearInterval(iv); supabase.removeChannel(channel); };
   }, [load]);
   const groups = useMemo(() => groupLoadersList(rows), [rows]);
+  useEffect(() => { setAdded([]); }, [day]);
+
+  // Drivers with no depot bikes today don't get a section, so they are marked in their own block.
+  const listed = useMemo(() => new Set(groups.map((g) => matchLoadingDriver(g.driver, marks)?.driver_id).filter(Boolean)), [groups, marks]);
+  const others = marks.filter((m) => !listed.has(m.driver_id) && (m.on_time !== null || added.includes(m.driver_id)));
+  const addable = marks.filter((m) => !listed.has(m.driver_id) && m.on_time === null && !added.includes(m.driver_id));
+
+  const setOnTime = async (m: DriverMark, onTime: boolean) => {
+    setMarking(m.driver_id);
+    const { data, error } = await (supabase as any).rpc("set_driver_loading_attendance", { p_driver_id: m.driver_id, p_date: day, p_on_time: onTime });
+    setMarking(null);
+    if (error || data?.error) return toast.error(data?.error || "Couldn't save — nothing was changed");
+    setMarks((prev) => prev.map((x) => x.driver_id === m.driver_id ? { ...x, on_time: onTime, marked_by_name: null, marked_at: new Date().toISOString() } : x));
+    toast.success(`${m.driver_name ?? "Driver"} marked ${onTime ? "on time" : "late"}`);
+    load(true);
+  };
 
   const takeOut = async (id: string) => {
     setBusy(id);
@@ -99,11 +144,15 @@ export function LoadersListDialog({ isAdmin, onChanged, onTakeOut }: { isAdmin: 
 
       {loading ? (
         <div className="flex justify-center py-8"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>
-      ) : groups.length === 0 ? (
-        <p className="py-6 text-center text-sm text-muted-foreground">No bikes in the depot booked out for this day.</p>
       ) : (
+      <>
+      {groups.length === 0 && (
+        <p className="py-6 text-center text-sm text-muted-foreground">No bikes in the depot booked out for this day.</p>
+      )}
       <Accordion type="multiple" className="space-y-2">
-      {groups.map((g) => (
+      {groups.map((g) => {
+        const mark = g.driver === UNASSIGNED_DRIVER ? undefined : matchLoadingDriver(g.driver, marks);
+        return (
         <AccordionItem key={g.driver} value={g.driver} className="rounded-md border">
           <AccordionTrigger className="bg-muted/50 px-3 py-3 hover:no-underline">
             <span className="flex flex-1 flex-wrap items-center justify-between gap-2 pr-2">
@@ -111,6 +160,7 @@ export function LoadersListDialog({ isAdmin, onChanged, onTakeOut }: { isAdmin: 
               <Badge variant={g.takenOut === g.bikes.length ? "default" : "outline"}>{g.takenOut} of {g.bikes.length} taken out</Badge>
             </span>
           </AccordionTrigger>
+          {mark && <OnTimeControl mark={mark} busy={marking === mark.driver_id} onSet={(v) => setOnTime(mark, v)} />}
           <AccordionContent className="pb-0">
           <ul className="divide-y">
             {g.bikes.map((b) => (
@@ -148,8 +198,32 @@ export function LoadersListDialog({ isAdmin, onChanged, onTakeOut }: { isAdmin: 
           </ul>
           </AccordionContent>
         </AccordionItem>
-      ))}
+        );
+      })}
       </Accordion>
+
+      {(others.length > 0 || addable.length > 0) && (
+        <section className="space-y-2" aria-label="Drivers with no depot bikes">
+          <h3 className="text-sm font-semibold">Drivers with no depot bikes today</h3>
+          {others.map((m) => (
+            <div key={m.driver_id} className="rounded-md border">
+              <p className="flex items-center gap-2 bg-muted/50 px-3 py-3 text-lg font-semibold"><Truck className="h-5 w-5" />{m.driver_name}</p>
+              <OnTimeControl mark={m} busy={marking === m.driver_id} onSet={(v) => setOnTime(m, v)} />
+            </div>
+          ))}
+          {addable.length > 0 && (
+            <Select value="" onValueChange={(id) => setAdded((prev) => [...prev, id])}>
+              <SelectTrigger className="min-h-12" aria-label="Add a driver to mark">
+                <span className="flex items-center gap-2"><UserPlus className="h-4 w-4" /><SelectValue placeholder="Add a driver to mark" /></span>
+              </SelectTrigger>
+              <SelectContent>
+                {addable.map((m) => <SelectItem key={m.driver_id} value={m.driver_id}>{m.driver_name}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          )}
+        </section>
+      )}
+      </>
       )}
     </div>
   );
