@@ -9597,6 +9597,18 @@ export type Database = {
           window_uses: number
         }[]
       }
+      cs_edit_tracking_step: {
+        Args: {
+          p_action: string
+          p_event: string
+          p_index: number
+          p_new_url?: string
+          p_order_id: string
+          p_timestamp: string
+          p_url?: string
+        }
+        Returns: Json
+      }
       cs_pick_queue_assignee: { Args: { p_queue_id: string }; Returns: string }
       cs_update_order_bikes: {
         Args: { p_bikes: Json; p_order_id: string }

@@ -68,6 +68,10 @@ export const saveShipdayProof = async (supabase: any, orderId: string, shipdayId
   const updates = Array.isArray(sd.updates) ? sd.updates : [];
   const hasProof = updates.some((u: any) => u?.leg === leg && ((u.podUrls?.length ?? 0) > 0 || u.signatureUrl));
   if (hasProof) return false;
+  // Staff took this step or its pictures off the tracking on purpose (cs_edit_tracking_step).
+  const removed = Array.isArray(sd.removed_steps) ? sd.removed_steps : [];
+  if (removed.some((r: any) => String(r?.orderId) === shipdayId) ||
+      updates.some((u: any) => u?.staffEdited && (u.leg === leg || String(u.orderId) === shipdayId))) return false;
   let filled = false;
   for (let i = updates.length - 1; i >= 0; i--) {
     const u = updates[i];

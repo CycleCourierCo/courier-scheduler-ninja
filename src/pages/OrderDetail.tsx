@@ -40,6 +40,8 @@ import BoxBuyerCard from "@/components/order-detail/BoxBuyerCard";
 import AltLocationDetails from "@/components/order-detail/AltLocationDetails";
 import AdminContactEditor from "@/components/order-detail/AdminContactEditor";
 import AdminTrackingEditor from "@/components/order-detail/AdminTrackingEditor";
+import TrackingStepEditor from "@/components/order-detail/TrackingStepEditor";
+import { canEditTracking } from "@/lib/trackingEdit";
 import OrderServicesPanel from "@/components/order-detail/OrderServicesPanel";
 
 
@@ -53,7 +55,7 @@ import { pollOrderUpdates } from "@/services/orderService";
 import { isPollingPaused } from "@/lib/pollingPause";
 
 import { supabase } from "@/integrations/supabase/client";
-import { hasRole } from "@/lib/roles";
+import { hasRole, getRoles } from "@/lib/roles";
 import DriverPhotosSection from "@/components/orders/DriverPhotosSection";
 import { mapDbOrderToOrderType } from "@/services/orderServiceUtils";
 import { generateSingleOrderLabel } from "@/utils/labelUtils";
@@ -1817,9 +1819,10 @@ const OrderDetail = () => {
                 <StorageLocation order={order} />
               </div>
               <div className="space-y-3">
-                {isAdmin && (
-                  <div className="flex justify-end">
-                    <AdminTrackingEditor order={order} onUpdate={handleRefreshOrder} />
+                {canEditTracking(getRoles(userProfile)) && (
+                  <div className="flex flex-wrap justify-end gap-2">
+                    <TrackingStepEditor order={order} onUpdate={handleRefreshOrder} />
+                    {isAdmin && <AdminTrackingEditor order={order} onUpdate={handleRefreshOrder} />}
                   </div>
                 )}
                 <TrackingTimeline order={order} />
