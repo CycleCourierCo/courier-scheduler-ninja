@@ -25,4 +25,21 @@ describe("matching a loaders list heading to a driver", () => {
     expect(matchLoadingDriver("Unassigned", drivers)).toBeUndefined();
     expect(matchLoadingDriver("Someone Else", drivers)).toBeUndefined();
   });
+  const shipday = [
+    { driver_id: "s", driver_name: "Surfraz Aslam", shipday_driver_name: "Surfraz", is_active: true },
+    { driver_id: "m", driver_name: "Majid Khan", shipday_driver_name: "Maj", is_active: true },
+    { driver_id: "i1", driver_name: "Imran Ali", shipday_driver_name: "Imran", is_active: false },
+    { driver_id: "i2", driver_name: "Imran Mohammed", shipday_driver_name: "Imran", is_active: true },
+  ];
+  it("links the Shipday name on the jobs to the driver's profile", () => {
+    expect(matchLoadingDriver("Surfraz", shipday)?.driver_id).toBe("s");
+    expect(matchLoadingDriver("maj", shipday)?.driver_id).toBe("m");
+  });
+  it("prefers the active driver when a Shipday name is shared", () => {
+    expect(matchLoadingDriver("Imran", shipday)?.driver_id).toBe("i2");
+  });
+  it("matches nobody when two active drivers share the name", () => {
+    const two = [...shipday, { driver_id: "i3", driver_name: "Imran Three", shipday_driver_name: "Imran", is_active: true }];
+    expect(matchLoadingDriver("Imran", two)).toBeUndefined();
+  });
 });

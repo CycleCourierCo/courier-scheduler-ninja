@@ -19,7 +19,7 @@ interface Row {
   photo?: string; bay: string; takenOut: boolean; takenOutAt: string | null; takenOutBy: string | null;
 }
 
-interface DriverMark { driver_id: string; driver_name: string | null; on_time: boolean | null; marked_by_name: string | null; marked_at: string | null }
+interface DriverMark { driver_id: string; driver_name: string | null; shipday_driver_name?: string | null; is_active?: boolean | null; on_time: boolean | null; marked_by_name: string | null; marked_at: string | null }
 
 /** Loaders mark whether a driver turned up on time for loading; that sets Loading pay on the day's timeslip. */
 function OnTimeControl({ mark, busy, onSet }: { mark: DriverMark; busy: boolean; onSet: (onTime: boolean) => void }) {

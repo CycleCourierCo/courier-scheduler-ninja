@@ -10122,9 +10122,11 @@ export type Database = {
         Returns: {
           driver_id: string
           driver_name: string
+          is_active: boolean
           marked_at: string
           marked_by_name: string
           on_time: boolean
+          shipday_driver_name: string
         }[]
       }
       loading_staff_directory: {
