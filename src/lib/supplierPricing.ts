@@ -1,0 +1,157 @@
+// Supplier price lists (parts we do not stock). The price rule and the file-reading rules live
+// here only, so the price list page, the bike issue forms and the tests share one calculation.
+
+export const VAT_RATE = 0.2;
+const round2 = (v: number) => Math.round((v + Number.EPSILON) * 100) / 100;
+
+export interface SupplierVat { trade_includes_vat: boolean; srp_includes_vat: boolean }
+export interface SupplierPriceFigures { trade_price: number; srp: number | null; vat_exempt: boolean }
+export interface SupplierPart extends SupplierPriceFigures, SupplierVat {
+  id: string;
+  supplier_id: string;
+  supplier_name: string;
+  product_code: string;
+  name: string;
+  barcode: string | null;
+  price_breaks: { qty: number; price: number }[] | null;
+  delisted_at: string | null;
+}
+
+const withVat = (amount: number, alreadyIncluded: boolean, exempt: boolean) => (alreadyIncluded || exempt ? amount : amount * (1 + VAT_RATE));
+
+/** Trade price as the workshop pays it, VAT included (repair prices in the app include VAT). */
+export const tradeIncVat = (p: SupplierPriceFigures, s: SupplierVat) => round2(withVat(p.trade_price, s.trade_includes_vat, p.vat_exempt));
+/** Supplier's retail price, VAT included. */
+export const retailIncVat = (p: SupplierPriceFigures, s: SupplierVat) => (p.srp == null ? null : round2(withVat(p.srp, s.srp_includes_vat, p.vat_exempt)));
+
+export type PriceProblem = "no_retail" | "retail_below_trade";
+/** Why a part has no automatic customer price. */
+export function priceProblem(p: SupplierPriceFigures, s: SupplierVat): PriceProblem | null {
+  if (p.srp == null || !(p.srp > 0)) return "no_retail";
+  return withVat(p.srp, s.srp_includes_vat, p.vat_exempt) < withVat(p.trade_price, s.trade_includes_vat, p.vat_exempt) ? "retail_below_trade" : null;
+}
+export const PRICE_PROBLEM_TEXT: Record<PriceProblem, string> = {
+  no_retail: "Set price by hand — no retail price",
+  retail_below_trade: "Set price by hand — retail is below trade",
+};
+
+/**
+ * Owner's rule: the customer pays halfway between our trade price and the supplier's retail price,
+ * both including VAT. No retail price, or retail below trade, gives null: the mechanic sets it by hand.
+ */
+export function customerPrice(p: SupplierPriceFigures, s: SupplierVat, qty = 1): number | null {
+  if (priceProblem(p, s)) return null;
+  const each = round2((withVat(p.trade_price, s.trade_includes_vat, p.vat_exempt) + withVat(p.srp as number, s.srp_includes_vat, p.vat_exempt)) / 2);
+  return round2(each * qty);
+}
+
+// ---------- reading a supplier's file ----------
+
+export type PriceListField = "product_code" | "name" | "barcode" | "srp" | "trade_price" | "vat_notes";
+export type ColumnMap = Partial<Record<PriceListField, string>>;
+export const PRICE_LIST_FIELDS: { field: PriceListField; label: string; required: boolean }[] = [
+  { field: "product_code", label: "Part code", required: true },
+  { field: "name", label: "Part name", required: true },
+  { field: "trade_price", label: "Trade price (what you pay)", required: true },
+  { field: "srp", label: "Retail price", required: false },
+  { field: "barcode", label: "Barcode", required: false },
+  { field: "vat_notes", label: "VAT notes", required: false },
+];
+
+const GUESSES: Record<PriceListField, RegExp[]> = {
+  product_code: [/^product ?code$/, /^(part|item|stock) ?(code|number|no|#)$/, /^sku$/, /^code$/],
+  name: [/^name$/, /^description$/, /^product ?(name|description)$/, /^title$/],
+  barcode: [/^bar ?code$/, /^ean$/, /^upc$/, /^gtin$/],
+  srp: [/^s?rrp$/, /^srp$/, /^retail( ?price)?$/, /^msrp$/],
+  trade_price: [/^price ?1$/, /^trade( ?price)?$/, /^(net|cost|dealer|your) ?price$/, /^price$/, /^cost$/],
+  vat_notes: [/^vat ?notes?$/, /^vat$/],
+};
+const normHeader = (h: string) => h.toLowerCase().replace(/[_\-.]+/g, " ").replace(/\s+/g, " ").trim();
+
+/** Best guess at which column holds what; staff confirm it the first time. */
+export function guessColumns(headers: string[]): ColumnMap {
+  const map: ColumnMap = {};
+  (Object.keys(GUESSES) as PriceListField[]).forEach((field) => {
+    for (const re of GUESSES[field]) {
+      const hit = headers.find((h) => re.test(normHeader(h)) && !Object.values(map).includes(h));
+      if (hit) { map[field] = hit; break; }
+    }
+  });
+  return map;
+}
+
+/** A remembered column choice only applies while the file still has those columns. */
+export const columnMapFits = (map: ColumnMap | null | undefined, headers: string[]) =>
+  !!map && PRICE_LIST_FIELDS.every(({ field, required }) => (map[field] ? headers.includes(map[field] as string) : !required));
+
+/** Read CSV text into rows of cells: quoted cells, doubled quotes, commas and line breaks inside quotes. */
+export function parseCsv(text: string): string[][] {
+  const src = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+  const rows: string[][] = [];
+  let row: string[] = [], cell = "", quoted = false;
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (quoted) {
+      if (c === '"') { if (src[i + 1] === '"') { cell += '"'; i++; } else quoted = false; }
+      else cell += c;
+    } else if (c === '"' && cell === "") quoted = true;
+    else if (c === ",") { row.push(cell); cell = ""; }
+    else if (c === "\n" || c === "\r") {
+      if (c === "\r" && src[i + 1] === "\n") i++;
+      row.push(cell); cell = "";
+      if (row.some((v) => v.trim() !== "")) rows.push(row);
+      row = [];
+    } else cell += c;
+  }
+  row.push(cell);
+  if (row.some((v) => v.trim() !== "")) rows.push(row);
+  return rows;
+}
+
+const money = (v: string | undefined): number | null => {
+  const s = String(v ?? "").replace(/[£,\s]/g, "");
+  if (!s) return null;
+  const n = Number(s);
+  return Number.isFinite(n) && n >= 0 ? round2(n) : NaN;
+};
+
+export interface PriceListRow {
+  product_code: string; name: string; barcode: string | null; srp: number | null; trade_price: number;
+  price_breaks: { qty: number; price: number }[] | null; vat_exempt: boolean;
+}
+export interface SkippedRow { line: number; reason: string }
+
+/** Turn the file's rows into price rows. Anything unreadable is listed, never guessed. A repeated code keeps its last row. */
+export function readPriceList(table: string[][], map: ColumnMap): { rows: PriceListRow[]; skipped: SkippedRow[] } {
+  const [headers = [], ...body] = table;
+  const col = (field: PriceListField) => (map[field] ? headers.indexOf(map[field] as string) : -1);
+  const ix = { code: col("product_code"), name: col("name"), barcode: col("barcode"), srp: col("srp"), trade: col("trade_price"), vat: col("vat_notes") };
+  const breakCols = [2, 3, 4].map((n) => ({
+    qty: headers.findIndex((h) => normHeader(h).replace(/ /g, "") === `quantitybreak${n}`),
+    price: headers.findIndex((h) => normHeader(h).replace(/ /g, "") === `price${n}`),
+  })).filter((b) => b.qty >= 0 && b.price >= 0);
+  const byCode = new Map<string, PriceListRow>();
+  const skipped: SkippedRow[] = [];
+  body.forEach((cells, i) => {
+    const line = i + 2;
+    const code = (cells[ix.code] ?? "").trim(), name = (cells[ix.name] ?? "").trim().replace(/\s+/g, " ");
+    if (!code) return void skipped.push({ line, reason: "No part code" });
+    if (code.length > 100) return void skipped.push({ line, reason: "Part code too long" });
+    if (!name) return void skipped.push({ line, reason: `${code}: no name` });
+    const trade = money(cells[ix.trade]);
+    if (trade == null || Number.isNaN(trade)) return void skipped.push({ line, reason: `${code}: no trade price` });
+    const srp = ix.srp >= 0 ? money(cells[ix.srp]) : null;
+    if (Number.isNaN(srp)) return void skipped.push({ line, reason: `${code}: retail price is not a number` });
+    const breaks = breakCols.map((b) => ({ qty: Number(cells[b.qty]), price: money(cells[b.price]) as number }))
+      .filter((b) => Number.isFinite(b.qty) && b.qty > 1 && b.price != null && !Number.isNaN(b.price));
+    byCode.set(code, {
+      product_code: code, name: name.slice(0, 500), barcode: ix.barcode >= 0 ? (cells[ix.barcode] ?? "").trim().slice(0, 60) || null : null,
+      srp, trade_price: trade, price_breaks: breaks.length ? breaks : null,
+      vat_exempt: ix.vat >= 0 && /no\s*vat|zero|exempt/i.test(cells[ix.vat] ?? ""),
+    });
+  });
+  return { rows: [...byCode.values()], skipped };
+}
+
+/** A new file with under half the parts of the current list is probably the wrong or a cut-off file. */
+export const looksTruncated = (newRows: number, currentRows: number) => currentRows > 0 && newRows < currentRows / 2;

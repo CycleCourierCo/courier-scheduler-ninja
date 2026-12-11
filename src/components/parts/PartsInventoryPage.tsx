@@ -100,6 +100,7 @@ export default function PartsInventoryPage({ kind }: { kind: PartKind }) {
               <Button onClick={() => openFor("part")}><Plus className="mr-1 h-4 w-4" />Add part</Button>
               <Button variant="outline" onClick={() => openFor("invoice")}><FileUp className="mr-1 h-4 w-4" />Add from invoice</Button>
               <Button variant="outline" onClick={() => openFor("alerts")}><Bell className="mr-1 h-4 w-4" />Alerts</Button>
+              {kind === "bike" && <Button variant="outline" asChild><Link to="/parts-suppliers">Supplier price lists</Link></Button>}
             </div>
           )}
         </div>

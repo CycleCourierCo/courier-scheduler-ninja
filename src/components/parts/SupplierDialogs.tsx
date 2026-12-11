@@ -1,0 +1,200 @@
+import { useEffect, useRef, useState } from "react";
+import { AlertTriangle, Loader2, Upload } from "lucide-react";
+import { toast } from "sonner";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { Progress } from "@/components/ui/progress";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import type { PartKind } from "@/lib/partsInventory";
+import { columnMapFits, guessColumns, looksTruncated, parseCsv, PRICE_LIST_FIELDS, readPriceList, type ColumnMap, type PriceListRow, type SkippedRow } from "@/lib/supplierPricing";
+import { cancelImport, finishImport, saveSupplier, stageImport, type ImportCounts, type PartsSupplier } from "@/services/supplierPriceService";
+
+type Done = { open: boolean; onOpenChange: (o: boolean) => void };
+const Busy = ({ busy, children, ...p }: { busy: boolean; children: React.ReactNode } & React.ComponentProps<typeof Button>) => (
+  <Button {...p} disabled={busy || p.disabled}>{busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{children}</Button>
+);
+
+/** Add a supplier, or change its name, account number and how its prices treat VAT. */
+export function SupplierDialog({ kind, supplier, open, onOpenChange, onSaved }: Done & { kind: PartKind; supplier: PartsSupplier | null; onSaved: (s: PartsSupplier) => void }) {
+  const [f, setF] = useState({ name: "", account: "", tradeVat: false, srpVat: true });
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    if (open) setF({ name: supplier?.name ?? "", account: supplier?.account_code ?? "", tradeVat: supplier?.trade_includes_vat ?? false, srpVat: supplier?.srp_includes_vat ?? true });
+  }, [open, supplier]);
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!f.name.trim()) return void toast.error("Enter the supplier's name");
+    setSaving(true);
+    try {
+      const s = await saveSupplier(kind, supplier?.id ?? null, { name: f.name.trim(), account_code: f.account.trim() || null, trade_includes_vat: f.tradeVat, srp_includes_vat: f.srpVat });
+      toast.success(supplier ? "Supplier updated" : `${s.name} added — now upload their price list`);
+      onSaved(s); onOpenChange(false);
+    } catch (err) { toast.error((err as Error).message); } finally { setSaving(false); }
+  };
+  return (
+    <Dialog open={open} onOpenChange={(o) => !saving && onOpenChange(o)}>
+      <DialogContent className="max-w-md">
+        <DialogHeader><DialogTitle>{supplier ? "Edit supplier" : "Add a supplier"}</DialogTitle>
+          <DialogDescription>Repair prices in the app include VAT, so the app needs to know how this supplier's file shows prices.</DialogDescription></DialogHeader>
+        <form onSubmit={save} className="space-y-3">
+          <div className="space-y-1"><Label htmlFor="sup-name">Supplier name</Label><Input id="sup-name" value={f.name} maxLength={120} onChange={(e) => setF({ ...f, name: e.target.value })} /></div>
+          <div className="space-y-1"><Label htmlFor="sup-acc">Your account number with them (optional)</Label><Input id="sup-acc" value={f.account} maxLength={60} placeholder="e.g. BR89" onChange={(e) => setF({ ...f, account: e.target.value })} /></div>
+          <div className="flex items-center justify-between gap-3"><Label htmlFor="sup-tv">Trade prices in the file already include VAT</Label><Switch id="sup-tv" checked={f.tradeVat} onCheckedChange={(v) => setF({ ...f, tradeVat: v })} /></div>
+          <div className="flex items-center justify-between gap-3"><Label htmlFor="sup-sv">Retail prices in the file include VAT</Label><Switch id="sup-sv" checked={f.srpVat} onCheckedChange={(v) => setF({ ...f, srpVat: v })} /></div>
+          <DialogFooter><Button type="button" variant="outline" disabled={saving} onClick={() => onOpenChange(false)}>Cancel</Button><Busy type="submit" busy={saving}>{supplier ? "Save supplier" : "Add supplier"}</Busy></DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+async function readTable(file: File): Promise<string[][]> {
+  if (/\.xlsx?$/i.test(file.name)) {
+    const XLSX = await import("xlsx");
+    const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
+    const rows = XLSX.utils.sheet_to_json<string[]>(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, defval: "" });
+    return rows.map((r) => r.map((c) => String(c ?? ""))).filter((r) => r.some((c) => c.trim() !== ""));
+  }
+  return parseCsv(await file.text());
+}
+
+const NONE = "__none__";
+type Step =
+  | { at: "pick" }
+  | { at: "columns"; fileName: string; table: string[][]; map: ColumnMap; remembered: boolean }
+  | { at: "sending"; fileName: string; total: number; sent: number }
+  | { at: "summary"; fileName: string; importId: string; counts: ImportCounts; rows: number; skipped: SkippedRow[] };
+
+/** Upload a supplier's price list: choose file, confirm columns, check the summary, then replace the list. */
+export function UploadPriceListDialog({ supplier, open, onOpenChange, onSaved }: Done & { supplier: PartsSupplier | null; onSaved: () => void }) {
+  const [step, setStep] = useState<Step>({ at: "pick" });
+  const [busy, setBusy] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const stepRef = useRef(step); stepRef.current = step;
+  useEffect(() => { if (open) setStep({ at: "pick" }); }, [open]);
+
+  const close = () => {
+    if (busy || stepRef.current.at === "sending") return;
+    if (stepRef.current.at === "summary") cancelImport(stepRef.current.importId);
+    onOpenChange(false);
+  };
+
+  const pick = async (file: File | undefined) => {
+    if (!file || !supplier) return;
+    if (file.size > 30 * 1024 * 1024) return void toast.error("That file is over 30 MB. Ask the supplier for a CSV price list.");
+    setBusy(true);
+    try {
+      const table = await readTable(file);
+      if (table.length < 2) throw new Error("That file has no rows to read.");
+      const remembered = columnMapFits(supplier.column_map, table[0]);
+      setStep({ at: "columns", fileName: file.name, table, map: remembered ? (supplier.column_map as ColumnMap) : guessColumns(table[0]), remembered });
+    } catch (e) { toast.error((e as Error).message || "That file couldn't be read."); }
+    finally { setBusy(false); if (fileRef.current) fileRef.current.value = ""; }
+  };
+
+  const send = async () => {
+    if (step.at !== "columns" || !supplier) return;
+    const missing = PRICE_LIST_FIELDS.filter((x) => x.required && !step.map[x.field]);
+    if (missing.length) return void toast.error(`Choose the column for: ${missing.map((m) => m.label).join(", ")}`);
+    const { rows, skipped } = readPriceList(step.table, step.map);
+    if (!rows.length) return void toast.error("No parts could be read with those columns. Check the trade price column.");
+    const fileName = step.fileName;
+    setStep({ at: "sending", fileName, total: rows.length, sent: 0 });
+    try {
+      const { importId, counts } = await stageImport(supplier.id, fileName, step.map, rows as PriceListRow[], (sent) => setStep({ at: "sending", fileName, total: rows.length, sent }));
+      setStep({ at: "summary", fileName, importId, counts, rows: rows.length, skipped });
+    } catch (e) {
+      toast.error(`The file wasn't checked: ${(e as Error).message}. Nothing was changed.`);
+      setStep({ ...step });
+    }
+  };
+
+  const confirm = async () => {
+    if (step.at !== "summary") return;
+    setBusy(true);
+    try {
+      await finishImport(step.importId);
+      toast.success(`${supplier?.name} price list updated — ${step.rows.toLocaleString("en-GB")} parts`);
+      onSaved(); onOpenChange(false);
+    } catch (e) { toast.error((e as Error).message); } finally { setBusy(false); }
+  };
+
+  const n = (v: number) => v.toLocaleString("en-GB");
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && close()}>
+      <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+        <DialogHeader><DialogTitle>Upload {supplier?.name} price list</DialogTitle>
+          <DialogDescription>The new file replaces this supplier's current list. Nothing changes until you confirm the summary.</DialogDescription></DialogHeader>
+
+        {step.at === "pick" && (
+          <div className="space-y-3">
+            <input ref={fileRef} type="file" accept=".csv,.txt,.xlsx,.xls,text/csv" className="sr-only" id="sup-file" onChange={(e) => pick(e.target.files?.[0])} />
+            <Busy busy={busy} className="w-full" onClick={() => fileRef.current?.click()}><Upload className="mr-2 h-4 w-4" />Choose price list file</Busy>
+            <p className="text-sm text-muted-foreground">CSV or Excel, as the supplier sends it.</p>
+          </div>
+        )}
+
+        {step.at === "columns" && (
+          <div className="space-y-3">
+            <p className="text-sm"><span className="font-medium">{step.fileName}</span> — {n(step.table.length - 1)} rows.{" "}
+              {step.remembered ? "Using the columns you chose last time." : "Check which column holds what. This is remembered for next time."}</p>
+            <div className="space-y-2">
+              {PRICE_LIST_FIELDS.map(({ field, label, required }) => (
+                <div key={field} className="grid grid-cols-1 gap-1 sm:grid-cols-[12rem_1fr] sm:items-center">
+                  <Label htmlFor={`col-${field}`}>{label}{!required && <span className="text-muted-foreground"> (optional)</span>}</Label>
+                  <Select value={step.map[field] ?? NONE} onValueChange={(v) => setStep({ ...step, map: { ...step.map, [field]: v === NONE ? undefined : v } })}>
+                    <SelectTrigger id={`col-${field}`}><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {!required && <SelectItem value={NONE}>Not in this file</SelectItem>}
+                      {required && !step.map[field] && <SelectItem value={NONE} disabled>Choose a column</SelectItem>}
+                      {step.table[0].filter((h) => h.trim()).map((h) => <SelectItem key={h} value={h}>{h}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+              ))}
+            </div>
+            <DialogFooter><Button variant="outline" onClick={() => setStep({ at: "pick" })}>Choose another file</Button><Button onClick={send}>Check file</Button></DialogFooter>
+          </div>
+        )}
+
+        {step.at === "sending" && (
+          <div className="space-y-2" role="status" aria-live="polite">
+            <p className="text-sm">Checking {step.fileName}… {n(step.sent)} of {n(step.total)} parts</p>
+            <Progress value={(step.sent / step.total) * 100} aria-label="Checking the file" />
+            <p className="text-xs text-muted-foreground">Keep this window open. Your current list is untouched.</p>
+          </div>
+        )}
+
+        {step.at === "summary" && (
+          <div className="space-y-3">
+            <p className="text-sm"><span className="font-medium">{step.fileName}</span> — {n(step.rows)} parts read.</p>
+            <dl className="grid grid-cols-3 gap-2 text-center">
+              {([["New parts", step.counts.new], ["Prices changed", step.counts.changed], ["No longer listed", step.counts.delisted]] as const).map(([label, v]) => (
+                <div key={label} className="rounded-md border border-border p-2"><dd className="text-xl font-bold tabular-nums">{n(v)}</dd><dt className="text-xs text-muted-foreground">{label}</dt></div>
+              ))}
+            </dl>
+            {looksTruncated(step.rows, step.counts.current) && (
+              <p className="flex gap-2 rounded-md border border-destructive p-2 text-sm text-destructive"><AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+                This file has under half the parts of the current list ({n(step.counts.current)}). It may be the wrong file or cut short.</p>
+            )}
+            {step.skipped.length > 0 && (
+              <div className="rounded-md border border-border p-2 text-sm">
+                <p className="font-medium">{n(step.skipped.length)} rows couldn't be read and will be left out</p>
+                <ul className="mt-1 max-h-28 overflow-y-auto text-xs text-muted-foreground">
+                  {step.skipped.slice(0, 50).map((s) => <li key={s.line}>Line {s.line}: {s.reason}</li>)}
+                  {step.skipped.length > 50 && <li>…and {n(step.skipped.length - 50)} more</li>}
+                </ul>
+              </div>
+            )}
+            <p className="text-xs text-muted-foreground">Parts no longer in the file are kept as "no longer listed" so past repairs keep their details.</p>
+            <DialogFooter><Button variant="outline" disabled={busy} onClick={close}>Cancel — keep current list</Button>
+              <Busy busy={busy} onClick={confirm}>Update price list</Busy></DialogFooter>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}

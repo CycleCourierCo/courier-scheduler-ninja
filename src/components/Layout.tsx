@@ -70,6 +70,7 @@ const ADMIN_MENU_SECTIONS: AdminMenuSection[] = [
       { to: "/bicycle-inspections", label: "Bicycle Inspections", icon: Wrench },
       { to: "/admin/labour-times", label: "Labour Times", icon: Wrench },
       { to: "/parts-stock", label: "Bike Parts Stock", icon: Boxes },
+      { to: "/parts-suppliers", label: "Supplier Price Lists", icon: Boxes },
       { to: "/mechanic-clock", label: "Mechanic Clock", icon: Clock },
       { to: "/box-my-bike", label: "Box My Bike", icon: Package2 },
       { to: "/build-my-bike", label: "Build My Bike", icon: Wrench },

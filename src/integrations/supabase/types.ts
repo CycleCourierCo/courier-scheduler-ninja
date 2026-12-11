@@ -4246,6 +4246,80 @@ export type Database = {
           },
         ]
       }
+      inspection_issue_supplier_parts: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          created_by_name: string | null
+          issue_id: string
+          part_name: string
+          product_code: string
+          qty: number
+          srp: number | null
+          supplier_id: string | null
+          supplier_name: string
+          supplier_price_id: string | null
+          trade_price: number
+          updated_at: string
+          vat_exempt: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          issue_id: string
+          part_name: string
+          product_code: string
+          qty: number
+          srp?: number | null
+          supplier_id?: string | null
+          supplier_name: string
+          supplier_price_id?: string | null
+          trade_price: number
+          updated_at?: string
+          vat_exempt?: boolean
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          issue_id?: string
+          part_name?: string
+          product_code?: string
+          qty?: number
+          srp?: number | null
+          supplier_id?: string | null
+          supplier_name?: string
+          supplier_price_id?: string | null
+          trade_price?: number
+          updated_at?: string
+          vat_exempt?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "inspection_issue_supplier_parts_issue_id_fkey"
+            columns: ["issue_id"]
+            isOneToOne: true
+            referencedRelation: "inspection_issues"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "inspection_issue_supplier_parts_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "parts_suppliers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "inspection_issue_supplier_parts_supplier_price_id_fkey"
+            columns: ["supplier_price_id"]
+            isOneToOne: false
+            referencedRelation: "parts_supplier_prices"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       inspection_issues: {
         Row: {
           billing_party: string
@@ -6716,6 +6790,217 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      parts_supplier_import_rows: {
+        Row: {
+          barcode: string | null
+          import_id: string
+          name: string
+          price_breaks: Json | null
+          product_code: string
+          srp: number | null
+          trade_price: number
+          vat_exempt: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          barcode?: string | null
+          import_id: string
+          name: string
+          price_breaks?: Json | null
+          product_code: string
+          srp?: number | null
+          trade_price: number
+          vat_exempt?: boolean
+        }
+        Update: {
+          barcode?: string | null
+          import_id?: string
+          name?: string
+          price_breaks?: Json | null
+          product_code?: string
+          srp?: number | null
+          trade_price?: number
+          vat_exempt?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "parts_supplier_import_rows_import_id_fkey"
+            columns: ["import_id"]
+            isOneToOne: false
+            referencedRelation: "parts_supplier_imports"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      parts_supplier_imports: {
+        Row: {
+          changed_count: number | null
+          column_map: Json | null
+          created_at: string
+          created_by: string | null
+          created_by_name: string | null
+          delisted_count: number | null
+          expected_rows: number
+          file_name: string | null
+          finished_at: string | null
+          id: string
+          new_count: number | null
+          row_count: number | null
+          source: string
+          status: string
+          supplier_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          changed_count?: number | null
+          column_map?: Json | null
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          delisted_count?: number | null
+          expected_rows: number
+          file_name?: string | null
+          finished_at?: string | null
+          id?: string
+          new_count?: number | null
+          row_count?: number | null
+          source?: string
+          status?: string
+          supplier_id: string
+        }
+        Update: {
+          changed_count?: number | null
+          column_map?: Json | null
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          delisted_count?: number | null
+          expected_rows?: number
+          file_name?: string | null
+          finished_at?: string | null
+          id?: string
+          new_count?: number | null
+          row_count?: number | null
+          source?: string
+          status?: string
+          supplier_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "parts_supplier_imports_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "parts_suppliers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      parts_supplier_prices: {
+        Row: {
+          barcode: string | null
+          created_at: string
+          delisted_at: string | null
+          id: string
+          name: string
+          price_breaks: Json | null
+          product_code: string
+          search_text: string | null
+          srp: number | null
+          supplier_id: string
+          trade_price: number
+          updated_at: string
+          vat_exempt: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          barcode?: string | null
+          created_at?: string
+          delisted_at?: string | null
+          id?: string
+          name: string
+          price_breaks?: Json | null
+          product_code: string
+          search_text?: never
+          srp?: number | null
+          supplier_id: string
+          trade_price: number
+          updated_at?: string
+          vat_exempt?: boolean
+        }
+        Update: {
+          barcode?: string | null
+          created_at?: string
+          delisted_at?: string | null
+          id?: string
+          name?: string
+          price_breaks?: Json | null
+          product_code?: string
+          search_text?: never
+          srp?: number | null
+          supplier_id?: string
+          trade_price?: number
+          updated_at?: string
+          vat_exempt?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "parts_supplier_prices_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "parts_suppliers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      parts_suppliers: {
+        Row: {
+          account_code: string | null
+          archived_at: string | null
+          column_map: Json | null
+          created_at: string
+          created_by: string | null
+          id: string
+          kind: string
+          last_import_at: string | null
+          last_import_file: string | null
+          last_import_rows: number | null
+          name: string
+          srp_includes_vat: boolean
+          trade_includes_vat: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          account_code?: string | null
+          archived_at?: string | null
+          column_map?: Json | null
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          kind?: string
+          last_import_at?: string | null
+          last_import_file?: string | null
+          last_import_rows?: number | null
+          name: string
+          srp_includes_vat?: boolean
+          trade_includes_vat?: boolean
+        }
+        Update: {
+          account_code?: string | null
+          archived_at?: string | null
+          column_map?: Json | null
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          kind?: string
+          last_import_at?: string | null
+          last_import_file?: string | null
+          last_import_rows?: number | null
+          name?: string
+          srp_includes_vat?: boolean
+          trade_includes_vat?: boolean
+        }
+        Relationships: []
       }
       payroll_runs: {
         Row: {
@@ -9653,6 +9938,36 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      _parts_supplier_import_check: {
+        Args: { p_import: string }
+        Returns: {
+          changed_count: number | null
+          column_map: Json | null
+          created_at: string
+          created_by: string | null
+          created_by_name: string | null
+          delisted_count: number | null
+          expected_rows: number
+          file_name: string | null
+          finished_at: string | null
+          id: string
+          new_count: number | null
+          row_count: number | null
+          source: string
+          status: string
+          supplier_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "parts_supplier_imports"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      _parts_supplier_import_counts: {
+        Args: { p_import: string; p_supplier: string }
+        Returns: Json
+      }
       _postgis_deprecate: {
         Args: { newname: string; oldname: string; version: string }
         Returns: undefined
@@ -10401,6 +10716,10 @@ export type Database = {
         Returns: boolean
       }
       is_timeslip_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
+      issue_set_supplier_part: {
+        Args: { p_issue: string; p_price_id: string; p_qty?: number }
+        Returns: undefined
+      }
       kb_viewer_can_edit: { Args: Record<PropertyKey, never>; Returns: boolean }
       kb_viewer_is_driver_only: {
         Args: Record<PropertyKey, never>
@@ -10508,6 +10827,57 @@ export type Database = {
           p_repair_job_id?: string
         }
         Returns: number
+      }
+      parts_supplier_import_cancel: {
+        Args: { p_import: string }
+        Returns: undefined
+      }
+      parts_supplier_import_finish: {
+        Args: { p_import: string }
+        Returns: Json
+      }
+      parts_supplier_import_preview: {
+        Args: { p_import: string }
+        Returns: Json
+      }
+      parts_supplier_import_rows: {
+        Args: { p_import: string; p_rows: Json }
+        Returns: number
+      }
+      parts_supplier_import_start: {
+        Args: {
+          p_column_map: Json
+          p_expected_rows: number
+          p_file_name: string
+          p_supplier: string
+        }
+        Returns: string
+      }
+      parts_supplier_search: {
+        Args: {
+          p_include_delisted?: boolean
+          p_kind?: string
+          p_limit?: number
+          p_offset?: number
+          p_query: string
+          p_supplier?: string
+        }
+        Returns: {
+          barcode: string
+          delisted_at: string
+          id: string
+          name: string
+          price_breaks: Json
+          product_code: string
+          srp: number
+          srp_includes_vat: boolean
+          supplier_id: string
+          supplier_name: string
+          total_count: number
+          trade_includes_vat: boolean
+          trade_price: number
+          vat_exempt: boolean
+        }[]
       }
       payroll_invoke: { Args: { p_body: Json }; Returns: undefined }
       populate_geometry_columns:

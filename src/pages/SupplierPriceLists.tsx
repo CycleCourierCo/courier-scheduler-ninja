@@ -1,0 +1,174 @@
+import { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ChevronLeft, Pencil, Plus, Trash2, Upload } from "lucide-react";
+import { toast } from "sonner";
+import Layout from "@/components/Layout";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { Card } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { RefreshMask, RowActionsMenu, TableEmptyRow, TableError, TableSkeleton } from "@/components/ui/table-states";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { useAuth } from "@/contexts/AuthContext";
+import { getRoles } from "@/lib/roles";
+import { canManageParts, gbp } from "@/lib/partsInventory";
+import { customerPrice, PRICE_PROBLEM_TEXT, priceProblem, tradeIncVat } from "@/lib/supplierPricing";
+import { archiveSupplier, listSuppliers, searchSupplierParts, suppliersKey, type PartsSupplier } from "@/services/supplierPriceService";
+import { SupplierDialog, UploadPriceListDialog } from "@/components/parts/SupplierDialogs";
+
+const KIND = "bike" as const;
+const PAGE = 50;
+
+export default function SupplierPriceLists() {
+  const { userProfile } = useAuth();
+  const canManage = canManageParts(getRoles(userProfile) as string[], KIND);
+  const qc = useQueryClient();
+  const [params, setParams] = useSearchParams();
+  const setParam = (patch: Record<string, string | null>) => setParams((p) => {
+    const n = new URLSearchParams(p);
+    Object.entries(patch).forEach(([k, v]) => (v ? n.set(k, v) : n.delete(k)));
+    return n;
+  }, { replace: true });
+
+  const suppliersQ = useQuery({ queryKey: suppliersKey(KIND), queryFn: () => listSuppliers(KIND) });
+  const suppliers = suppliersQ.data ?? [];
+  const supplier = suppliers.find((s) => s.id === params.get("s")) ?? suppliers[0] ?? null;
+  const search = params.get("q") ?? "";
+  const page = Math.max(1, Number(params.get("p")) || 1);
+  const delisted = params.get("old") === "1";
+  const [text, setText] = useState(search);
+  useEffect(() => {
+    const t = setTimeout(() => { if (text.trim() !== search) setParam({ q: text.trim() || null, p: null }); }, 300);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [text]);
+
+  const partsQ = useQuery({
+    queryKey: ["parts-supplier-list", supplier?.id, search, page, delisted],
+    queryFn: () => searchSupplierParts({ query: search, supplierId: supplier!.id, limit: PAGE, offset: (page - 1) * PAGE, includeDelisted: delisted }),
+    enabled: !!supplier, placeholderData: keepPreviousData,
+  });
+  const total = partsQ.data?.total ?? 0, pages = Math.max(1, Math.ceil(total / PAGE));
+
+  const [dialog, setDialog] = useState<{ type: "supplier" | "upload" | "remove"; supplier: PartsSupplier | null } | null>(null);
+  const [removing, setRemoving] = useState(false);
+  const refresh = () => { qc.invalidateQueries({ queryKey: suppliersKey(KIND) }); qc.invalidateQueries({ queryKey: ["parts-supplier-list"] }); qc.invalidateQueries({ queryKey: ["parts-supplier-search"] }); };
+  const remove = async () => {
+    if (!dialog?.supplier) return;
+    setRemoving(true);
+    try { await archiveSupplier(dialog.supplier.id); toast.success(`${dialog.supplier.name} removed`); setDialog(null); setParam({ s: null, p: null }); refresh(); }
+    catch (e) { toast.error((e as Error).message); } finally { setRemoving(false); }
+  };
+  const when = (d: string) => new Date(d).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" });
+
+  return (
+    <Layout>
+      <div className="container mx-auto max-w-5xl space-y-4 px-4 py-6">
+        <Link to="/parts-stock" className="inline-flex items-center text-sm text-muted-foreground hover:underline"><ChevronLeft className="h-4 w-4" /> Bike parts stock</Link>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-xl font-bold">Supplier price lists</h1>
+            <p className="text-sm text-muted-foreground">Parts you don't stock. Find one on a bike issue and the customer price is set halfway between your trade price and the retail price.</p>
+          </div>
+          {canManage && <Button onClick={() => setDialog({ type: "supplier", supplier: null })}><Plus className="mr-1 h-4 w-4" />Add supplier</Button>}
+        </div>
+
+        {suppliersQ.isLoading ? <TableSkeleton columns={4} rows={8} lines={2} label="Loading suppliers" />
+          : suppliersQ.isError ? <TableError message="Suppliers didn't load." onRetry={() => suppliersQ.refetch()} retrying={suppliersQ.isFetching} />
+          : !supplier ? (
+            <Card className="p-6 text-sm text-muted-foreground">{canManage ? "No suppliers yet. Add a supplier, then upload the price list they send you." : "No supplier price lists have been added yet."}</Card>
+          ) : (
+            <>
+              <Card className="flex flex-wrap items-end justify-between gap-3 p-4">
+                <div className="min-w-0 space-y-1">
+                  <Label htmlFor="supplier-pick">Supplier</Label>
+                  <Select value={supplier.id} onValueChange={(v) => setParam({ s: v, p: null })}>
+                    <SelectTrigger id="supplier-pick" className="w-64 max-w-full"><SelectValue /></SelectTrigger>
+                    <SelectContent>{suppliers.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}{s.account_code ? ` (${s.account_code})` : ""}</SelectItem>)}</SelectContent>
+                  </Select>
+                  <p className="text-sm text-muted-foreground">
+                    {supplier.last_import_at ? `Updated ${when(supplier.last_import_at)} from ${supplier.last_import_file ?? "a file"} · ${(supplier.last_import_rows ?? 0).toLocaleString("en-GB")} parts` : "No price list uploaded yet."}
+                  </p>
+                </div>
+                {canManage && (
+                  <div className="flex items-center gap-2">
+                    <Button onClick={() => setDialog({ type: "upload", supplier })}><Upload className="mr-1 h-4 w-4" />Upload price list</Button>
+                    <RowActionsMenu recordName={supplier.name} actions={[
+                      { label: "Edit supplier", icon: Pencil, onSelect: () => setDialog({ type: "supplier", supplier }) },
+                      { label: "Remove supplier", icon: Trash2, destructive: true, onSelect: () => setDialog({ type: "remove", supplier }) },
+                    ]} />
+                  </div>
+                )}
+              </Card>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <Input className="max-w-xs" type="search" placeholder="Search by name, code or barcode" aria-label="Search supplier parts" value={text} onChange={(e) => setText(e.target.value)} />
+                <Button variant={delisted ? "default" : "outline"} aria-pressed={delisted} onClick={() => setParam({ old: delisted ? null : "1", p: null })}>Include no longer listed</Button>
+                {partsQ.data && <p className="text-sm text-muted-foreground" role="status">{total.toLocaleString("en-GB")} parts</p>}
+              </div>
+
+              {partsQ.isLoading ? <TableSkeleton columns={4} rows={10} lines={2} label="Loading supplier parts" />
+                : partsQ.isError ? <TableError message="Supplier parts didn't load." onRetry={() => partsQ.refetch()} retrying={partsQ.isFetching} />
+                : (
+                  <RefreshMask active={partsQ.isFetching}>
+                    <div className="rounded-md border border-border">
+                      <Table className="table-stack">
+                        <TableHeader><TableRow>
+                          <TableHead>Part</TableHead><TableHead className="text-right">Trade</TableHead><TableHead className="text-right">Retail</TableHead><TableHead className="text-right">Customer price</TableHead>
+                        </TableRow></TableHeader>
+                        <TableBody>
+                          {(partsQ.data?.rows.length ?? 0) === 0 ? (
+                            <TableEmptyRow colSpan={4}>{!supplier.last_import_at ? "No price list uploaded for this supplier yet." : search ? `No parts match "${search}".` : "This price list is empty."}</TableEmptyRow>
+                          ) : partsQ.data!.rows.map((p) => {
+                            const price = customerPrice(p, p), problem = priceProblem(p, p);
+                            return (
+                              <TableRow key={p.id}>
+                                <TableCell>
+                                  <span className="block font-medium break-words">{p.name}</span>
+                                  <span className="block text-xs text-muted-foreground">{[p.product_code, p.barcode, p.vat_exempt && "No VAT", p.price_breaks?.length && `${p.price_breaks[0].qty}+ at ${gbp(p.price_breaks[0].price)}`].filter(Boolean).join(" · ")}</span>
+                                  {p.delisted_at && <Badge variant="secondary" className="mt-1">No longer listed</Badge>}
+                                </TableCell>
+                                <TableCell data-label="Trade" className="text-right tabular-nums">{gbp(p.trade_price)}
+                                  {!p.vat_exempt && !p.trade_includes_vat && <span className="block text-xs text-muted-foreground">{gbp(tradeIncVat(p, p))} with VAT</span>}</TableCell>
+                                <TableCell data-label="Retail" className="text-right tabular-nums">{gbp(p.srp)}</TableCell>
+                                <TableCell data-label="Customer price" className="text-right tabular-nums">
+                                  {price != null ? <span className="font-semibold">{gbp(price)}</span> : <Badge variant="outline">{PRICE_PROBLEM_TEXT[problem!]}</Badge>}
+                                </TableCell>
+                              </TableRow>
+                            );
+                          })}
+                        </TableBody>
+                      </Table>
+                    </div>
+                  </RefreshMask>
+                )}
+
+              {pages > 1 && (
+                <nav aria-label="Pages" className="flex items-center justify-between gap-2">
+                  <Button variant="outline" disabled={page <= 1} onClick={() => setParam({ p: page > 2 ? String(page - 1) : null })}>Previous</Button>
+                  <p className="text-sm text-muted-foreground">Page {page} of {pages.toLocaleString("en-GB")}</p>
+                  <Button variant="outline" disabled={page >= pages} onClick={() => setParam({ p: String(page + 1) })}>Next</Button>
+                </nav>
+              )}
+            </>
+          )}
+      </div>
+
+      <SupplierDialog kind={KIND} supplier={dialog?.type === "supplier" ? dialog.supplier : null} open={dialog?.type === "supplier"} onOpenChange={(o) => !o && setDialog(null)}
+        onSaved={(s) => { refresh(); setParam({ s: s.id, p: null }); }} />
+      <UploadPriceListDialog supplier={dialog?.type === "upload" ? dialog.supplier : null} open={dialog?.type === "upload"} onOpenChange={(o) => !o && setDialog(null)} onSaved={refresh} />
+      <AlertDialog open={dialog?.type === "remove"} onOpenChange={(o) => !o && setDialog(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader><AlertDialogTitle>Remove {dialog?.supplier?.name}?</AlertDialogTitle>
+            <AlertDialogDescription>Their parts will no longer come up when searching on a bike issue. Repairs that already used them keep their details.</AlertDialogDescription></AlertDialogHeader>
+          <AlertDialogFooter><AlertDialogCancel disabled={removing}>Keep supplier</AlertDialogCancel>
+            <AlertDialogAction disabled={removing} onClick={(e) => { e.preventDefault(); remove(); }}>Remove {dialog?.supplier?.name}</AlertDialogAction></AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </Layout>
+  );
+}
