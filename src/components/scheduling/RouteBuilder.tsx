@@ -51,6 +51,7 @@ import {
   resolveStopAddress,
 } from "@/lib/altLocation";
 import { uuid } from "@/lib/uuid";
+import { countChannel, readSendBody, stopChannelResults, whatsappFailureDetails, type StopChannelResults, type TimeslotSendBody } from "@/lib/routeSendResults";
 import { routeTabUrl, parseRouteTabParams, stashRouteStops, takeStashedRouteStops, openRouteTabs, blockedTabsMessage } from "@/lib/routeTabs";
 import GuaranteedDatePanel from "./GuaranteedDatePanel";
 import TimeslotRouteMap from "./TimeslotRouteMap";
@@ -3540,12 +3541,18 @@ const RouteBuilder: React.FC<RouteBuilderProps> = ({
         }
       });
 
-      if (error) {
-        toast.error(`WhatsApp failed: ${error.message}`);
-      } else if (data?.success) {
+      const body = await readSendBody(data, error);
+      if (body?.whatsapp?.success || (!error && data?.success)) {
         toast.success(`WhatsApp grouped timeslot sent for ${jobsAtLocation.length} jobs`);
       } else {
-        toast.error(`WhatsApp failed: ${data?.error || 'Unknown error'}`);
+        const details = whatsappFailureDetails([body]);
+        toast.error(`WhatsApp failed: ${details.reason || body?.error || error?.message || 'Unknown error'}`, {
+          description: details.requestIds.length
+            ? `SendZen request ID: ${details.requestIds[0]}. The email and Shipday update are sent separately.`
+            : 'The email and Shipday update are sent separately.',
+          duration: Infinity,
+          closeButton: true,
+        });
       }
     } catch (error) {
       console.error('Error sending WhatsApp grouped timeslots:', error);
@@ -3580,7 +3587,17 @@ const RouteBuilder: React.FC<RouteBuilderProps> = ({
     setIsSendingTimeslots(true);
     let successCount = 0;
     let failureCount = 0;
-    const jobSendResults = new Map<string, boolean>(); // orderId+type -> success
+    // orderId+type -> each channel's own result
+    const jobSendResults = new Map<string, StopChannelResults>();
+    const sendBodies: (TimeslotSendBody | null)[] = [];
+    const recordSend = (jobs: SelectedJob[], body: TimeslotSendBody | null) => {
+      sendBodies.push(body);
+      jobs.forEach(j => jobSendResults.set(
+        `${j.orderId}-${j.type}`,
+        stopChannelResults(body, { orderId: j.orderId, jobType: j.type === 'pickup' ? 'pickup' : 'delivery' }),
+      ));
+      return !!body?.whatsapp?.success;
+    };
 
     try {
       // Group jobs by coordinates (same logic as sendAllTimeslots)
@@ -3655,19 +3672,19 @@ const RouteBuilder: React.FC<RouteBuilderProps> = ({
                 jobType: j.type === 'pickup' ? 'pickup' : 'delivery',
               })),
               addressOverrides: buildAddressOverrides(jobsAtLocation),
+              waitForChannels: true,
             }
           });
 
-          const wasSuccess = !error && data?.success;
+          const wasSuccess = recordSend(jobsAtLocation, await readSendBody(data, error));
           if (!wasSuccess) failureCount++;
           else successCount++;
-          jobsAtLocation.forEach(j => jobSendResults.set(`${j.orderId}-${j.type}`, wasSuccess));
           
           // Throttle to prevent WhatsApp rate limiting
           await new Promise(resolve => setTimeout(resolve, 500));
         } catch {
           failureCount++;
-          jobsAtLocation.forEach(j => jobSendResults.set(`${j.orderId}-${j.type}`, false));
+          recordSend(jobsAtLocation, null);
         }
       }
 
@@ -3701,32 +3718,35 @@ const RouteBuilder: React.FC<RouteBuilderProps> = ({
               recipientType: job.type === 'pickup' ? 'sender' : 'receiver',
               deliveryTime: job.estimatedTime,
               addressOverrides: buildAddressOverrides([job]),
+              waitForChannels: true,
             }
           });
 
-          const wasSuccess = !error && data?.success;
+          const wasSuccess = recordSend([job], await readSendBody(data, error));
           if (!wasSuccess) failureCount++;
           else successCount++;
-          jobSendResults.set(`${job.orderId}-${job.type}`, wasSuccess);
           
           // Throttle to prevent WhatsApp rate limiting
           await new Promise(resolve => setTimeout(resolve, 500));
         } catch {
           failureCount++;
-          jobSendResults.set(`${job.orderId}-${job.type}`, false);
+          recordSend([job], null);
         }
       }
 
       // Send route report
       const jobResults = jobsToSend.map(job => {
         const jobIndex = selectedJobs.findIndex(j => j.orderId === job.orderId && j.type === job.type);
-        const sent = jobSendResults.get(`${job.orderId}-${job.type}`) ?? false;
         return {
           job,
           bikeCount: jobIndex >= 0 ? calculateBikeCountAtJob(jobIndex) : 0,
-          results: { whatsapp: { success: sent }, shipday: { success: sent }, email: { success: sent } }
+          results: jobSendResults.get(`${job.orderId}-${job.type}`)
+            ?? stopChannelResults(null, { orderId: job.orderId, jobType: job.type === 'pickup' ? 'pickup' : 'delivery' }),
         };
       });
+      const shipdayCounts = countChannel(jobResults.map(r => r.results.shipday));
+      const emailCounts = countChannel(jobResults.map(r => r.results.email));
+      const whatsappFailure = whatsappFailureDetails(sendBodies);
 
       // Include breaks
       const breakJobs = selectedJobs.filter(job => job.type === 'break');
@@ -3735,7 +3755,11 @@ const RouteBuilder: React.FC<RouteBuilderProps> = ({
         jobResults.push({
           job: breakJob,
           bikeCount: jobIndex >= 0 ? calculateBikeCountAtJob(jobIndex) : startingBikes,
-          results: { whatsapp: { success: false }, shipday: { success: false }, email: { success: false } }
+          results: {
+            whatsapp: { success: false, skipped: true },
+            shipday: { success: false, skipped: true },
+            email: { success: false, skipped: true },
+          }
         });
       }
 
@@ -3753,10 +3777,14 @@ const RouteBuilder: React.FC<RouteBuilderProps> = ({
           totalBreaks: jobResults.filter(r => r.job.type === 'break').length,
           whatsappSuccess: successCount,
           whatsappFailed: failureCount,
-          shipdaySuccess: 0,
-          shipdayFailed: 0,
-          emailSuccess: 0,
-          emailFailed: 0,
+          shipdaySuccess: shipdayCounts.success,
+          shipdayFailed: shipdayCounts.failed,
+          shipdaySkipped: shipdayCounts.skipped,
+          emailSuccess: emailCounts.success,
+          emailFailed: emailCounts.failed,
+          emailSkipped: emailCounts.skipped,
+          whatsappError: whatsappFailure.reason,
+          whatsappRequestIds: whatsappFailure.requestIds,
         };
 
         const reportPayload = {
@@ -3813,6 +3841,22 @@ const RouteBuilder: React.FC<RouteBuilderProps> = ({
       } else {
         toast.error(`All ${failureCount} WhatsApp messages failed`);
       }
+      if (failureCount > 0) {
+        const ids = whatsappFailure.requestIds;
+        toast.error(`WhatsApp was refused by SendZen${whatsappFailure.reason ? `: ${whatsappFailure.reason}` : ''}`, {
+          description: ids.length
+            ? `SendZen request ID${ids.length > 1 ? 's' : ''}: ${ids.join(', ')}`
+            : 'SendZen gave no request ID for these sends.',
+          duration: Infinity,
+          closeButton: true,
+          ...(ids.length ? { action: { label: 'Copy', onClick: () => { void navigator.clipboard?.writeText(ids.join('\n')); } } } : {}),
+        });
+      }
+      const part = (c: { success: number; failed: number; skipped: number }, done: string, none: string) =>
+        [`${c.success} ${done}`, c.failed ? `${c.failed} failed` : '', c.skipped ? `${c.skipped} ${none}` : ''].filter(Boolean).join(', ');
+      const channelLine = `Emails: ${part(emailCounts, 'sent', 'without an address')} · Shipday: ${part(shipdayCounts, 'updated', 'not in Shipday yet')}`;
+      if (emailCounts.failed || shipdayCounts.failed) toast.error(channelLine, { duration: Infinity, closeButton: true });
+      else toast.success(channelLine);
 
 
     } catch (error) {

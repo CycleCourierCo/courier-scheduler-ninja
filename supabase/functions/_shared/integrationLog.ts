@@ -105,6 +105,27 @@ export function logInboundWebhook(
   });
 }
 
+const REQUEST_ID_HEADERS = [
+  "x-request-id",
+  "apigw-requestid",
+  "x-amzn-requestid",
+  "x-amz-apigw-id",
+  "x-correlation-id",
+  "cf-ray",
+];
+
+/**
+ * The provider's own reference for one call, read from the response headers.
+ * It identifies the request to their support team and carries no customer data.
+ */
+export function providerRequestId(response: Response): { header: string; id: string } | null {
+  for (const header of REQUEST_ID_HEADERS) {
+    const id = response.headers.get(header);
+    if (id) return { header, id: id.slice(0, 120) };
+  }
+  return null;
+}
+
 /**
  * Drop-in replacement for `fetch` that times the call and records the outcome.
  * The response is returned untouched (body not read), so callers behave exactly
@@ -128,6 +149,10 @@ export async function trackedFetch(
       durationMs: Date.now() - started,
       errorLabel: response.ok ? null : `http_${response.status}`,
     });
+    if (!response.ok) {
+      const ref = providerRequestId(response);
+      console.error(`[integration] ${provider} ${operation} failed: http_${response.status}${ref ? ` ${ref.header}=${ref.id}` : " (no request id header)"}`);
+    }
     return response;
   } catch (error) {
     logIntegrationCall({
