@@ -155,3 +155,10 @@ export function readPriceList(table: string[][], map: ColumnMap): { rows: PriceL
 
 /** A new file with under half the parts of the current list is probably the wrong or a cut-off file. */
 export const looksTruncated = (newRows: number, currentRows: number) => currentRows > 0 && newRows < currentRows / 2;
+
+/** Price fields put on an issue when a supplier part is picked. A part without retail must not keep the previous part's price. */
+export function supplierPricePatch(c: { unitPrice: number | null; qty: number; manualPriceRequired?: boolean }): { partsCost?: string } {
+  if (c.unitPrice != null) return { partsCost: String(Math.round(c.unitPrice * c.qty * 100) / 100) };
+  // A saved supplier link's null unit price means "don't change its hand-entered price", not "erase it".
+  return c.manualPriceRequired ? { partsCost: "" } : {};
+}

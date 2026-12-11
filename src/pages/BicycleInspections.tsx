@@ -100,6 +100,7 @@ import { hasRole, getRoles } from "@/lib/roles";
 import { StockPartPicker } from "@/components/parts/StockPartPicker";
 import { SupplierPartSearch, IssueSupplierNote, type SupplierChoice } from "@/components/parts/SupplierPartSearch";
 import { setIssueSupplierPart } from "@/services/supplierPriceService";
+import { supplierPricePatch } from "@/lib/supplierPricing";
 import { stockPartPrice, type PartItem } from "@/lib/partsInventory";
 import { toPublicFileUrl } from "@/lib/publicFileUrl";
 import { RepairPicker, type RepairPickerSelection } from "@/components/inspections/RepairPicker";
@@ -147,7 +148,7 @@ const stockPartPatch = (item: PartItem | null, qty: number) => item
 /** Fields a supplier part (not stocked) fills in: name, code and the halfway customer price. It replaces any stock part. */
 const supplierPartPatch = (c: SupplierChoice | null) => c
   ? { supplierPart: c, inventoryItemId: null, inventoryQty: 1, partName: c.name.slice(0, 200), partNumber: c.code, partsInStock: false,
-      ...(c.unitPrice != null ? { partsCost: String(Math.round(c.unitPrice * c.qty * 100) / 100) } : {}) }
+      ...supplierPricePatch(c) }
   : { supplierPart: null };
 
 /** Record the supplier part against a saved issue. The issue is already saved, so a failure here only warns. */

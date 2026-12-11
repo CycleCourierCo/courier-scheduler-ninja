@@ -12,10 +12,10 @@ import { issueSupplierPartsKey, listIssueSupplierParts, listSuppliers, searchSup
 /** A supplier part chosen on an issue form. unitPrice is null when the price must be set by hand. */
 export interface SupplierChoice {
   priceId: string; qty: number; name: string; code: string; supplierName: string;
-  tradeIncVat?: number; unitPrice: number | null;
+  tradeIncVat?: number; unitPrice: number | null; manualPriceRequired?: boolean;
 }
 export const supplierChoiceFrom = (p: SupplierPart, qty = 1): SupplierChoice => ({
-  priceId: p.id, qty, name: p.name, code: p.product_code, supplierName: p.supplier_name, tradeIncVat: tradeIncVat(p, p), unitPrice: customerPrice(p, p),
+  priceId: p.id, qty, name: p.name, code: p.product_code, supplierName: p.supplier_name, tradeIncVat: tradeIncVat(p, p), unitPrice: customerPrice(p, p), manualPriceRequired: customerPrice(p, p) == null,
 });
 
 interface Props {

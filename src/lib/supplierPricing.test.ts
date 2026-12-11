@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { columnMapFits, customerPrice, guessColumns, looksTruncated, parseCsv, priceProblem, readPriceList } from "./supplierPricing";
+import { columnMapFits, customerPrice, guessColumns, looksTruncated, parseCsv, priceProblem, readPriceList, supplierPricePatch } from "./supplierPricing";
 
 const VAT = { trade_includes_vat: false, srp_includes_vat: true };
 const HEADERS = ["ProductCode", "Name", "CurrencyCode", "BarCode", "SRP", "BoxQuantity", "VATNotes", "QuantityBreak1", "Price1", "QuantityBreak2", "Price2", "QuantityBreak3", "Price3", "QuantityBreak4", "Price4"];
@@ -25,6 +25,15 @@ describe("customer price for a supplier part", () => {
   });
   it("does not add VAT twice when the supplier's trade prices already include it", () => {
     expect(customerPrice({ trade_price: 12, srp: 20, vat_exempt: false }, { trade_includes_vat: true, srp_includes_vat: true })).toBe(16);
+  });
+});
+
+describe("the price field on a bike issue", () => {
+  it("clears the previous part's price when a new supplier part needs a hand-entered price", () => {
+    expect(supplierPricePatch({ unitPrice: null, qty: 1, manualPriceRequired: true })).toEqual({ partsCost: "" });
+  });
+  it("keeps a saved hand-entered price when only its saved supplier link is loaded", () => {
+    expect(supplierPricePatch({ unitPrice: null, qty: 1 })).toEqual({});
   });
 });
 
