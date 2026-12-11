@@ -9623,6 +9623,15 @@ export type Database = {
         }
         Returns: boolean
       }
+      cs_update_work_address: {
+        Args: {
+          p_order_id: string
+          p_side: string
+          p_work_address: Json
+          p_work_dates: Json
+        }
+        Returns: Json
+      }
       customer_profitability_data: {
         Args: { p_from: string; p_to: string }
         Returns: Json

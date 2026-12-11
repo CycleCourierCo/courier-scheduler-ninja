@@ -38,6 +38,8 @@ import { StorageLocation } from "@/components/order-detail/StorageLocation";
 import ContactDetails from "@/components/order-detail/ContactDetails";
 import BoxBuyerCard from "@/components/order-detail/BoxBuyerCard";
 import AltLocationDetails from "@/components/order-detail/AltLocationDetails";
+import WorkAddressEditor from "@/components/order-detail/WorkAddressEditor";
+import { canEditWorkAddress } from "@/lib/workAddressEdit";
 import AdminContactEditor from "@/components/order-detail/AdminContactEditor";
 import AdminTrackingEditor from "@/components/order-detail/AdminTrackingEditor";
 import TrackingStepEditor from "@/components/order-detail/TrackingStepEditor";
@@ -1866,6 +1868,17 @@ const OrderDetail = () => {
                   />
                 )}
                 <AltLocationDetails type="sender" alt={order.senderAltLocation} />
+                {canEditWorkAddress(getRoles(userProfile)) && (
+                  <div className="flex justify-end">
+                    <WorkAddressEditor
+                      orderId={order.id}
+                      side="sender"
+                      alt={order.senderAltLocation}
+                      offeredDates={order.pickupDate}
+                      onUpdate={handleRefreshOrder}
+                    />
+                  </div>
+                )}
                 <TimeslotSelection 
                   type="sender"
                   orderId={order.id}
@@ -1891,6 +1904,17 @@ const OrderDetail = () => {
                   />
                 )}
                 <AltLocationDetails type="receiver" alt={order.receiverAltLocation} />
+                {canEditWorkAddress(getRoles(userProfile)) && (
+                  <div className="flex justify-end">
+                    <WorkAddressEditor
+                      orderId={order.id}
+                      side="receiver"
+                      alt={order.receiverAltLocation}
+                      offeredDates={order.deliveryDate}
+                      onUpdate={handleRefreshOrder}
+                    />
+                  </div>
+                )}
                 {order.isBoxMyBike && <BoxBuyerCard buyer={order.boxBuyer} />}
                 <TimeslotSelection 
                   type="receiver"
