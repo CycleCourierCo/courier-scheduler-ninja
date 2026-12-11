@@ -1,6 +1,9 @@
 // Supplier price lists (parts we do not stock). The price rule and the file-reading rules live
 // here only, so the price list page, the bike issue forms and the tests share one calculation.
 
+/** Nearest non-negative price ending in .99; halfway ties go to the higher price. */
+export const nearest99p = (amount: number) => Math.max(99, Math.round((Math.round(amount * 100) - 99) / 100) * 100 + 99) / 100;
+
 export const VAT_RATE = 0.2;
 const round2 = (v: number) => Math.round((v + Number.EPSILON) * 100) / 100;
 
@@ -37,11 +40,11 @@ export const PRICE_PROBLEM_TEXT: Record<PriceProblem, string> = {
 
 /**
  * Owner's rule: the customer pays halfway between our trade price and the supplier's retail price,
- * both including VAT. No retail price, or retail below trade, gives null: the mechanic sets it by hand.
+ * both including VAT, rounded to the nearest .99 unit price. No retail price, or retail below trade, gives null: the mechanic sets it by hand.
  */
 export function customerPrice(p: SupplierPriceFigures, s: SupplierVat, qty = 1): number | null {
   if (priceProblem(p, s)) return null;
-  const each = round2((withVat(p.trade_price, s.trade_includes_vat, p.vat_exempt) + withVat(p.srp as number, s.srp_includes_vat, p.vat_exempt)) / 2);
+  const each = nearest99p((withVat(p.trade_price, s.trade_includes_vat, p.vat_exempt) + withVat(p.srp as number, s.srp_includes_vat, p.vat_exempt)) / 2);
   return round2(each * qty);
 }
 

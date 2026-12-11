@@ -1,19 +1,25 @@
 import { describe, expect, it } from "vitest";
-import { columnMapFits, customerPrice, guessColumns, looksTruncated, parseCsv, priceProblem, readPriceList, supplierPricePatch } from "./supplierPricing";
+import { columnMapFits, customerPrice, guessColumns, looksTruncated, nearest99p, parseCsv, priceProblem, readPriceList, supplierPricePatch } from "./supplierPricing";
 
 const VAT = { trade_includes_vat: false, srp_includes_vat: true };
 const HEADERS = ["ProductCode", "Name", "CurrencyCode", "BarCode", "SRP", "BoxQuantity", "VATNotes", "QuantityBreak1", "Price1", "QuantityBreak2", "Price2", "QuantityBreak3", "Price3", "QuantityBreak4", "Price4"];
 
+describe("nearest price ending in 99p", () => {
+  it.each([[12.30, 11.99], [12.60, 12.99], [12.99, 12.99], [12.49, 12.99], [0.20, 0.99]])("rounds £%s to £%s", (amount, expected) => {
+    expect(nearest99p(amount)).toBe(expected);
+  });
+});
+
 describe("customer price for a supplier part", () => {
   it("is halfway between trade (with VAT added) and retail", () => {
     // Zipp front hub from the BR89 list: trade £76.53 (£91.84 with VAT), retail £142.00
-    expect(customerPrice({ trade_price: 76.53, srp: 142, vat_exempt: false }, VAT)).toBe(116.92);
+    expect(customerPrice({ trade_price: 76.53, srp: 142, vat_exempt: false }, VAT)).toBe(116.99);
   });
   it("adds no VAT to a part marked No Vat", () => {
-    expect(customerPrice({ trade_price: 10, srp: 20, vat_exempt: true }, VAT)).toBe(15);
+    expect(customerPrice({ trade_price: 10, srp: 20, vat_exempt: true }, VAT)).toBe(14.99);
   });
   it("multiplies by the quantity", () => {
-    expect(customerPrice({ trade_price: 10, srp: 20, vat_exempt: true }, VAT, 3)).toBe(45);
+    expect(customerPrice({ trade_price: 10, srp: 20, vat_exempt: true }, VAT, 3)).toBe(44.97);
   });
   it("leaves the price to the mechanic when there is no retail price", () => {
     expect(customerPrice({ trade_price: 10, srp: null, vat_exempt: false }, VAT)).toBeNull();
@@ -24,7 +30,7 @@ describe("customer price for a supplier part", () => {
     expect(priceProblem({ trade_price: 10, srp: 11, vat_exempt: false }, VAT)).toBe("retail_below_trade");
   });
   it("does not add VAT twice when the supplier's trade prices already include it", () => {
-    expect(customerPrice({ trade_price: 12, srp: 20, vat_exempt: false }, { trade_includes_vat: true, srp_includes_vat: true })).toBe(16);
+    expect(customerPrice({ trade_price: 12, srp: 20, vat_exempt: false }, { trade_includes_vat: true, srp_includes_vat: true })).toBe(15.99);
   });
 });
 
