@@ -18,16 +18,17 @@ describe("pay date", () => {
 });
 
 describe("bill lines", () => {
-  it("bill an hourly driver for every hour type plus van allowance, adding up to the saved pay", () => {
+  it("bill an hourly driver with one line for the route, without the pay rate, for the saved pay", () => {
     const lines = driverBillLines({ id: "a", driver_id: "d", date: "2026-11-23", status: "approved",
-      driving_hours: 6.33, stop_hours: 1.5, lunch_hours: 1, custom_addon_hours: 0.5, hourly_rate: 12.5, van_allowance: 20, total_pay: 136.625 });
-    expect(lines.map((l) => l.description.split(":")[0])).toEqual(["Driving", "Stops", "Loading", "Add-ons", "Van allowance"]);
-    expect(Math.round(lines.reduce((s, l) => s + l.amount, 0) * 100)).toBe(13663);
+      driving_hours: 6.33, stop_hours: 1.5, lunch_hours: 1, custom_addon_hours: 0.5, hourly_rate: 12.5, van_allowance: 20, total_pay: 136.625 },
+      { routeName: "South 10/12" });
+    expect(lines).toEqual([{ description: "Route (South 10/12): 9.33 hrs, including £20.00 van allowance", amount: 136.63 }]);
+    expect(lines[0].description).not.toContain("12.5");
   });
-  it("bill a per-mile driver for miles and van allowance only, ignoring hours", () => {
+  it("bill a per-mile driver with one line of miles, without the pay rate", () => {
     const lines = driverBillLines({ id: "a", driver_id: "d", date: "2026-11-23", status: "approved", pay_type: "per_mile",
       driving_hours: 8, hourly_rate: 12, mileage: 432, per_mile_rate: 0.75, van_allowance: 0, total_pay: 324 });
-    expect(lines).toEqual([{ description: "Mileage: 432 miles @ £0.75/mile", amount: 324 }]);
+    expect(lines).toEqual([{ description: "Route: 432 miles", amount: 324 }]);
   });
   it("makes no bill for a workshop shift with no pay", () => {
     expect(mechanicBillLines({ id: "m", driver_id: "d", date: "2026-11-23", status: "approved", total_hours: 0, hourly_rate: 11, total_pay: 0 })).toEqual([]);
@@ -58,6 +59,8 @@ describe("weekly summary", () => {
     const normal = driverBillLines(slip);
     const training = driverBillLines({ ...slip, is_training: true }, { trainedName: "Sam Patel" });
     expect(training.map((l) => l.amount)).toEqual(normal.map((l) => l.amount));
+    expect(training).toHaveLength(1);
+    expect(training[0].description).toBe("Driver training with Sam Patel: Route: 8 hrs");
     expect(training.reduce((sum, line) => sum + line.amount, 0)).toBe(96);
   });
   it("counts training days per person in the payroll totals and CSV", () => {

@@ -170,7 +170,14 @@ async function createBill(sb: any, qb: Qb | null, settings: any, kind: Kind, id:
         const { data: trained } = await sb.from("profiles").select("name").eq("id", slip.trained_driver_id).maybeSingle();
         trainedName = trained?.name ?? null;
       }
-      lines = driverBillLines(slip, { trainedName });
+    }
+    if (kind === "driver") {
+      let routeName: string | null = null;
+      if (slip.saved_route_id) {
+        const { data: route } = await sb.from("saved_routes").select("name").eq("id", slip.saved_route_id).maybeSingle();
+        routeName = route?.name ?? null;
+      }
+      lines = driverBillLines(slip, { trainedName, routeName });
     }
     const docNumber = `${kind === "driver" ? "TS" : "WS"}-${String(id).replace(/-/g, "").slice(0, 12).toUpperCase()}`;
     // A bill from an earlier attempt that timed out is reused rather than duplicated.
