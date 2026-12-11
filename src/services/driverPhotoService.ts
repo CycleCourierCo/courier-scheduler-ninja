@@ -23,8 +23,13 @@ export interface DriverBikeView {
   state: PhotoStage | "done" | "cancelled";
   stages: PhotoStage[];
   stage: PhotoStage | null;
+  /** Another driver has already saved this stage's photos: this driver can't see or add any. */
+  taken?: boolean;
   /** Saved photos per slot (see slotKey). */
   counts: SlotCounts;
+  /** How many of those were taken by other drivers, per slot. Their pictures are never sent to this driver. */
+  others: SlotCounts;
+  /** This driver's own saved photos only. */
   saved: { section: PhotoSection; part: SidePart | null; url: string; path: string; mine: boolean }[];
 }
 

@@ -431,8 +431,11 @@ serve(async (req) => {
       // Find the most recent COMPLETED event for this order ID and update it with POD data
       for (let i = existingUpdates.length - 1; i >= 0; i--) {
         if (existingUpdates[i].orderId === shipdayOrderId && existingUpdates[i].event === "ORDER_COMPLETED") {
-          existingUpdates[i].podUrls = podUrls;
-          existingUpdates[i].signatureUrl = signatureUrl;
+          // Pictures corrected by staff (cs_edit_tracking_step) are never overwritten.
+          if (!existingUpdates[i].staffEdited) {
+            existingUpdates[i].podUrls = podUrls;
+            existingUpdates[i].signatureUrl = signatureUrl;
+          }
           existingUpdates[i].driverName = payload.carrier?.name || existingUpdates[i].driverName;
           updatedExistingEvent = true;
           console.log(`Updated existing COMPLETED event with POD data for order ${shipdayOrderId}`);

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { allowedStages, canDriverRemovePhoto, isPhotoPin, parseDriverPhotoPath, driverPhotoPath, partsInOrder, photoSaveError, photoStage } from "./driverPhotos";
+import { allowedStages, canDriverRemovePhoto, driverSeesPhoto, stageTakenByOther, isPhotoPin, parseDriverPhotoPath, driverPhotoPath, partsInOrder, photoSaveError, photoStage } from "./driverPhotos";
 
 const ORDER = "11111111-2222-3333-4444-555555555555";
 const FILE = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
@@ -76,5 +76,16 @@ describe("driver photo page rules", () => {
     expect(canDriverRemovePhoto(null, "driver-a", "collection", ["collection"])).toBe(false);
     expect(canDriverRemovePhoto("driver-a", "driver-a", "collection", ["delivery"])).toBe(false);
     expect(canDriverRemovePhoto("driver-a", "driver-a", "delivery", [])).toBe(false);
+  });
+  it("a driver is shown only the photos they took themselves", () => {
+    expect(driverSeesPhoto("driver-a", "driver-a")).toBe(true);
+    expect(driverSeesPhoto("driver-b", "driver-a")).toBe(false);
+    expect(driverSeesPhoto(null, "driver-a")).toBe(false);
+  });
+  it("once one driver has saved a stage's photos, no other driver can add to it", () => {
+    expect(stageTakenByOther(["driver-b", "driver-b"], "driver-a")).toBe(true);
+    expect(stageTakenByOther(["driver-a", "driver-b"], "driver-a")).toBe(true);
+    expect(stageTakenByOther(["driver-a"], "driver-a")).toBe(false);
+    expect(stageTakenByOther([], "driver-a")).toBe(false);
   });
 });

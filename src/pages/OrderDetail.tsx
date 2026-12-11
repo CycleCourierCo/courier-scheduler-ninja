@@ -38,8 +38,12 @@ import { StorageLocation } from "@/components/order-detail/StorageLocation";
 import ContactDetails from "@/components/order-detail/ContactDetails";
 import BoxBuyerCard from "@/components/order-detail/BoxBuyerCard";
 import AltLocationDetails from "@/components/order-detail/AltLocationDetails";
+import WorkAddressEditor from "@/components/order-detail/WorkAddressEditor";
+import { canEditWorkAddress } from "@/lib/workAddressEdit";
 import AdminContactEditor from "@/components/order-detail/AdminContactEditor";
 import AdminTrackingEditor from "@/components/order-detail/AdminTrackingEditor";
+import TrackingStepEditor from "@/components/order-detail/TrackingStepEditor";
+import { canEditTracking } from "@/lib/trackingEdit";
 import OrderServicesPanel from "@/components/order-detail/OrderServicesPanel";
 
 
@@ -53,7 +57,7 @@ import { pollOrderUpdates } from "@/services/orderService";
 import { isPollingPaused } from "@/lib/pollingPause";
 
 import { supabase } from "@/integrations/supabase/client";
-import { hasRole } from "@/lib/roles";
+import { hasRole, getRoles } from "@/lib/roles";
 import DriverPhotosSection from "@/components/orders/DriverPhotosSection";
 import { mapDbOrderToOrderType } from "@/services/orderServiceUtils";
 import { generateSingleOrderLabel } from "@/utils/labelUtils";
@@ -1817,9 +1821,10 @@ const OrderDetail = () => {
                 <StorageLocation order={order} />
               </div>
               <div className="space-y-3">
-                {isAdmin && (
-                  <div className="flex justify-end">
-                    <AdminTrackingEditor order={order} onUpdate={handleRefreshOrder} />
+                {canEditTracking(getRoles(userProfile)) && (
+                  <div className="flex flex-wrap justify-end gap-2">
+                    <TrackingStepEditor order={order} onUpdate={handleRefreshOrder} />
+                    {isAdmin && <AdminTrackingEditor order={order} onUpdate={handleRefreshOrder} />}
                   </div>
                 )}
                 <TrackingTimeline order={order} />
@@ -1863,6 +1868,17 @@ const OrderDetail = () => {
                   />
                 )}
                 <AltLocationDetails type="sender" alt={order.senderAltLocation} />
+                {canEditWorkAddress(getRoles(userProfile)) && (
+                  <div className="flex justify-end">
+                    <WorkAddressEditor
+                      orderId={order.id}
+                      side="sender"
+                      alt={order.senderAltLocation}
+                      offeredDates={order.pickupDate}
+                      onUpdate={handleRefreshOrder}
+                    />
+                  </div>
+                )}
                 <TimeslotSelection 
                   type="sender"
                   orderId={order.id}
@@ -1888,6 +1904,17 @@ const OrderDetail = () => {
                   />
                 )}
                 <AltLocationDetails type="receiver" alt={order.receiverAltLocation} />
+                {canEditWorkAddress(getRoles(userProfile)) && (
+                  <div className="flex justify-end">
+                    <WorkAddressEditor
+                      orderId={order.id}
+                      side="receiver"
+                      alt={order.receiverAltLocation}
+                      offeredDates={order.deliveryDate}
+                      onUpdate={handleRefreshOrder}
+                    />
+                  </div>
+                )}
                 {order.isBoxMyBike && <BoxBuyerCard buyer={order.boxBuyer} />}
                 <TimeslotSelection 
                   type="receiver"

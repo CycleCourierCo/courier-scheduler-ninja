@@ -130,7 +130,7 @@ const TimeslipCard: React.FC<TimeslipCardProps> = ({
               <div className="flex items-center gap-1">
                 <TrendingUp className="h-4 w-4 text-muted-foreground" />
                 <span className="font-medium">{timeslip.lunch_hours}h</span>
-                <span className="text-muted-foreground">lunch</span>
+                <span className="text-muted-foreground">loading</span>
               </div>
             </div>
             

@@ -69,31 +69,22 @@ const hrs = (n: number) => `${round2(n)} hrs`;
 export const trainingLabel = (trainedName?: string | null) => `Driver training with ${(trainedName || "").trim() || "a driver"}`;
 
 /**
- * Bill lines for a driver timeslip. Per-mile pay is miles × rate plus van allowance, hours ignored.
- * A training timeslip is billed the same way, with every line marked as a training run.
+ * One bill line per driver timeslip (one route): hours or miles, never the pay rate.
+ * The amount is the saved pay, so van allowance is inside the line and named in its wording.
+ * A training timeslip is billed the same way, marked as a training run.
  */
-export function driverBillLines(s: DriverSlip, opts: { trainedName?: string | null } = {}): BillLine[] {
+export function driverBillLines(s: DriverSlip, opts: { trainedName?: string | null; routeName?: string | null } = {}): BillLine[] {
+  const total = round2(Number(s.total_pay) || 0);
+  if (total <= 0) return [];
   const van = Number(s.van_allowance) || 0;
-  const lines: BillLine[] = [];
-  if (s.pay_type === "per_mile") {
-    const miles = Number(s.mileage) || 0, rate = Number(s.per_mile_rate) || 0;
-    lines.push({ description: `Mileage: ${round2(miles)} miles @ ${money(rate)}/mile`, amount: miles * rate });
-  } else {
-    const rate = Number(s.hourly_rate) || 0;
-    const at = ` @ ${money(rate)}/hr`;
-    const add = (label: string, h?: number | null) => {
-      if (Number(h) > 0) lines.push({ description: `${label}: ${hrs(Number(h))}${at}`, amount: Number(h) * rate });
-    };
-    add("Driving", s.driving_hours);
-    add("Stops", s.stop_hours);
-    add("Lunch", s.lunch_hours);
-    add("Add-ons", s.custom_addon_hours);
-  }
-  if (van > 0) lines.push({ description: "Van allowance", amount: van });
-  const settled = settle(lines, Number(s.total_pay) || 0);
-  if (!s.is_training) return settled;
-  const label = trainingLabel(opts.trainedName);
-  return settled.map((l) => ({ ...l, description: `${label}: ${l.description}` }));
+  const route = (opts.routeName || "").trim();
+  const worked = s.pay_type === "per_mile"
+    ? `${round2(Number(s.mileage) || 0)} miles`
+    : hrs((Number(s.driving_hours) || 0) + (Number(s.stop_hours) || 0) + (Number(s.lunch_hours) || 0) + (Number(s.custom_addon_hours) || 0));
+  let description = `${route ? `Route (${route})` : "Route"}: ${worked}`;
+  if (van > 0) description += `, including ${money(van)} van allowance`;
+  if (s.is_training) description = `${trainingLabel(opts.trainedName)}: ${description}`;
+  return [{ description, amount: total }];
 }
 
 export function mechanicBillLines(s: MechanicSlip): BillLine[] {

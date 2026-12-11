@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Camera, Check, CheckCircle2, Images, Loader2, RotateCw, ScanLine, X } from "lucide-react";
@@ -14,6 +15,7 @@ import QrScanView from "@/components/scan/QrScanView";
 import { CameraControls } from "@/components/scan/CameraControls";
 import { useRearCamera } from "@/hooks/useRearCamera";
 import { parseScannedRef } from "@/lib/labelScan";
+import { visibleCameraCrop } from "@/lib/camera";
 import {
   isPhotoPin, isSideSection, MAX_PHOTOS_PER_PART, MAX_PHOTOS_PER_SECTION, PART_HINTS, PART_LABELS, partsInOrder, PHOTO_SECTIONS, photoSaveError,
   SECTION_LABELS, slotKey, type PhotoSection, type PhotoStage, type SidePart, type SlotCounts,
@@ -222,6 +224,23 @@ function BikePhotos({ pin, bikeRef, stage, onStage, onNext, onSaved, onBadPin }:
 
   const current = view.stage;
   const other = view.stages.find((s) => s !== current);
+  if (view.taken) {
+    return (
+      <div className="space-y-4">
+        {header}
+        <h1 className="text-2xl font-semibold">{STAGE_TITLE[current]}</h1>
+        <p className="rounded-md bg-muted/50 p-4 text-sm">
+          Another driver has already saved the {STAGE_TITLE[current].toLowerCase()} for this bike, so you can't add more.
+        </p>
+        {other && (
+          <Button type="button" variant="outline" className="h-12 w-full" onClick={() => onStage(other)}>
+            Switch to {STAGE_TITLE[other].toLowerCase()}
+          </Button>
+        )}
+        <Button type="button" className="h-12 w-full" onClick={onNext}>Scan another bike</Button>
+      </div>
+    );
+  }
   const adding: SlotCounts = Object.fromEntries(Object.entries(files).map(([slot, list]) => [slot, list?.length ?? 0]));
   const total = Object.values(adding).reduce<number>((a, b) => a + (b ?? 0), 0);
   const setSlot = (slot: string, update: (prev: File[]) => File[]) => { setFiles((f) => ({ ...f, [slot]: update(f[slot] ?? []) })); setError(null); };
@@ -278,18 +297,18 @@ function BikePhotos({ pin, bikeRef, stage, onStage, onNext, onSaved, onBadPin }:
 
       {PHOTO_SECTIONS.map((section) => isSideSection(section) ? (
         <SideSection key={section} section={section} disabled={saving}
-          saved={view.saved.filter((p) => p.section === section)} removing={removing}
+          saved={view.saved.filter((p) => p.section === section)} others={view.others ?? {}} removing={removing}
           onRemoveSaved={(path, label) => setConfirming({ path, label })}
           files={files} onFiles={setSlot} />
       ) : (
         <Section key={section} section={section} disabled={saving}
-          saved={view.saved.filter((p) => p.section === section)} removing={removing}
+          saved={view.saved.filter((p) => p.section === section)} others={view.others?.[section] ?? 0} removing={removing}
           onRemoveSaved={(path, label) => setConfirming({ path, label })}
           files={files[section] ?? []}
           onFiles={(update) => setSlot(section, update)} />
       ))}
 
-      <div className="fixed inset-x-0 bottom-0 border-t bg-background px-4 py-3">
+      <div className="fixed inset-x-0 bottom-0 border-t bg-background px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3">
         <div className="mx-auto max-w-md space-y-2">
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           {!error && blocked && <p className="text-sm text-muted-foreground">{blocked}</p>}
@@ -342,8 +361,8 @@ function BikePhotos({ pin, bikeRef, stage, onStage, onNext, onSaved, onBadPin }:
   );
 }
 
-function Section({ section, saved, removing, onRemoveSaved, files, onFiles, disabled }: {
-  section: PhotoSection; saved: DriverBikeView["saved"]; removing: string | null; onRemoveSaved: (path: string, label: string) => void; files: File[]; onFiles: (update: (prev: File[]) => File[]) => void; disabled: boolean;
+function Section({ section, saved, others, removing, onRemoveSaved, files, onFiles, disabled }: {
+  section: PhotoSection; saved: DriverBikeView["saved"]; /** Photos another driver saved here: counted, never shown. */ others: number; removing: string | null; onRemoveSaved: (path: string, label: string) => void; files: File[]; onFiles: (update: (prev: File[]) => File[]) => void; disabled: boolean;
 }) {
   const library = useRef<HTMLInputElement>(null);
   const phoneCamera = useRef<HTMLInputElement>(null);
@@ -353,13 +372,14 @@ function Section({ section, saved, removing, onRemoveSaved, files, onFiles, disa
   const [noLive, setNoLive] = useState(false);
   const previews = useMemo(() => files.map((f) => URL.createObjectURL(f)), [files]);
   useEffect(() => () => previews.forEach((u) => URL.revokeObjectURL(u)), [previews]);
-  const room = MAX_PHOTOS_PER_SECTION - saved.length - files.length;
+  const taken = saved.length + others;
+  const room = MAX_PHOTOS_PER_SECTION - taken - files.length;
   const label = SECTION_LABELS[section];
 
   const add = (picked: File[]) => {
     const images = picked.filter((f) => f.type.startsWith("image/"));
     setProblem(images.length > room ? `${label} can have at most ${MAX_PHOTOS_PER_SECTION} photos, so only the first ${Math.max(room, 0)} were added` : null);
-    if (images.length) onFiles((prev) => [...prev, ...images.slice(0, Math.max(MAX_PHOTOS_PER_SECTION - saved.length - prev.length, 0))]);
+    if (images.length) onFiles((prev) => [...prev, ...images.slice(0, Math.max(MAX_PHOTOS_PER_SECTION - taken - prev.length, 0))]);
   };
   const pick = (input: HTMLInputElement) => { add(Array.from(input.files ?? [])); input.value = ""; };
 
@@ -367,8 +387,11 @@ function Section({ section, saved, removing, onRemoveSaved, files, onFiles, disa
     <section aria-label={label} className="space-y-3 rounded-md border bg-card p-4">
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="font-medium">{label}</h2>
-        <span className="shrink-0 text-xs text-muted-foreground">{`${saved.length + files.length} of ${MAX_PHOTOS_PER_SECTION}`}</span>
+        <span className="shrink-0 text-xs text-muted-foreground">{`${taken + files.length} of ${MAX_PHOTOS_PER_SECTION}`}</span>
       </div>
+      {others > 0 && (
+        <p className="text-xs text-muted-foreground">{others} {others === 1 ? "photo" : "photos"} already saved by another driver.</p>
+      )}
       {(saved.length > 0 || files.length > 0) && (
         <ul className="grid grid-cols-3 gap-2">
           {saved.map((photo, i) => (
@@ -378,7 +401,7 @@ function Section({ section, saved, removing, onRemoveSaved, files, onFiles, disa
               <span className="absolute bottom-1 left-1 rounded bg-background/90 px-1 text-[11px]">{removing === photo.path ? "Removing…" : "Saved"}</span>
               {photo.mine && (
                 <button type="button" disabled={disabled || !!removing} aria-label={`Remove ${label} saved photo ${i + 1}`}
-                  className="absolute right-0 top-0 flex h-11 w-11 items-start justify-end p-1"
+                  className="absolute right-0 top-0 flex h-12 w-12 items-start justify-end p-1"
                   onClick={() => onRemoveSaved(photo.path, `${label} photo ${i + 1}`)}>
                   <span className="rounded-full bg-background/90 p-1">
                     {removing === photo.path ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <X className="h-4 w-4" aria-hidden />}
@@ -391,7 +414,7 @@ function Section({ section, saved, removing, onRemoveSaved, files, onFiles, disa
             <li key={url} className="relative">
               <img src={url} alt={`${label} new photo ${i + 1}`} className="aspect-square w-full rounded-md object-cover" />
               <button type="button" disabled={disabled} aria-label={`Remove ${label} new photo ${i + 1}`}
-                className="absolute right-0 top-0 flex h-11 w-11 items-start justify-end p-1"
+                className="absolute right-0 top-0 flex h-12 w-12 items-start justify-end p-1"
                 onClick={() => onFiles((prev) => prev.filter((_, n) => n !== i))}>
                 <span className="rounded-full bg-background/90 p-1"><X className="h-4 w-4" aria-hidden /></span>
               </button>
@@ -425,8 +448,8 @@ function Section({ section, saved, removing, onRemoveSaved, files, onFiles, disa
 }
 
 /** One side of the bike: three labelled parts (rear, middle, front), each of which needs a photo. */
-function SideSection({ section, saved, removing, onRemoveSaved, files, onFiles, disabled }: {
-  section: PhotoSection; saved: DriverBikeView["saved"]; removing: string | null; onRemoveSaved: (path: string, label: string) => void;
+function SideSection({ section, saved, others, removing, onRemoveSaved, files, onFiles, disabled }: {
+  section: PhotoSection; saved: DriverBikeView["saved"]; /** Photos other drivers saved, per slot: counted, never shown. */ others: SlotCounts; removing: string | null; onRemoveSaved: (path: string, label: string) => void;
   files: Partial<Record<string, File[]>>; onFiles: (slot: string, update: (prev: File[]) => File[]) => void; disabled: boolean;
 }) {
   const label = SECTION_LABELS[section];
@@ -450,7 +473,8 @@ function SideSection({ section, saved, removing, onRemoveSaved, files, onFiles, 
 
   const savedOf = (p: SidePart) => saved.filter((x) => x.part === p);
   const newOf = (p: SidePart) => files[slotKey(section, p)] ?? [];
-  const countOf = (p: SidePart) => savedOf(p).length + newOf(p).length;
+  const othersOf = (p: SidePart) => others[slotKey(section, p)] ?? 0;
+  const countOf = (p: SidePart) => savedOf(p).length + othersOf(p) + newOf(p).length;
   const counts = Object.fromEntries(parts.map((p) => [p, countOf(p)])) as Record<SidePart, number>;
   const unlabelled = saved.filter((x) => !x.part);
   const done = parts.filter((p) => counts[p] > 0).length;
@@ -460,7 +484,7 @@ function SideSection({ section, saved, removing, onRemoveSaved, files, onFiles, 
     const images = picked.filter((f) => f.type.startsWith("image/"));
     const room = MAX_PHOTOS_PER_PART - counts[part];
     setProblem(images.length > room ? `${label} – ${PART_LABELS[part]} can have at most ${MAX_PHOTOS_PER_PART} photos, so only the first ${Math.max(room, 0)} ${room === 1 ? "was" : "were"} added` : null);
-    const savedCount = savedOf(part).length;
+    const savedCount = savedOf(part).length + othersOf(part);
     if (images.length) onFiles(slotKey(section, part), (prev) => [...prev, ...images.slice(0, Math.max(MAX_PHOTOS_PER_PART - savedCount - prev.length, 0))]);
   };
   const pick = (input: HTMLInputElement) => { add(target.current, Array.from(input.files ?? [])); input.value = ""; };
@@ -494,7 +518,7 @@ function SideSection({ section, saved, removing, onRemoveSaved, files, onFiles, 
                   <span className="absolute bottom-1 left-1 rounded bg-background/90 px-1 text-[11px]">{removing === photo.path ? "Removing…" : `${PART_LABELS[part]} · saved`}</span>
                   {photo.mine && (
                     <button type="button" disabled={disabled || !!removing} aria-label={`Remove ${name} saved photo ${i + 1}`}
-                      className="absolute right-0 top-0 flex h-11 w-11 items-start justify-end p-1"
+                      className="absolute right-0 top-0 flex h-12 w-12 items-start justify-end p-1"
                       onClick={() => onRemoveSaved(photo.path, `${label} – ${PART_LABELS[part]} photo`)}>
                       <span className="rounded-full bg-background/90 p-1">
                         {removing === photo.path ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <X className="h-4 w-4" aria-hidden />}
@@ -503,12 +527,18 @@ function SideSection({ section, saved, removing, onRemoveSaved, files, onFiles, 
                   )}
                 </div>
               ))}
+              {Array.from({ length: othersOf(part) }, (_, i) => (
+                <div key={`other-${i}`} className="flex aspect-[3/4] w-full flex-col items-center justify-center gap-1 rounded-md border bg-muted px-1 text-center text-muted-foreground">
+                  <Check className="h-5 w-5" aria-hidden />
+                  <span className="text-[11px] leading-tight">Saved by another driver</span>
+                </div>
+              ))}
               {newOf(part).map((file, i) => (
                 <div key={previews.get(file) ?? i} className="relative">
                   <img src={previews.get(file)} alt={`${name} new photo ${i + 1}`} className="aspect-[3/4] w-full rounded-md object-cover" />
                   <span className="absolute bottom-1 left-1 rounded bg-background/90 px-1 text-[11px]">{PART_LABELS[part]}</span>
                   <button type="button" disabled={disabled} aria-label={`Remove ${name} new photo ${i + 1}`}
-                    className="absolute right-0 top-0 flex h-11 w-11 items-start justify-end p-1"
+                    className="absolute right-0 top-0 flex h-12 w-12 items-start justify-end p-1"
                     onClick={() => onFiles(slotKey(section, part), (prev) => prev.filter((f) => f !== file))}>
                     <span className="rounded-full bg-background/90 p-1"><X className="h-4 w-4" aria-hidden /></span>
                   </button>
@@ -521,7 +551,7 @@ function SideSection({ section, saved, removing, onRemoveSaved, files, onFiles, 
                     {counts[part] === 0 && <BikeOutline part={part} mirrored={mirrored} className="h-3/5 w-full" />}
                     <span className="text-xs">{counts[part] === 0 ? "Needed" : "Add another"}</span>
                   </button>
-                  <Button type="button" variant="outline" className="h-11 w-full px-1 text-xs" disabled={disabled} aria-label={`Choose ${name} photo from library`}
+                  <Button type="button" variant="outline" className="h-12 w-full px-1 text-xs" disabled={disabled} aria-label={`Choose ${name} photo from library`}
                     onClick={() => { target.current = part; library.current?.click(); }}>
                     <Images className="mr-1 h-3.5 w-3.5 shrink-0" aria-hidden />Library
                   </Button>
@@ -541,7 +571,7 @@ function SideSection({ section, saved, removing, onRemoveSaved, files, onFiles, 
                   className={`aspect-square w-full rounded-md object-cover ${removing === photo.path ? "opacity-40" : ""}`} />
                 {photo.mine && (
                   <button type="button" disabled={disabled || !!removing} aria-label={`Remove ${label} earlier photo ${i + 1}`}
-                    className="absolute right-0 top-0 flex h-11 w-11 items-start justify-end p-1"
+                    className="absolute right-0 top-0 flex h-12 w-12 items-start justify-end p-1"
                     onClick={() => onRemoveSaved(photo.path, `${label} photo ${i + 1}`)}>
                     <span className="rounded-full bg-background/90 p-1"><X className="h-4 w-4" aria-hidden /></span>
                   </button>
@@ -575,8 +605,11 @@ function LiveCamera({ label, room, onShot, onClose, onUnavailable, guide }: {
   /** Side photos: which part to frame, shown as an outline over the picture (never saved into it). */
   guide?: { part: SidePart; parts: SidePart[]; mirrored: boolean; counts: Record<SidePart, number>; onPart: (p: SidePart) => void };
 }) {
+  const dialog = useRef<HTMLDivElement>(null);
+  const view = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const shutter = useRef<HTMLButtonElement>(null);
+  const instructions = useId();
   const [busy, setBusy] = useState(false);
   const [taken, setTaken] = useState(0);
   const cam = useRearCamera(true, video, { hd: true, onFail: onUnavailable });
@@ -584,6 +617,10 @@ function LiveCamera({ label, room, onShot, onClose, onUnavailable, guide }: {
   useEffect(() => { if (ready) shutter.current?.focus(); }, [ready]);
 
   useEffect(() => {
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const app = document.getElementById("root");
+    const wasInert = app?.hasAttribute("inert") ?? false;
+    app?.setAttribute("inert", "");
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
     document.addEventListener("keydown", onKey);
     const overflow = document.body.style.overflow;
@@ -591,43 +628,58 @@ function LiveCamera({ label, room, onShot, onClose, onUnavailable, guide }: {
     return () => {
       document.removeEventListener("keydown", onKey);
       document.body.style.overflow = overflow;
+      if (!wasInert) app?.removeAttribute("inert");
+      previousFocus?.focus();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const trapFocus = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== "Tab") return;
+    const items = Array.from(dialog.current?.querySelectorAll<HTMLElement>("button:not([disabled]), [href], input:not([disabled]), [tabindex]:not([tabindex='-1'])") ?? [])
+      .filter((el) => el.getClientRects().length > 0);
+    if (!items.length) return;
+    const first = items[0], last = items[items.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  };
+
   const shoot = () => {
-    const v = video.current;
-    if (!v || !v.videoWidth || busy || room <= 0) return;
+    const v = video.current, frame = view.current;
+    if (!v || !frame || !v.videoWidth || busy || room <= 0) return;
     setBusy(true);
+    const crop = visibleCameraCrop(v.videoWidth, v.videoHeight, frame.clientWidth, frame.clientHeight);
     const canvas = document.createElement("canvas");
-    canvas.width = v.videoWidth; canvas.height = v.videoHeight;
-    canvas.getContext("2d")?.drawImage(v, 0, 0);
+    canvas.width = Math.max(1, Math.round(crop.width)); canvas.height = Math.max(1, Math.round(crop.height));
+    canvas.getContext("2d")?.drawImage(v, crop.x, crop.y, crop.width, crop.height, 0, 0, canvas.width, canvas.height);
     canvas.toBlob((blob) => {
       if (blob) { onShot(new File([blob], `photo-${Date.now()}.jpg`, { type: "image/jpeg" })); setTaken((n) => n + 1); }
       setBusy(false);
     }, "image/jpeg", 0.9);
   };
 
-  return (
-    <div role="dialog" aria-modal="true" aria-label={guide ? `${label} ${PART_LABELS[guide.part].toLowerCase()} camera` : `${label} camera`} className="fixed inset-0 z-50 flex flex-col bg-foreground text-background">
-      {guide ? (
-        <div className="px-4 py-3">
-          <div className="flex items-center justify-between gap-3">
-            <p className="min-w-0 truncate font-medium">{label} · {PART_LABELS[guide.part]}</p>
-            <p role="status" className="shrink-0 text-sm">
+  const heading = guide ? `${label} · ${PART_LABELS[guide.part]}` : label;
+  const hint = guide
+    ? room > 0 ? `Fit the outline: ${PART_HINTS[guide.part].toLowerCase()}` : `${PART_LABELS[guide.part]} has ${MAX_PHOTOS_PER_PART} photos. Pick another part or tap Done.`
+    : `${taken} taken · ${room > 0 ? `${room} left` : "section full"}`;
+
+  return createPortal(
+    <div ref={dialog} role="dialog" aria-modal="true" aria-label={guide ? `${label} ${PART_LABELS[guide.part].toLowerCase()} camera` : `${label} camera`}
+      aria-describedby={instructions} onKeyDown={trapFocus}
+      className="fixed inset-0 z-50 grid grid-rows-[auto_minmax(0,1fr)_auto_auto] bg-foreground pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pt-[env(safe-area-inset-top)] text-background landscape:grid-cols-[minmax(0,1fr)_11rem] landscape:grid-rows-[auto_minmax(0,1fr)_auto]">
+      <div className="px-4 py-3 landscape:col-start-2 landscape:row-start-1 landscape:px-3 landscape:py-2">
+        <div className="flex items-center justify-between gap-3 landscape:block">
+          <p className="min-w-0 break-words font-medium landscape:text-sm">{heading}</p>
+          {guide && (
+            <p role="status" className="shrink-0 text-sm landscape:text-xs">
               {guide.parts.every((p) => guide.counts[p] > 0) ? "All 3 taken" : `${guide.parts.indexOf(guide.part) + 1} of 3`}
             </p>
-          </div>
-          <p className="text-sm opacity-80">{room > 0 ? `Fit the outline: ${PART_HINTS[guide.part].toLowerCase()}` : `${PART_LABELS[guide.part]} has ${MAX_PHOTOS_PER_PART} photos. Pick another part or tap Done.`}</p>
+          )}
         </div>
-      ) : (
-        <div className="flex items-center justify-between gap-3 px-4 py-3">
-          <p className="min-w-0 truncate font-medium">{label}</p>
-          <p role="status" className="shrink-0 text-sm">{taken} taken · {room > 0 ? `${room} left` : "section full"}</p>
-        </div>
-      )}
-      <div className="relative min-h-0 flex-1">
-        <video ref={video} playsInline muted className="h-full w-full object-contain" aria-label="Camera view" />
+        <p id={instructions} className="text-sm text-background/80 landscape:mt-1 landscape:text-xs">{hint}</p>
+      </div>
+      <div ref={view} className="relative min-h-0 overflow-hidden landscape:col-start-1 landscape:row-start-1 landscape:row-end-4">
+        <video ref={video} playsInline muted className="h-full w-full object-cover" aria-label="Camera view" />
         <CameraControls camera={cam}>
           {guide && (
             <>
@@ -642,10 +694,10 @@ function LiveCamera({ label, room, onShot, onClose, onUnavailable, guide }: {
         {busy && <div className="pointer-events-none absolute inset-0 bg-background/60" aria-hidden />}
       </div>
       {guide && (
-        <div role="group" aria-label="Part of the bike" className="grid grid-cols-3 gap-2 px-4 pt-3">
+        <div role="group" aria-label="Part of the bike" className="grid min-h-0 grid-cols-3 gap-2 px-4 pt-3 landscape:col-start-2 landscape:row-start-2 landscape:grid-cols-1 landscape:content-center landscape:gap-1.5 landscape:overflow-y-auto landscape:px-3 landscape:py-1">
           {guide.parts.map((p) => (
             <button key={p} type="button" aria-pressed={p === guide.part} onClick={() => guide.onPart(p)}
-              className={`flex h-12 items-center justify-center gap-1 rounded-md border border-background/60 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-background ${p === guide.part ? "bg-background text-foreground" : ""}`}>
+              className={`flex h-12 shrink-0 items-center justify-center gap-1 rounded-md border border-background/60 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-background ${p === guide.part ? "bg-background text-foreground" : ""}`}>
               {guide.counts[p] > 0 && <Check className="h-4 w-4 shrink-0" aria-hidden />}
               {PART_LABELS[p]}
               {guide.counts[p] > 0 && <span className="sr-only">, taken</span>}
@@ -653,14 +705,15 @@ function LiveCamera({ label, room, onShot, onClose, onUnavailable, guide }: {
           ))}
         </div>
       )}
-      <div className="grid grid-cols-3 items-center gap-3 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4">
-        <span />
+      <div className="grid grid-cols-3 items-center gap-3 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4 landscape:col-start-2 landscape:row-start-3 landscape:grid-cols-[auto_1fr] landscape:gap-2 landscape:px-3 landscape:pb-[max(0.5rem,env(safe-area-inset-bottom))] landscape:pt-1">
+        <span className="landscape:hidden" />
         <button ref={shutter} type="button" onClick={shoot} disabled={!ready || busy || room <= 0} aria-label="Take photo"
-          className="mx-auto h-[72px] w-[72px] rounded-full border-4 border-background bg-background/20 transition-transform active:scale-95 disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-background">
+          className="mx-auto h-[72px] w-[72px] rounded-full landscape:h-16 landscape:w-16 border-4 border-background bg-background/20 transition-transform active:scale-95 disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-background">
           <span className="mx-auto block h-12 w-12 rounded-full bg-background" aria-hidden />
         </button>
-        <Button type="button" variant="secondary" className="h-12 justify-self-end px-5" onClick={onClose}>Done</Button>
+        <Button type="button" variant="secondary" className="h-12 justify-self-end px-5 landscape:w-full landscape:px-2" onClick={onClose}>Done</Button>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

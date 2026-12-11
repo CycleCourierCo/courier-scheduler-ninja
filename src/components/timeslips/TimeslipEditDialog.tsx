@@ -173,7 +173,7 @@ const TimeslipEditDialog: React.FC<TimeslipEditDialogProps> = ({
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="lunch_hours">Lunch Hours</Label>
+              <Label htmlFor="lunch_hours">Loading Hours</Label>
               <Input
                 id="lunch_hours"
                 type="number"
@@ -385,7 +385,7 @@ const TimeslipEditDialog: React.FC<TimeslipEditDialogProps> = ({
               <div className="text-xs text-muted-foreground col-span-2 space-y-1 mt-2 pt-2 border-t">
                 <div>• Driving: {formData.driving_hours}h</div>
                 <div>• Stops: {stop_hours.toFixed(2)}h</div>
-                <div>• Lunch: +{formData.lunch_hours}h</div>
+                <div>• Loading: +{formData.lunch_hours}h</div>
                 {customAddonHours > 0 && (
                   <div>• Custom Add-ons: +{customAddonHours.toFixed(2)}h</div>
                 )}

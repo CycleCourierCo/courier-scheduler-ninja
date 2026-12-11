@@ -23,6 +23,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { getGroupedBikes } from "@/utils/bikeSummary";
 import { hasAnyRole } from "@/lib/roles";
+import { MAX_STAFF_BIKES, bikeValueError, bikesForEdit, duplicateBike, bikesToSave, parseBikeQuantity, resizeBikes } from "@/lib/bikeEdit";
 
 interface ItemDetailsProps {
   order: Order;
@@ -35,28 +36,45 @@ const ItemDetails: React.FC<ItemDetailsProps> = ({ order, onRefresh }) => {
   const canEditBikes = hasAnyRole(userProfile, ['admin', 'cs_agent']);
   const [editOpen, setEditOpen] = useState(false);
   const [savingBikes, setSavingBikes] = useState(false);
-  const computeBikesFromOrder = React.useCallback(() => {
-    if (order.bikes && order.bikes.length) {
-      return order.bikes.map((b) => ({
-        brand: b.brand || "",
-        model: b.model || "",
-        type: b.type || "",
-        value: (b as any).value,
-      }));
-    }
-    return [{
-      brand: order.bikeBrand || "",
-      model: order.bikeModel || "",
-      type: order.bikeType || "",
-    }];
-  }, [order]);
+  const computeBikesFromOrder = React.useCallback(() => bikesForEdit(order as any), [order]);
   const [editBikes, setEditBikes] = useState(computeBikesFromOrder);
+  const [quantityText, setQuantityText] = useState(String(editBikes.length));
+  const quantityInvalid = parseBikeQuantity(quantityText) === null;
+  const valueInvalid = editBikes.some((b) => bikeValueError(b.value) !== null);
+  const changeBikes = (next: typeof editBikes) => {
+    setEditBikes(next);
+    setQuantityText(String(next.length));
+  };
+  /** The bike list at the typed quantity, or null when staff decline to drop filled-in bikes. */
+  const bikesAtQuantity = (target: number) => {
+    if (target < editBikes.length) {
+      const trimmed = editBikes.slice(target);
+      const hasData = trimmed.some((b) => b.brand || b.model || b.type || b.value);
+      if (hasData && !window.confirm(`Remove ${trimmed.length} bike(s)? Their details will be lost.`)) {
+        setQuantityText(String(editBikes.length));
+        return null;
+      }
+    }
+    const next = resizeBikes(editBikes, target);
+    setEditBikes(next);
+    return next;
+  };
+  // Adding bikes applies as you type; removing waits until you leave the box, so typing "12" over "3" never asks about "1".
+  const typeQuantity = (raw: string) => {
+    setQuantityText(raw);
+    const target = parseBikeQuantity(raw);
+    if (target !== null && target > editBikes.length) setEditBikes(resizeBikes(editBikes, target));
+  };
+  const commitQuantity = () => {
+    const target = parseBikeQuantity(quantityText);
+    if (target !== null && target !== editBikes.length) bikesAtQuantity(target);
+  };
   const [isEbay, setIsEbay] = useState(!!order.isEbayOrder);
   const [collectionCode, setCollectionCode] = useState(order.collectionCode || "");
   const [orderRef, setOrderRef] = useState(order.customerOrderNumber || "");
 
   const openEdit = () => {
-    setEditBikes(computeBikesFromOrder());
+    changeBikes(computeBikesFromOrder());
     setIsEbay(!!order.isEbayOrder || !!order.collectionCode);
     setCollectionCode(order.collectionCode || "");
     setOrderRef(order.customerOrderNumber || "");
@@ -65,8 +83,15 @@ const ItemDetails: React.FC<ItemDetailsProps> = ({ order, onRefresh }) => {
 
   const handleSaveBikes = async () => {
     if (!order.id) return;
+    if (quantityInvalid || valueInvalid) {
+      toast.error(quantityInvalid ? `Total quantity must be between 1 and ${MAX_STAFF_BIKES}` : "Check the bike values");
+      return;
+    }
+    const target = parseBikeQuantity(quantityText)!;
+    const bikes = target === editBikes.length ? editBikes : bikesAtQuantity(target);
+    if (!bikes) return;
     setSavingBikes(true);
-    const ok = await updateOrderBikes(order.id, editBikes);
+    const ok = await updateOrderBikes(order.id, bikesToSave(bikes));
     const extrasChanged =
       isEbay !== !!order.isEbayOrder ||
       collectionCode.trim() !== (order.collectionCode || "") ||
@@ -187,58 +212,55 @@ const ItemDetails: React.FC<ItemDetailsProps> = ({ order, onRefresh }) => {
           </DialogHeader>
           <div className="space-y-4 max-h-[60vh] overflow-y-auto">
             <div className="space-y-1">
-              <Label htmlFor="bike-quantity">Number of Bikes</Label>
-              <Select
-                value={String(editBikes.length)}
-                onValueChange={(value) => {
-                  const target = Number(value);
-                  if (!target || target === editBikes.length) return;
-                  if (target < editBikes.length) {
-                    const trimmed = editBikes.slice(target);
-                    const hasData = trimmed.some((b) => b.brand || b.model || b.type || (b as any).value);
-                    if (hasData && !window.confirm(`Remove ${trimmed.length} bike(s)? Their details will be lost.`)) {
-                      return;
-                    }
-                    setEditBikes(editBikes.slice(0, target));
-                  } else {
-                    const additions = Array.from({ length: target - editBikes.length }, () => ({
-                      brand: "",
-                      model: "",
-                      type: "",
-                    }));
-                    setEditBikes([...editBikes, ...additions]);
-                  }
-                }}
-              >
-                <SelectTrigger id="bike-quantity">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {Array.from({ length: 8 }, (_, i) => i + 1).map((n) => (
-                    <SelectItem key={n} value={String(n)}>
-                      {n} {n === 1 ? "bike" : "bikes"}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <Label htmlFor="bike-quantity">Total quantity</Label>
+              <Input
+                id="bike-quantity"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={MAX_STAFF_BIKES}
+                step={1}
+                value={quantityText}
+                aria-invalid={quantityInvalid}
+                aria-describedby="bike-quantity-help"
+                onChange={(e) => typeQuantity(e.target.value)}
+                onBlur={commitQuantity}
+              />
+              <p id="bike-quantity-help" className={`text-xs ${quantityInvalid ? "text-destructive" : "text-muted-foreground"}`}>
+                {quantityInvalid ? `Enter a whole number from 1 to ${MAX_STAFF_BIKES}.` : `Up to ${MAX_STAFF_BIKES} bikes. Each bike gets its own details and value below.`}
+              </p>
             </div>
             {editBikes.map((b, idx) => (
               <div key={idx} className="border rounded-md p-3 space-y-2">
                 <div className="flex items-center justify-between">
                   <div className="text-sm font-medium">Bike {idx + 1}{b.type ? ` — ${b.type}` : ""}</div>
+                  <div className="flex items-center gap-1">
+                  {editBikes.length < MAX_STAFF_BIKES && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="gap-1"
+                      aria-label={`Duplicate bike ${idx + 1}`}
+                      onClick={() => changeBikes(duplicateBike(editBikes, idx))}
+                    >
+                      <Copy className="h-3.5 w-3.5" /> Duplicate
+                    </Button>
+                  )}
                   {editBikes.length > 1 && (
                     <Button
                       variant="ghost"
                       size="sm"
+                      aria-label={`Remove bike ${idx + 1}`}
                       onClick={() => {
                         const hasData = b.brand || b.model || b.type || (b as any).value;
                         if (hasData && !window.confirm("Remove this bike?")) return;
-                        setEditBikes(editBikes.filter((_, i) => i !== idx));
+                        changeBikes(editBikes.filter((_, i) => i !== idx));
                       }}
                     >
                       Remove
                     </Button>
                   )}
+                  </div>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <div className="space-y-1">
@@ -288,13 +310,35 @@ const ItemDetails: React.FC<ItemDetailsProps> = ({ order, onRefresh }) => {
                     </SelectContent>
                   </Select>
                 </div>
+                <div className="space-y-1">
+                  <Label htmlFor={`value-${idx}`}>Value (£)</Label>
+                  <Input
+                    id={`value-${idx}`}
+                    type="number"
+                    inputMode="decimal"
+                    min={0}
+                    step="0.01"
+                    placeholder="e.g. 2000"
+                    value={b.value ?? ""}
+                    aria-invalid={bikeValueError(b.value) !== null}
+                    aria-describedby={bikeValueError(b.value) ? `value-error-${idx}` : undefined}
+                    onChange={(e) => {
+                      const next = [...editBikes];
+                      next[idx] = { ...next[idx], value: e.target.value };
+                      setEditBikes(next);
+                    }}
+                  />
+                  {bikeValueError(b.value) && (
+                    <p id={`value-error-${idx}`} className="text-xs text-destructive">{bikeValueError(b.value)}</p>
+                  )}
+                </div>
               </div>
             ))}
-            {editBikes.length < 8 && (
+            {editBikes.length < MAX_STAFF_BIKES && (
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => setEditBikes([...editBikes, { brand: "", model: "", type: "" }])}
+                onClick={() => changeBikes([...editBikes, { brand: "", model: "", type: "", value: "" }])}
               >
                 Add bike
               </Button>

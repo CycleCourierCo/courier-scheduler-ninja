@@ -14,7 +14,7 @@ import { toast } from "sonner";
 import { format } from "date-fns";
 import { panelsForRoles, driverScanState, normaliseBayDetail, type ScanPanel, type RouteToday } from "@/lib/labelScan";
 
-const ACTION_LABEL: Record<string, string> = { bay: "Put in bay", load_van: "Loaded onto van", unload: "Unloaded to depot" };
+const ACTION_LABEL: Record<string, string> = { bay: "Put in bay", load_van: "Loaded onto van", unload: "Unloaded to depot", taken_out: "Taken out of depot", undo_taken_out: "Put back in bay" };
 const PANEL_LABEL: Record<ScanPanel, string> = { admin: "Office", loader: "Loader", mechanic: "Mechanic", driver: "Driver", staff: "Staff" };
 
 async function position(): Promise<{ lat: number | null; lon: number | null }> {

@@ -164,9 +164,17 @@ export const renderLabelPage = (
   const qrModules = qr.getModuleCount() + 8;
   const qrSizeAt = (dots: number) => qrModules * dots * printerDot;
   const QR_GAP = 8;
-  pdf.setFontSize(16);
-  const trackingLines = pdf.splitTextToSize(order.trackingNumber || 'N/A', contentWidth) as string[];
-  const trackingBlock = 20 + trackingLines.length * 20 + 16;
+  const bikeNumber = quantity > 1 ? `(${bikeIndex + 1}/${quantity})` : '';
+  const bikeNumberSize = 26;
+  const bikeNumberGap = 4;
+  const trackingSize = bikeNumber ? 15 : 16;
+  pdf.setFontSize(bikeNumberSize);
+  const bikeNumberWidth = bikeNumber ? pdf.getTextWidth(bikeNumber) : 0;
+  pdf.setFontSize(trackingSize);
+  const trackingWidth = contentWidth - (bikeNumber ? bikeNumberWidth + bikeNumberGap : 0);
+  const trackingLines = pdf.splitTextToSize(order.trackingNumber || 'N/A', trackingWidth) as string[];
+  const trackingLineHeight = bikeNumber ? 30 : 20;
+  const trackingBlock = 20 + trackingLines.length * trackingLineHeight + 16;
   const senderLines = showSenderName && order.sender?.name ? wrap(order.sender.name, BODY_SIZE) : [];
   const address = order.receiver?.address;
   const receiverLines = [
@@ -240,9 +248,18 @@ export const renderLabelPage = (
     lines.forEach(line => { pdf.text(line, MARGIN, y); y += height; });
   };
   pdf.setFontSize(BODY_SIZE);
-  pdf.text(`TRACKING${quantity > 1 ? ` (${bikeIndex + 1}/${quantity})` : ''}`, MARGIN, y);
+  pdf.text('TRACKING', MARGIN, y);
   y += 20;
-  textLines(trackingLines, 16, 20);
+  trackingLines.forEach((line, index) => {
+    pdf.setFontSize(trackingSize);
+    pdf.text(line, MARGIN, y);
+    if (bikeNumber && index === trackingLines.length - 1) {
+      const bikeNumberX = MARGIN + pdf.getTextWidth(line) + bikeNumberGap;
+      pdf.setFontSize(bikeNumberSize);
+      pdf.text(bikeNumber, bikeNumberX, y);
+    }
+    y += trackingLineHeight;
+  });
   y += 2;
   divider(y);
   y += 12;

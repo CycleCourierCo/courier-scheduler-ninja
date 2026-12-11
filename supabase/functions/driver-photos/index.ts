@@ -5,7 +5,7 @@ import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 import { z } from "npm:zod@3.23.8";
 import {
-  allowedStages, canDriverRemovePhoto, DRIVER_PHOTO_BUCKET, driverPhotoPath, isPhotoPin, isSideSection, MAX_PHOTOS_PER_PART, MAX_PHOTOS_PER_SECTION,
+  allowedStages, canDriverRemovePhoto, driverSeesPhoto, STAGE_TAKEN_MESSAGE, stageTakenByOther, DRIVER_PHOTO_BUCKET, driverPhotoPath, isPhotoPin, isSideSection, MAX_PHOTOS_PER_PART, MAX_PHOTOS_PER_SECTION,
   parseDriverPhotoPath, PHOTO_SECTIONS, photoSaveError, photoStage, PIN_ATTEMPT_LIMIT, PIN_ATTEMPT_WINDOW_MS, SIDE_PARTS, slotKey,
   type PhotoSection, type PhotoStage, type SidePart, type SlotCounts,
 } from "../_shared/driverPhotos.ts";
@@ -93,21 +93,28 @@ Deno.serve(async (req) => {
     if (body.action === "lookup") {
       const stage = (body.stage && stages.includes(body.stage) ? body.stage : stages[0]) ?? null;
       const base = { ok: true, driver: firstName, order_id: order.id, tracking_number: order.tracking_number, bike: bikeName(order), bikes: Number(order.bike_quantity) || 1, state: natural, stages, stage };
-      if (!stage) return json({ ...base, counts: {}, saved: [] });
+      if (!stage) return json({ ...base, counts: {}, others: {}, saved: [] });
       const { counts, rows } = await sectionCounts(db, order.id, stage);
+      // Another driver did this stage: nothing about their photos is sent, and nothing can be added.
+      if (stageTakenByOther(rows.map((r) => r.driver_id), driver.id)) return json({ ...base, taken: true, counts: {}, others: {}, saved: [] });
       let saved: { section: PhotoSection; part: SidePart | null; url: string; path: string; mine: boolean }[] = [];
-      if (rows.length) {
-        const { data: signed } = await db.storage.from(DRIVER_PHOTO_BUCKET).createSignedUrls(rows.map((r) => r.path), 900);
+      // Only this driver's own photos are linked; other drivers' photos are reported as a number per slot.
+      const own = rows.filter((r) => driverSeesPhoto(r.driver_id, driver.id));
+      const others: SlotCounts = {};
+      for (const r of rows) if (!driverSeesPhoto(r.driver_id, driver.id)) { const k = slotKey(r.section, r.part); others[k] = (others[k] ?? 0) + 1; }
+      if (own.length) {
+        const { data: signed } = await db.storage.from(DRIVER_PHOTO_BUCKET).createSignedUrls(own.map((r) => r.path), 900);
         const urls = new Map((signed ?? []).map((s: any) => [s.path, s.signedUrl]));
-        saved = rows.map((r) => ({ section: r.section, part: r.part, url: urls.get(r.path) as string, path: r.path, mine: canDriverRemovePhoto(r.driver_id, driver.id, stage, stages) })).filter((r) => !!r.url);
+        saved = own.map((r) => ({ section: r.section, part: r.part, url: urls.get(r.path) as string, path: r.path, mine: canDriverRemovePhoto(r.driver_id, driver.id, stage, stages) })).filter((r) => !!r.url);
       }
-      return json({ ...base, counts, saved });
+      return json({ ...base, counts, others, saved });
     }
 
     if (!stages.includes(body.stage)) return refuse("stage_closed", natural === "cancelled" ? "This booking was cancelled." : "Photos for this stage can no longer be added.");
 
     if (body.action === "reserve") {
-      const { counts } = await sectionCounts(db, order.id, body.stage);
+      const { counts, rows: taken } = await sectionCounts(db, order.id, body.stage);
+      if (stageTakenByOther(taken.map((r) => r.driver_id), driver.id)) return refuse("taken", STAGE_TAKEN_MESSAGE);
       const part = body.part ?? null;
       if (isSideSection(body.section) !== !!part) return refuse("rule", "Choose rear, middle or front for photos of the bike's side.");
       const limit = part ? MAX_PHOTOS_PER_PART : MAX_PHOTOS_PER_SECTION;
@@ -151,6 +158,7 @@ Deno.serve(async (req) => {
     const fresh = rows.filter((r) => !already.has(r.path));
     for (const r of fresh) { const k = slotKey(r.section, r.part); adding[k] = (adding[k] ?? 0) + 1; }
     if (fresh.length) {
+      if (stageTakenByOther(existing.map((r) => r.driver_id), driver.id)) return refuse("taken", STAGE_TAKEN_MESSAGE);
       const problem = photoSaveError(savedCounts, adding);
       if (problem) return refuse("rule", problem);
       // Every file must really be in storage before it is recorded.

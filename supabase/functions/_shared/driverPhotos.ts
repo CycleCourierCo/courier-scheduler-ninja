@@ -95,6 +95,20 @@ export function photoSaveError(saved: SlotCounts, adding: SlotCounts): string | 
 export const canDriverRemovePhoto = (takenBy: string | null | undefined, driverId: string, stage: PhotoStage, openStages: PhotoStage[]) =>
   !!takenBy && takenBy === driverId && openStages.includes(stage);
 
+/**
+ * On the no-login photo page a driver is shown only the photos they took themselves.
+ * Anyone else's count towards what is still needed but are never shown or linked.
+ */
+export const driverSeesPhoto = (takenBy: string | null | undefined, driverId: string) => !!takenBy && takenBy === driverId;
+
+/**
+ * One driver per bike and stage: once a driver has saved photos, no other driver can add to
+ * (or see) that stage's photos. Collection and delivery are separate, so two drivers can do one each.
+ */
+export const stageTakenByOther = (takenBy: (string | null | undefined)[], driverId: string) =>
+  takenBy.some((id) => !driverSeesPhoto(id, driverId));
+export const STAGE_TAKEN_MESSAGE = "Another driver has already saved these photos, so you can't add more for this bike.";
+
 export const driverPhotoPath = (orderId: string, stage: PhotoStage, section: PhotoSection, fileId: string, part?: SidePart | null) =>
   `${orderId}/${stage}/${section}/${part ? `${part}/` : ""}${fileId}.jpg`;
 

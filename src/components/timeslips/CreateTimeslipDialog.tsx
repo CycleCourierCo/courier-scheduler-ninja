@@ -278,7 +278,7 @@ const CreateTimeslipDialog: React.FC<Props> = ({ isOpen, onClose, onCreate, subm
               </p>
             </div>
             <div className="space-y-2">
-              <Label>Lunch Hours</Label>
+              <Label>Loading Hours</Label>
               <Input
                 type="number"
                 step="0.5"
@@ -540,7 +540,7 @@ const CreateTimeslipDialog: React.FC<Props> = ({ isOpen, onClose, onCreate, subm
               <div className="text-xs text-muted-foreground col-span-2 space-y-1 mt-2 pt-2 border-t">
                 <div>• Driving: {form.driving_hours}h</div>
                 <div>• Stops: {stop_hours.toFixed(2)}h</div>
-                <div>• Lunch: +{form.lunch_hours}h</div>
+                <div>• Loading: +{form.lunch_hours}h</div>
                 {customAddonHours > 0 && (
                   <div>• Custom Add-ons: +{customAddonHours.toFixed(2)}h</div>
                 )}

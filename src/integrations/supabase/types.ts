@@ -2319,6 +2319,48 @@ export type Database = {
           },
         ]
       }
+      driver_loading_attendance: {
+        Row: {
+          created_at: string
+          date: string
+          driver_id: string
+          id: string
+          marked_by: string | null
+          marked_by_name: string | null
+          on_time: boolean
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          date: string
+          driver_id: string
+          id?: string
+          marked_by?: string | null
+          marked_by_name?: string | null
+          on_time: boolean
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          date?: string
+          driver_id?: string
+          id?: string
+          marked_by?: string | null
+          marked_by_name?: string | null
+          on_time?: boolean
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "driver_loading_attendance_driver_id_fkey"
+            columns: ["driver_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       driver_photo_pin_attempts: {
         Row: {
           attempted_at: string
@@ -9299,6 +9341,7 @@ export type Database = {
         }
         Returns: Json
       }
+      _can_mark_loading_attendance: { Args: { _uid: string }; Returns: boolean }
       _forecast_area: { Args: { p_addr: Json }; Returns: string }
       _free_bay_slots: {
         Args: { p_locs: Json; p_order_id: string }
@@ -9554,6 +9597,18 @@ export type Database = {
           window_uses: number
         }[]
       }
+      cs_edit_tracking_step: {
+        Args: {
+          p_action: string
+          p_event: string
+          p_index: number
+          p_new_url?: string
+          p_order_id: string
+          p_timestamp: string
+          p_url?: string
+        }
+        Returns: Json
+      }
       cs_pick_queue_assignee: { Args: { p_queue_id: string }; Returns: string }
       cs_update_order_bikes: {
         Args: { p_bikes: Json; p_order_id: string }
@@ -9567,6 +9622,15 @@ export type Database = {
           p_order_id: string
         }
         Returns: boolean
+      }
+      cs_update_work_address: {
+        Args: {
+          p_order_id: string
+          p_side: string
+          p_work_address: Json
+          p_work_dates: Json
+        }
+        Returns: Json
       }
       customer_profitability_data: {
         Args: { p_from: string; p_to: string }
@@ -10074,6 +10138,18 @@ export type Database = {
         Args: { p_order_ids: string[] }
         Returns: string[]
       }
+      loading_attendance_for_date: {
+        Args: { p_date: string }
+        Returns: {
+          driver_id: string
+          driver_name: string
+          is_active: boolean
+          marked_at: string
+          marked_by_name: string
+          on_time: boolean
+          shipday_driver_name: string
+        }[]
+      }
       loading_staff_directory: {
         Args: { p_role: string }
         Returns: {
@@ -10207,6 +10283,10 @@ export type Database = {
       revoke_oauth_grant: { Args: { p_grant_id: string }; Returns: boolean }
       scheduling_business_context: {
         Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      set_driver_loading_attendance: {
+        Args: { p_date: string; p_driver_id: string; p_on_time: boolean }
         Returns: Json
       }
       set_my_connected_app_address: {
@@ -10857,6 +10937,10 @@ export type Database = {
         Args: { p_approved_issue_ids: string[]; p_order_id: string }
         Returns: Json
       }
+      take_out_bike: {
+        Args: { p_bay: string; p_order_id: string; p_position: number }
+        Returns: Json
+      }
       timeslip_pay_date: { Args: { d: string }; Returns: string }
       timeslip_set_training: {
         Args: { p_timeslip_id: string; p_trainer_id: string }
@@ -10870,6 +10954,10 @@ export type Database = {
         }[]
       }
       undo_taken_out: { Args: { p_order_id: string }; Returns: boolean }
+      undo_taken_out_bike: {
+        Args: { p_bay: string; p_order_id: string; p_position: number }
+        Returns: Json
+      }
       unlinked_invoice_orders: {
         Args: Record<PropertyKey, never>
         Returns: {

@@ -333,8 +333,11 @@ serve(async (req) => {
 
       // Idempotency: skip if this (orderId, event) already recorded
       const existingUpdates: any[] = dbOrder.tracking_events?.shipday?.updates || [];
-      const alreadyRecorded = existingUpdates.some(
-        (u) => String(u.orderId) === sid && u.event === event
+      // A step staff removed from the tracking counts as recorded, so it is not put back.
+      const removedSteps: any[] = Array.isArray(dbOrder.tracking_events?.shipday?.removed_steps)
+        ? dbOrder.tracking_events.shipday.removed_steps : [];
+      const alreadyRecorded = [...existingUpdates, ...removedSteps].some(
+        (u) => String(u?.orderId) === sid && u?.event === event
       );
       if (alreadyRecorded) {
         skippedAlreadySynced++;
