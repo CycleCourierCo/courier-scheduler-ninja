@@ -17,7 +17,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { getRoles } from "@/lib/roles";
 import { canManageParts, gbp } from "@/lib/partsInventory";
 import { customerPrice, PRICE_PROBLEM_TEXT, priceProblem, tradeIncVat } from "@/lib/supplierPricing";
-import { archiveSupplier, listSuppliers, searchSupplierParts, suppliersKey, type PartsSupplier } from "@/services/supplierPriceService";
+import { archiveSupplier, listImports, listSuppliers, searchSupplierParts, suppliersKey, type PartsSupplier } from "@/services/supplierPriceService";
 import { SupplierDialog, UploadPriceListDialog } from "@/components/parts/SupplierDialogs";
 
 const KIND = "bike" as const;
@@ -53,10 +53,11 @@ export default function SupplierPriceLists() {
     enabled: !!supplier, placeholderData: keepPreviousData,
   });
   const total = partsQ.data?.total ?? 0, pages = Math.max(1, Math.ceil(total / PAGE));
+  const historyQ = useQuery({ queryKey: ["supplier-imports", supplier?.id], queryFn: () => listImports(supplier!.id), enabled: !!supplier });
 
   const [dialog, setDialog] = useState<{ type: "supplier" | "upload" | "remove"; supplier: PartsSupplier | null } | null>(null);
   const [removing, setRemoving] = useState(false);
-  const refresh = () => { qc.invalidateQueries({ queryKey: suppliersKey(KIND) }); qc.invalidateQueries({ queryKey: ["parts-supplier-list"] }); qc.invalidateQueries({ queryKey: ["parts-supplier-search"] }); };
+  const refresh = () => { qc.invalidateQueries({ queryKey: suppliersKey(KIND) }); qc.invalidateQueries({ queryKey: ["parts-supplier-list"] }); qc.invalidateQueries({ queryKey: ["parts-supplier-search"] }); qc.invalidateQueries({ queryKey: ["supplier-imports"] }); };
   const remove = async () => {
     if (!dialog?.supplier) return;
     setRemoving(true);
@@ -146,6 +147,21 @@ export default function SupplierPriceLists() {
                     </div>
                   </RefreshMask>
                 )}
+
+              <details className="rounded-md border border-border p-3 text-sm">
+                <summary className="cursor-pointer font-medium">Upload history</summary>
+                {historyQ.isError ? <TableError message="Upload history didn't load." onRetry={() => historyQ.refetch()} retrying={historyQ.isFetching} />
+                  : <ul className="mt-2 divide-y divide-border text-muted-foreground">
+                      {historyQ.data?.length ? historyQ.data.map((i) => <li key={i.id} className="py-2">
+                        <span className="font-medium text-foreground">{i.file_name}</span>{i.finished_at && ` · ${when(i.finished_at)}`}
+                        <span className="block text-xs">{i.row_count?.toLocaleString("en-GB")} parts · {i.new_count} new · {i.changed_count} prices changed · {i.delisted_count} no longer listed{i.created_by_name && ` · ${i.created_by_name}`}</span>
+                      </li>) : <li className="py-2">No files uploaded yet.</li>}
+                    </ul>}
+              </details>
+              <Card className="p-4 text-sm text-muted-foreground">
+                <h2 className="font-semibold text-foreground">Automatic updates by SFTP</h2>
+                <p className="mt-1">Not connected yet. You need SFTP space with a hosting provider for the supplier to send files to. Manual uploads work without it.</p>
+              </Card>
 
               {pages > 1 && (
                 <nav aria-label="Pages" className="flex items-center justify-between gap-2">

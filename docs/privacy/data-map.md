@@ -139,3 +139,7 @@ Found by reading the code. Not yet checked in a fresh browser.
 - 2026-11-08: First version, written by /gdpr-audit from the live database and the code.
 - 2026-12-06: Added the weekly bike category export (table, private bucket, office email).
 - 2026-12-07: Training timeslips copy stop/job counts, job locations and existing Google Maps links from the trained driver's slip, for training-day records (contract / legitimate interests). Existing timeslip permissions and retention apply; vehicle and saved-route assignment are not copied. Staff notice wording: "Training timeslips include the stops and map links for the training day, visible to the trainer and authorised timeslip staff."
+
+## Supplier price lists (11 December 2026)
+
+`parts_suppliers`, `parts_supplier_prices` and `parts_supplier_imports` keep commercial supplier codes and prices and the staff id/name who uploaded the list. `inspection_issue_supplier_parts` keeps a snapshot of the chosen part and trade cost per bike issue. Purpose/lawful basis: legitimate interests in workshop purchasing and an auditable repair cost. Price lists contain no customer contacts and are parsed locally, not sent to AI. Staff identities are anonymised on request; commercial import audit records are retained with purchase records (6 years); issue-part snapshots are removed with the issue. Trade costs live separately from customer-readable inspection issues, with parts-staff-only access. No FTP/SFTP credentials are collected or stored yet; automatic delivery waits on an external SFTP space and a connection trial.

@@ -142,3 +142,9 @@
 - [x] Parts stock: Bike Parts Stock and Van Parts Stock pages, stock picker on bike issues (held, then taken off when repaired), parts used on van services/repairs/bulk servicing with cost added, oil barrel gauge, low-stock badge + email + WhatsApp, add stock from a supplier invoice. Rules trialled in the database (rolled back), 8 tests and build pass, invoice reading tried on a sample photo and PDF.
 - [ ] Parts stock WhatsApp alerts: needs the `parts_low_stock` template (stock_room, part_name, stock_left) approved in the WhatsApp Centre; until then only people who messaged in the last 24 hours get it.
 - [ ] Parts stock signed-in screen check — external unmanaged authentication prevents a staff session.
+
+## Supplier price lists
+- [x] Manual CSV/Excel upload, remembered columns, staged summary and atomic replacement, supplier search and halfway trade/retail pricing.
+- [x] Order from supplier search on all three bike issue forms; private snapshot of trade price separate from customer-visible issues; no stock movement.
+- [ ] Automatic SFTP collection — waits on external SFTP space and its connection details; no FTP server, credentials or daily job created yet.
+- [ ] Real signed-in supplier upload / issue selection — external unmanaged Supabase does not allow a test session; local mocked-screen checks are separate.

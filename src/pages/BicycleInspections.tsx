@@ -571,7 +571,7 @@ const BicycleInspections = () => {
     mutationFn: async ({ issueId, fields, supplierPart }: { issueId: string; fields: Parameters<typeof updateInspectionIssue>[1]; supplierPart?: SupplierChoice | null }) => {
       if (!user?.id) throw new Error("User not authenticated");
       const updated = await updateInspectionIssue(issueId, fields, user.id, userProfile?.name || user.email || "Admin");
-      await linkSupplierPart(issueId, supplierPart);
+      if (updated) await linkSupplierPart(issueId, supplierPart);
       return updated;
     },
     onSuccess: () => {

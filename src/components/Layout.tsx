@@ -296,6 +296,10 @@ const Layout: React.FC<LayoutProps> = ({
                           Bike Parts Stock
                           <LowStockBadge kind="bike" />
                         </Link>}
+                      {(isMechanic || isProjectManager) && !isAdmin && !isB2B && <Link to="/parts-suppliers" onClick={closeSheet} className="flex items-center text-foreground hover:text-primary transition-colors">
+                          <Boxes className="mr-2 h-4 w-4" />
+                          Supplier Price Lists
+                        </Link>}
                       {isTimeslipAdmin && !isAdmin && <Link to="/timeslips" onClick={closeSheet} className="flex items-center text-foreground hover:text-primary transition-colors">
                           <Clock className="mr-2 h-4 w-4" />
                           Timeslips
@@ -422,6 +426,12 @@ const Layout: React.FC<LayoutProps> = ({
                         <Boxes className="mr-2 h-4 w-4" />
                         <span>Bike Parts Stock</span>
                         <LowStockBadge kind="bike" />
+                      </Link>
+                    </DropdownMenuItem>}
+                  {(isMechanic || isProjectManager) && !isAdmin && <DropdownMenuItem asChild>
+                      <Link to="/parts-suppliers" className="cursor-pointer flex w-full items-center">
+                        <Boxes className="mr-2 h-4 w-4" />
+                        <span>Supplier Price Lists</span>
                       </Link>
                     </DropdownMenuItem>}
 

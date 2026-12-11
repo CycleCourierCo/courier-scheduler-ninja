@@ -6850,6 +6850,7 @@ export type Database = {
           source: string
           status: string
           supplier_id: string
+          updated_at: string
         }
         ComputedFields: never
         Insert: {
@@ -6868,6 +6869,7 @@ export type Database = {
           source?: string
           status?: string
           supplier_id: string
+          updated_at?: string
         }
         Update: {
           changed_count?: number | null
@@ -6885,6 +6887,7 @@ export type Database = {
           source?: string
           status?: string
           supplier_id?: string
+          updated_at?: string
         }
         Relationships: [
           {
@@ -6968,6 +6971,7 @@ export type Database = {
           name: string
           srp_includes_vat: boolean
           trade_includes_vat: boolean
+          updated_at: string
         }
         ComputedFields: never
         Insert: {
@@ -6984,6 +6988,7 @@ export type Database = {
           name: string
           srp_includes_vat?: boolean
           trade_includes_vat?: boolean
+          updated_at?: string
         }
         Update: {
           account_code?: string | null
@@ -6999,6 +7004,7 @@ export type Database = {
           name?: string
           srp_includes_vat?: boolean
           trade_includes_vat?: boolean
+          updated_at?: string
         }
         Relationships: []
       }
@@ -9956,6 +9962,7 @@ export type Database = {
           source: string
           status: string
           supplier_id: string
+          updated_at: string
         }
         SetofOptions: {
           from: "*"
