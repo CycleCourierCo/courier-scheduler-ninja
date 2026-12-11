@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bikeValueError, bikesForEdit, bikesToSave, parseBikeQuantity, resizeBikes } from "./bikeEdit";
+import { MAX_STAFF_BIKES, duplicateBike, bikeValueError, bikesForEdit, bikesToSave, parseBikeQuantity, resizeBikes } from "./bikeEdit";
 
 describe("staff bike edits", () => {
   it("accepts a blank or pound value and refuses anything else", () => {
@@ -42,5 +42,18 @@ describe("staff bike edits", () => {
     ]);
     expect(saved[0].value).toBe("2000");
     expect("value" in saved[1]).toBe(false);
+  });
+
+  it("duplicating a bike copies its details and value next to it, up to the limit", () => {
+    const bikes = [
+      { brand: "Trek", model: "Domane", type: "Road", value: "1200" },
+      { brand: "Giant", model: "TCR", type: "Road", value: "900" },
+    ];
+    const next = duplicateBike(bikes, 0);
+    expect(next).toHaveLength(3);
+    expect(next[1]).toEqual(bikes[0]);
+    expect(next[2]).toEqual(bikes[1]);
+    const full = Array.from({ length: MAX_STAFF_BIKES }, () => bikes[0]);
+    expect(duplicateBike(full, 0)).toHaveLength(MAX_STAFF_BIKES);
   });
 });

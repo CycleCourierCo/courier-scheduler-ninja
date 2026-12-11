@@ -23,7 +23,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { getGroupedBikes } from "@/utils/bikeSummary";
 import { hasAnyRole } from "@/lib/roles";
-import { MAX_STAFF_BIKES, bikeValueError, bikesForEdit, bikesToSave, parseBikeQuantity, resizeBikes } from "@/lib/bikeEdit";
+import { MAX_STAFF_BIKES, bikeValueError, bikesForEdit, duplicateBike, bikesToSave, parseBikeQuantity, resizeBikes } from "@/lib/bikeEdit";
 
 interface ItemDetailsProps {
   order: Order;
@@ -234,10 +234,23 @@ const ItemDetails: React.FC<ItemDetailsProps> = ({ order, onRefresh }) => {
               <div key={idx} className="border rounded-md p-3 space-y-2">
                 <div className="flex items-center justify-between">
                   <div className="text-sm font-medium">Bike {idx + 1}{b.type ? ` — ${b.type}` : ""}</div>
+                  <div className="flex items-center gap-1">
+                  {editBikes.length < MAX_STAFF_BIKES && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="gap-1"
+                      aria-label={`Duplicate bike ${idx + 1}`}
+                      onClick={() => changeBikes(duplicateBike(editBikes, idx))}
+                    >
+                      <Copy className="h-3.5 w-3.5" /> Duplicate
+                    </Button>
+                  )}
                   {editBikes.length > 1 && (
                     <Button
                       variant="ghost"
                       size="sm"
+                      aria-label={`Remove bike ${idx + 1}`}
                       onClick={() => {
                         const hasData = b.brand || b.model || b.type || (b as any).value;
                         if (hasData && !window.confirm("Remove this bike?")) return;
@@ -247,6 +260,7 @@ const ItemDetails: React.FC<ItemDetailsProps> = ({ order, onRefresh }) => {
                       Remove
                     </Button>
                   )}
+                  </div>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <div className="space-y-1">

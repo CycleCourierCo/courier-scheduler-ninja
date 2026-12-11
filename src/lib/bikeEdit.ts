@@ -68,3 +68,9 @@ export const bikesToSave = (bikes: EditableBike[]): EditableBike[] =>
     const v = value == null ? "" : String(value).trim();
     return v ? { ...rest, value: v } : rest;
   });
+
+/** A copy of one bike (details and value) placed straight after it; nothing changes at the staff limit. */
+export const duplicateBike = (bikes: EditableBike[], index: number): EditableBike[] =>
+  bikes.length >= MAX_STAFF_BIKES || !bikes[index]
+    ? bikes
+    : [...bikes.slice(0, index + 1), { ...bikes[index] }, ...bikes.slice(index + 1)];
