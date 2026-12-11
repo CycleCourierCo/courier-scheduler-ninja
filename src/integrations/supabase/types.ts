@@ -10928,6 +10928,10 @@ export type Database = {
         Args: { p_approved_issue_ids: string[]; p_order_id: string }
         Returns: Json
       }
+      take_out_bike: {
+        Args: { p_bay: string; p_order_id: string; p_position: number }
+        Returns: Json
+      }
       timeslip_pay_date: { Args: { d: string }; Returns: string }
       timeslip_set_training: {
         Args: { p_timeslip_id: string; p_trainer_id: string }
@@ -10941,6 +10945,10 @@ export type Database = {
         }[]
       }
       undo_taken_out: { Args: { p_order_id: string }; Returns: boolean }
+      undo_taken_out_bike: {
+        Args: { p_bay: string; p_order_id: string; p_position: number }
+        Returns: Json
+      }
       unlinked_invoice_orders: {
         Args: Record<PropertyKey, never>
         Returns: {

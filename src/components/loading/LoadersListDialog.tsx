@@ -9,14 +9,14 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Calendar } from "@/components/ui/calendar";
 import { getCollectionPhotos } from "@/utils/collectionPhotos";
 import { normaliseDriverName } from "@/utils/driverAssignmentUtils";
-import { groupLoadersList, matchLoadingDriver, UNASSIGNED_DRIVER } from "@/lib/loadersList";
+import { groupLoadersList, loadersListEntries, matchLoadingDriver, UNASSIGNED_DRIVER, type LoadersListEntry } from "@/lib/loadersList";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 
-interface Row {
-  id: string; ref: string; driver: string | null; brand: string; model: string; customer: string; sender: string;
-  photo?: string; bay: string; takenOut: boolean; takenOutAt: string | null; takenOutBy: string | null;
+/** One line per bike: a booking with two bikes in two bays is two lines, taken out one at a time. */
+interface Row extends LoadersListEntry {
+  ref: string; driver: string | null; customer: string; sender: string; photo?: string;
 }
 
 interface DriverMark { driver_id: string; driver_name: string | null; shipday_driver_name?: string | null; is_active?: boolean | null; on_time: boolean | null; marked_by_name: string | null; marked_at: string | null }
@@ -41,12 +41,7 @@ function OnTimeControl({ mark, busy, onSet }: { mark: DriverMark; busy: boolean;
   );
 }
 
-const bayText = (locs: any): string =>
-  Array.isArray(locs) && locs.length
-    ? locs.map((l: any) => `${l.bay ?? ""}${l.position ?? ""}`).filter(Boolean).join(", ")
-    : "";
-
-export function LoadersListDialog({ isAdmin, onChanged, onTakeOut }: { isAdmin: boolean; onChanged?: () => void; onTakeOut?: (id: string) => Promise<number> }) {
+export function LoadersListDialog({ isAdmin, onChanged }: { isAdmin: boolean; onChanged?: () => void }) {
   const [date, setDate] = useState<Date>(new Date());
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
@@ -61,7 +56,7 @@ export function LoadersListDialog({ isAdmin, onChanged, onTakeOut }: { isAdmin: 
     if (!silent) setLoading(true);
     const from = startOfDay(date).toISOString(), to = endOfDay(date).toISOString();
     const { data, error } = await (supabase as any).from("orders")
-      .select("id, tracking_number, delivery_driver_name, bike_brand, bike_model, sender, receiver, tracking_events, shipday_pickup_id, storage_locations, loaded_from_locations, loaded_onto_van, loaded_onto_van_at, loaded_onto_van_by_name")
+      .select("id, tracking_number, delivery_driver_name, bike_brand, bike_model, bike_quantity, bikes, sender, receiver, tracking_events, shipday_pickup_id, storage_locations, loaded_from_locations, loaded_onto_van, loaded_onto_van_at, loaded_onto_van_by_name")
       .gte("scheduled_delivery_date", from).lte("scheduled_delivery_date", to)
       .not("status", "in", "(cancelled)")
       .or(`storage_locations.not.is.null,and(loaded_onto_van.eq.true,loaded_from_locations.not.is.null)`);
@@ -69,13 +64,14 @@ export function LoadersListDialog({ isAdmin, onChanged, onTakeOut }: { isAdmin: 
     if (!att.error) setMarks(att.data ?? []);
     setLoading(false);
     if (error) { if (!silent) toast.error("Couldn't load the loaders list"); return; }
-    setRows((data ?? []).filter((d: any) => d.loaded_onto_van || bayText(d.storage_locations)).map((d: any) => ({
-      id: d.id, ref: d.tracking_number ?? "", driver: normaliseDriverName(d.delivery_driver_name) || null,
-      brand: d.bike_brand ?? "", model: d.bike_model ?? "", customer: d.receiver?.name ?? "", sender: d.sender?.name ?? "",
-      photo: getCollectionPhotos(d.tracking_events, d.shipday_pickup_id ?? null)[0],
-      bay: d.loaded_onto_van ? bayText(d.loaded_from_locations) : bayText(d.storage_locations),
-      takenOut: !!d.loaded_onto_van, takenOutAt: d.loaded_onto_van_at, takenOutBy: d.loaded_onto_van_by_name,
-    })));
+    setRows((data ?? []).flatMap((d: any) => {
+      const shared = {
+        ref: d.tracking_number ?? "", driver: normaliseDriverName(d.delivery_driver_name) || null,
+        customer: d.receiver?.name ?? "", sender: d.sender?.name ?? "",
+        photo: getCollectionPhotos(d.tracking_events, d.shipday_pickup_id ?? null)[0],
+      };
+      return loadersListEntries(d).map((bike) => ({ ...bike, ...shared }));
+    }));
   }, [date]);
 
   useEffect(() => { load(); }, [load]);
@@ -108,24 +104,23 @@ export function LoadersListDialog({ isAdmin, onChanged, onTakeOut }: { isAdmin: 
     load(true);
   };
 
-  const takeOut = async (id: string) => {
-    setBusy(id);
-    // Same save as the page's "Load onto van", so the bike shows as loaded on the van everywhere.
-    let error: unknown = null;
-    if (onTakeOut) { try { await onTakeOut(id); } catch (e) { error = e; } }
-    else ({ error } = await (supabase as any).rpc("load_orders_onto_van", { p_order_ids: [id] }));
+  // Each button moves one bike only; the booking counts as loaded once its last bike is out.
+  const takeOut = async (b: Row) => {
+    setBusy(b.id);
+    const { data, error } = await (supabase as any).rpc("take_out_bike", { p_order_id: b.orderId, p_bay: b.bayCode ?? "", p_position: b.position });
     setBusy(null);
-    if (error) return onTakeOut ? undefined : toast.error("Couldn't mark as taken out — nothing was saved");
-    setRows((prev) => prev.map((r) => r.id === id ? { ...r, takenOut: true, takenOutAt: new Date().toISOString(), takenOutBy: r.takenOutBy } : r));
-    toast.success("Taken out of depot and loaded onto van");
-    load(true); if (!onTakeOut) onChanged?.();
+    if (error) return toast.error("Couldn't mark as taken out — nothing was saved");
+    if (!data?.ok) { toast.error("This bike has already been taken out or moved"); load(true); return; }
+    setRows((prev) => prev.map((r) => r.id === b.id ? { ...r, takenOut: true, takenOutAt: new Date().toISOString() } : r));
+    toast.success(`Bike from ${b.bay || "the depot"} taken out`);
+    load(true); onChanged?.();
   };
-  const undo = async (id: string) => {
-    setBusy(id);
-    const { error } = await (supabase as any).rpc("undo_taken_out", { p_order_id: id });
+  const undo = async (b: Row) => {
+    setBusy(b.id);
+    const { data, error } = await (supabase as any).rpc("undo_taken_out_bike", { p_order_id: b.orderId, p_bay: b.bayCode ?? "", p_position: b.position });
     setBusy(null);
-    if (error) return toast.error("Couldn't undo");
-    toast.success("Put back in its bay");
+    if (error || !data?.ok) return toast.error(data?.error || "Couldn't undo");
+    toast.success(`Put back in ${b.bay || "its bay"}`);
     load(true); onChanged?.();
   };
 
@@ -171,7 +166,10 @@ export function LoadersListDialog({ isAdmin, onChanged, onTakeOut }: { isAdmin: 
                   </a>
                 ) : <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-md bg-muted text-center text-[10px] text-muted-foreground">No photo</div>}
                 <div className="min-w-0 flex-1 space-y-0.5 text-sm">
-                  <p className="font-medium">{[b.brand, b.model].filter(Boolean).join(" ") || "Bike"}</p>
+                  <p className="font-medium">
+                    {[b.brand, b.model].filter(Boolean).join(" ") || "Bike"}
+                    {b.bikeCount > 1 && <span className="ml-2 text-xs font-normal text-muted-foreground">Bike {b.bikeNumber} of {b.bikeCount}</span>}
+                  </p>
                   <p className="text-muted-foreground">Customer: {b.customer || "—"}{b.sender ? ` (from ${b.sender})` : ""}</p>
                   <p className="font-mono text-xs">{b.ref}</p>
                   <p>Location: <span className="font-medium">{b.bay || "—"}</span></p>
@@ -181,13 +179,13 @@ export function LoadersListDialog({ isAdmin, onChanged, onTakeOut }: { isAdmin: 
                         Taken out by {b.takenOutBy || "staff"}{b.takenOutAt ? ` at ${format(new Date(b.takenOutAt), "HH:mm")}` : ""}
                       </Badge>
                       {isAdmin && (
-                        <Button size="sm" variant="ghost" disabled={busy === b.id} onClick={() => undo(b.id)}>
+                        <Button size="sm" variant="ghost" disabled={busy === b.id} onClick={() => undo(b)}>
                           <Undo2 className="mr-1 h-3 w-3" />Undo
                         </Button>
                       )}
                     </div>
                   ) : (
-                    <Button size="sm" className="mt-1" disabled={busy === b.id} onClick={() => takeOut(b.id)}>
+                    <Button size="sm" className="mt-1" disabled={busy === b.id} onClick={() => takeOut(b)}>
                       {busy === b.id ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : <Truck className="mr-1 h-3 w-3" />}
                       Taken out of depot
                     </Button>
