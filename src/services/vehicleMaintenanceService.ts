@@ -264,7 +264,9 @@ export async function deleteInterval(id: string): Promise<void> {
 export interface BulkServiceItem {
   vehicle_id: string; service_type: ServiceType; position: ServicePosition | null; custom_name: string | null;
   service_date: string; odometer_mi: number | null; cost: number | null; vendor: string | null; notes: string | null;
-  brand: string | null; model: string | null;
+  brand: string | null; model: string | null; part_number?: string | null;
+  /** Parts taken from the van parts stock for this van; their cost is added to the service by the database. */
+  parts?: { item_id: string; qty: number }[];
 }
 export async function bulkLogService(items: BulkServiceItem[]): Promise<number> {
   const { data, error } = await (supabase as any).rpc("fleet_bulk_log_service", { p_items: items });

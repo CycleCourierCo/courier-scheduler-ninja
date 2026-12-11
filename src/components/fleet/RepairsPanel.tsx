@@ -15,6 +15,8 @@ import { listRepairs, listProviders, saveRepair, type RepairJob, type RepairProv
 import { listDefects, uploadFleetFile, openFleetFile, type Defect } from "@/services/fleetInspectionService";
 import { REPAIR_STATUSES, repairStatusLabel, repairVerifyError, isRepairOutstanding, repairCost } from "@/lib/fleet/repairs";
 import { isDefectOpen } from "@/lib/fleet/defects";
+import { VanPartsUsed, cleanVanPartLines, type VanPartLine } from "@/components/parts/VanPartsUsed";
+import { usePartsOnVan } from "@/services/partsInventoryService";
 
 const db = supabase as any;
 const DONE = ["completed", "invoiced", "verified", "closed"];
@@ -32,6 +34,7 @@ export default function RepairsPanel({ vehicleId, onChange, services = [] }: { v
   const [edit, setEdit] = useState<Partial<RepairJob> | null>(null);
   const [orig, setOrig] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [parts, setParts] = useState<VanPartLine[]>([]);
 
   const load = () => listRepairs(vehicleId).then(setRows).catch((e) => toast.error(e.message));
   useEffect(() => {
@@ -42,16 +45,33 @@ export default function RepairsPanel({ vehicleId, onChange, services = [] }: { v
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vehicleId]);
 
-  const open = (r: Partial<RepairJob>) => { setEdit(r); setOrig(r.status ?? null); };
+  const open = (r: Partial<RepairJob>) => { setEdit(r); setOrig(r.status ?? null); setParts([]); };
   const intervalName = (i: any) => i.custom_name || `${i.service_type.replace(/_/g, " ")}${i.position ? ` (${i.position.replace(/_/g, " ")})` : ""}`;
 
   const save = async () => {
     if (!edit?.title?.trim()) return toast.error("Give the repair a title");
     const err = repairVerifyError(edit as RepairJob); if (err) return toast.error(err);
+    if (parts.some((l) => (l.item_id && !(Number(l.qty) > 0)) || (!l.item_id && l.qty))) return toast.error("Choose each part and how much was used, or remove the empty line");
+    const used = cleanVanPartLines(parts);
     setSaving(true);
     try {
       const { id, created_at: _c, ...rest } = edit as RepairJob;
       await saveRepair(id ? { id, ...rest } : { ...rest, vehicle_id: vehicleId });
+      if (used.length) {
+        let partsJobId = id;
+        if (!partsJobId) { const { data } = await db.from("fleet_repair_jobs").select("id").eq("vehicle_id", vehicleId).order("created_at", { ascending: false }).limit(1); partsJobId = data?.[0]?.id; }
+        try {
+          if (!partsJobId) throw new Error("the repair could not be found");
+          await usePartsOnVan(used, { repair_job_id: partsJobId });
+          setParts([]);
+        } catch (e) {
+          // The repair itself is saved; keep the popup open so the parts can be corrected and saved again without retyping.
+          toast.error(`Repair saved, but the parts were not taken from stock — ${(e as Error).message}`);
+          if (!id && partsJobId) setEdit({ ...(edit as RepairJob), id: partsJobId });
+          load(); onChange?.();
+          return;
+        }
+      }
       // Finishing a scheduled maintenance item rolls its schedule forward via a service record (no cost: the repair holds it).
       const nowDone = DONE.includes(edit.status ?? "") && !DONE.includes(orig ?? "");
       const iv = intervals.find((i) => i.id === edit.interval_id);
@@ -148,6 +168,8 @@ export default function RepairsPanel({ vehicleId, onChange, services = [] }: { v
                 ))}
                 <div className="space-y-1"><Label htmlFor="ir">Invoice ref</Label><Input id="ir" value={edit.invoice_ref ?? ""} onChange={(e) => set("invoice_ref", e.target.value)} /></div>
               </div>
+              <VanPartsUsed lines={parts} onChange={setParts} />
+              {edit.final_cost != null && parts.some((l) => l.item_id) && <p className="text-xs text-muted-foreground">A final cost is set, so it is used as the repair's cost. The stock parts are added to Parts £ only.</p>}
               <div className="flex items-center gap-3 text-sm">
                 {edit.invoice_path && <button className="underline" onClick={() => openFleetFile(edit.invoice_path!).catch((e) => toast.error(e.message))}>View invoice</button>}
                 <label className="inline-flex items-center gap-1 cursor-pointer underline"><Paperclip className="h-4 w-4" />{edit.invoice_path ? "Replace invoice" : "Attach invoice"}

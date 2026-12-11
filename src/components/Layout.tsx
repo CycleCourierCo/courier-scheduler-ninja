@@ -15,6 +15,7 @@ import StaffScanDialog from "./scan/StaffScanDialog";
 import { hasRole, getRoles } from "@/lib/roles";
 import { useRoutePermissions } from "@/hooks/useRoutePermissions";
 import { PendingAbsenceBadge } from "./user-management/PendingAbsenceBadge";
+import { LowStockBadge } from "./parts/LowStockBadge";
 const FLOOR_SCREEN_PATHS = [
   "/loading", "/box-my-bike", "/build-my-bike", "/storage-bays", "/warehouse-stock",
   "/mechanic-clock", "/bicycle-inspections", "/driver-timeslips", "/timeslips", "/fuel-finder", "/driver/today", "/scan",
@@ -68,6 +69,7 @@ const ADMIN_MENU_SECTIONS: AdminMenuSection[] = [
     items: [
       { to: "/bicycle-inspections", label: "Bicycle Inspections", icon: Wrench },
       { to: "/admin/labour-times", label: "Labour Times", icon: Wrench },
+      { to: "/parts-stock", label: "Bike Parts Stock", icon: Boxes },
       { to: "/mechanic-clock", label: "Mechanic Clock", icon: Clock },
       { to: "/box-my-bike", label: "Box My Bike", icon: Package2 },
       { to: "/build-my-bike", label: "Build My Bike", icon: Wrench },
@@ -82,6 +84,7 @@ const ADMIN_MENU_SECTIONS: AdminMenuSection[] = [
       { to: "/fleet/route-report", label: "Route Report", icon: Truck },
       { to: "/fleet/compliance", label: "Fleet Compliance", icon: Truck },
       { to: "/fleet/repairs", label: "Repairs & Servicing", icon: Truck },
+      { to: "/fleet/parts", label: "Van Parts Stock", icon: Boxes },
       { to: "/fleet/checklists", label: "Inspection Checklists", icon: Truck },
       { to: "/fleet/garages", label: "Garages & Fleet Settings", icon: Truck },
       { to: "/timeslips", label: "Timeslips", icon: Clock },
@@ -252,6 +255,8 @@ const Layout: React.FC<LayoutProps> = ({
                               <item.icon className="mr-2 h-4 w-4" />
                               {item.label}
                               {item.to === "/users" && <PendingAbsenceBadge />}
+                              {item.to === "/parts-stock" && <LowStockBadge kind="bike" />}
+                              {item.to === "/fleet/parts" && <LowStockBadge kind="van" />}
                             </Link>)}
                           </div>)}
                         </>}
@@ -284,6 +289,11 @@ const Layout: React.FC<LayoutProps> = ({
                       {isMechanic && !isAdmin && !isB2B && <Link to="/bicycle-inspections" onClick={closeSheet} className="flex items-center text-foreground hover:text-primary transition-colors">
                           <Wrench className="mr-2 h-4 w-4" />
                           Bicycle Inspections
+                        </Link>}
+                      {(isMechanic || isProjectManager) && !isAdmin && !isB2B && <Link to="/parts-stock" onClick={closeSheet} className="flex items-center text-foreground hover:text-primary transition-colors">
+                          <Boxes className="mr-2 h-4 w-4" />
+                          Bike Parts Stock
+                          <LowStockBadge kind="bike" />
                         </Link>}
                       {isTimeslipAdmin && !isAdmin && <Link to="/timeslips" onClick={closeSheet} className="flex items-center text-foreground hover:text-primary transition-colors">
                           <Clock className="mr-2 h-4 w-4" />
@@ -346,6 +356,8 @@ const Layout: React.FC<LayoutProps> = ({
                             <item.icon className="mr-2 h-4 w-4" />
                             <span>{item.label}</span>
                             {item.to === "/users" && <PendingAbsenceBadge />}
+                              {item.to === "/parts-stock" && <LowStockBadge kind="bike" />}
+                              {item.to === "/fleet/parts" && <LowStockBadge kind="van" />}
                           </Link>
                         </DropdownMenuItem>)}
                       </MenuGroup>)}
@@ -401,6 +413,14 @@ const Layout: React.FC<LayoutProps> = ({
                       <Link to="/admin/labour-times" className="cursor-pointer flex w-full items-center">
                         <Wrench className="mr-2 h-4 w-4" />
                         <span>Labour Times</span>
+                      </Link>
+                    </DropdownMenuItem>}
+
+                  {(isMechanic || isProjectManager) && !isAdmin && <DropdownMenuItem asChild>
+                      <Link to="/parts-stock" className="cursor-pointer flex w-full items-center">
+                        <Boxes className="mr-2 h-4 w-4" />
+                        <span>Bike Parts Stock</span>
+                        <LowStockBadge kind="bike" />
                       </Link>
                     </DropdownMenuItem>}
 

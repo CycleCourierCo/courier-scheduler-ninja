@@ -4258,6 +4258,9 @@ export type Database = {
           external_synced_at: string | null
           id: string
           inspection_id: string
+          inventory_item_id: string | null
+          inventory_qty: number | null
+          inventory_state: string | null
           invoice_id: string | null
           invoice_number: string | null
           invoice_public_url: string | null
@@ -4315,6 +4318,9 @@ export type Database = {
           external_synced_at?: string | null
           id?: string
           inspection_id: string
+          inventory_item_id?: string | null
+          inventory_qty?: number | null
+          inventory_state?: string | null
           invoice_id?: string | null
           invoice_number?: string | null
           invoice_public_url?: string | null
@@ -4371,6 +4377,9 @@ export type Database = {
           external_synced_at?: string | null
           id?: string
           inspection_id?: string
+          inventory_item_id?: string | null
+          inventory_qty?: number | null
+          inventory_state?: string | null
           invoice_id?: string | null
           invoice_number?: string | null
           invoice_public_url?: string | null
@@ -4422,6 +4431,13 @@ export type Database = {
             columns: ["inspection_id"]
             isOneToOne: false
             referencedRelation: "bicycle_inspections"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "inspection_issues_inventory_item_id_fkey"
+            columns: ["inventory_item_id"]
+            isOneToOne: false
+            referencedRelation: "parts_inventory_items"
             referencedColumns: ["id"]
           },
           {
@@ -6465,6 +6481,238 @@ export type Database = {
             columns: ["user_id"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      parts_inventory_alert_settings: {
+        Row: {
+          emails: string[]
+          kind: string
+          updated_at: string
+          updated_by: string | null
+          whatsapp_numbers: string[]
+        }
+        ComputedFields: never
+        Insert: {
+          emails?: string[]
+          kind: string
+          updated_at?: string
+          updated_by?: string | null
+          whatsapp_numbers?: string[]
+        }
+        Update: {
+          emails?: string[]
+          kind?: string
+          updated_at?: string
+          updated_by?: string | null
+          whatsapp_numbers?: string[]
+        }
+        Relationships: []
+      }
+      parts_inventory_invoices: {
+        Row: {
+          created_at: string
+          file_path: string | null
+          id: string
+          invoice_date: string | null
+          invoice_ref: string | null
+          kind: string
+          supplier: string | null
+          total: number | null
+          uploaded_by: string | null
+          uploaded_by_name: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          file_path?: string | null
+          id?: string
+          invoice_date?: string | null
+          invoice_ref?: string | null
+          kind: string
+          supplier?: string | null
+          total?: number | null
+          uploaded_by?: string | null
+          uploaded_by_name?: string | null
+        }
+        Update: {
+          created_at?: string
+          file_path?: string | null
+          id?: string
+          invoice_date?: string | null
+          invoice_ref?: string | null
+          kind?: string
+          supplier?: string | null
+          total?: number | null
+          uploaded_by?: string | null
+          uploaded_by_name?: string | null
+        }
+        Relationships: []
+      }
+      parts_inventory_items: {
+        Row: {
+          archived_at: string | null
+          brand: string | null
+          capacity_litres: number | null
+          created_at: string
+          created_by: string | null
+          id: string
+          is_bulk: boolean
+          kind: string
+          location: string | null
+          low_stock_alerted_at: string | null
+          low_stock_level: number | null
+          name: string
+          notes: string | null
+          part_number: string | null
+          quantity: number
+          reserved_qty: number
+          sell_price: number | null
+          supplier: string | null
+          unit_cost: number | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          archived_at?: string | null
+          brand?: string | null
+          capacity_litres?: number | null
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_bulk?: boolean
+          kind: string
+          location?: string | null
+          low_stock_alerted_at?: string | null
+          low_stock_level?: number | null
+          name: string
+          notes?: string | null
+          part_number?: string | null
+          quantity?: number
+          reserved_qty?: number
+          sell_price?: number | null
+          supplier?: string | null
+          unit_cost?: number | null
+          updated_at?: string
+        }
+        Update: {
+          archived_at?: string | null
+          brand?: string | null
+          capacity_litres?: number | null
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_bulk?: boolean
+          kind?: string
+          location?: string | null
+          low_stock_alerted_at?: string | null
+          low_stock_level?: number | null
+          name?: string
+          notes?: string | null
+          part_number?: string | null
+          quantity?: number
+          reserved_qty?: number
+          sell_price?: number | null
+          supplier?: string | null
+          unit_cost?: number | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      parts_inventory_movements: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          created_by_name: string | null
+          id: string
+          inspection_issue_id: string | null
+          invoice_id: string | null
+          item_id: string
+          kind: string
+          maintenance_log_id: string | null
+          movement: string
+          qty_after: number
+          qty_change: number
+          reason: string | null
+          repair_job_id: string | null
+          reserved_change: number
+          unit_cost: number | null
+          vehicle_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          id?: string
+          inspection_issue_id?: string | null
+          invoice_id?: string | null
+          item_id: string
+          kind: string
+          maintenance_log_id?: string | null
+          movement: string
+          qty_after: number
+          qty_change?: number
+          reason?: string | null
+          repair_job_id?: string | null
+          reserved_change?: number
+          unit_cost?: number | null
+          vehicle_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          created_by_name?: string | null
+          id?: string
+          inspection_issue_id?: string | null
+          invoice_id?: string | null
+          item_id?: string
+          kind?: string
+          maintenance_log_id?: string | null
+          movement?: string
+          qty_after?: number
+          qty_change?: number
+          reason?: string | null
+          repair_job_id?: string | null
+          reserved_change?: number
+          unit_cost?: number | null
+          vehicle_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "parts_inventory_movements_invoice_id_fkey"
+            columns: ["invoice_id"]
+            isOneToOne: false
+            referencedRelation: "parts_inventory_invoices"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "parts_inventory_movements_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "parts_inventory_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "parts_inventory_movements_maintenance_log_id_fkey"
+            columns: ["maintenance_log_id"]
+            isOneToOne: false
+            referencedRelation: "vehicle_maintenance_logs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "parts_inventory_movements_repair_job_id_fkey"
+            columns: ["repair_job_id"]
+            isOneToOne: false
+            referencedRelation: "fleet_repair_jobs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "parts_inventory_movements_vehicle_id_fkey"
+            columns: ["vehicle_id"]
+            isOneToOne: false
+            referencedRelation: "vehicles"
             referencedColumns: ["id"]
           },
         ]
@@ -9358,6 +9606,53 @@ export type Database = {
       }
       _label_staff_role: { Args: { _uid: string }; Returns: string }
       _normalise_postcode: { Args: { p: string }; Returns: string }
+      _parts_consume_van: {
+        Args: { p_job: string; p_lines: Json; p_log: string; p_vehicle: string }
+        Returns: number
+      }
+      _parts_move: {
+        Args: {
+          p_invoice?: string
+          p_issue?: string
+          p_item: string
+          p_job?: string
+          p_log?: string
+          p_movement: string
+          p_qty: number
+          p_reason?: string
+          p_reserved: number
+          p_unit_cost?: number
+          p_vehicle?: string
+        }
+        Returns: {
+          archived_at: string | null
+          brand: string | null
+          capacity_litres: number | null
+          created_at: string
+          created_by: string | null
+          id: string
+          is_bulk: boolean
+          kind: string
+          location: string | null
+          low_stock_alerted_at: string | null
+          low_stock_level: number | null
+          name: string
+          notes: string | null
+          part_number: string | null
+          quantity: number
+          reserved_qty: number
+          sell_price: number | null
+          supplier: string | null
+          unit_cost: number | null
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "parts_inventory_items"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       _postgis_deprecate: {
         Args: { newname: string; oldname: string; version: string }
         Returns: undefined
@@ -10187,6 +10482,31 @@ export type Database = {
       optout_inspection_upsell: { Args: { p_token: string }; Returns: Json }
       override_bay_slot: {
         Args: { p_bay: string; p_order_id: string; p_pos: number }
+        Returns: number
+      }
+      parts_can_manage: {
+        Args: { _kind: string; _uid: string }
+        Returns: boolean
+      }
+      parts_can_view: {
+        Args: { _kind: string; _uid: string }
+        Returns: boolean
+      }
+      parts_stock_adjust: {
+        Args: { p_item: string; p_new_qty: number; p_reason: string }
+        Returns: number
+      }
+      parts_stock_notify: { Args: { p_item: string }; Returns: undefined }
+      parts_stock_receive: {
+        Args: { p_invoice?: Json; p_kind: string; p_lines: Json }
+        Returns: Json
+      }
+      parts_stock_use_on_van: {
+        Args: {
+          p_lines: Json
+          p_maintenance_log_id?: string
+          p_repair_job_id?: string
+        }
         Returns: number
       }
       payroll_invoke: { Args: { p_body: Json }; Returns: undefined }

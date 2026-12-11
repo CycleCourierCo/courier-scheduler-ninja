@@ -76,6 +76,8 @@ const InspectionForm = lazy(() => import("./pages/fleet/InspectionForm"));
 const InspectionChecklists = lazy(() => import("./pages/fleet/InspectionChecklists"));
 const FleetGarages = lazy(() => import("./pages/fleet/FleetGarages"));
 const FleetRepairs = lazy(() => import("./pages/fleet/FleetRepairs"));
+const VanPartsStock = lazy(() => import("./pages/fleet/VanPartsStock"));
+const BikePartsStock = lazy(() => import("./pages/BikePartsStock"));
 const FleetCompliance = lazy(() => import("./pages/fleet/FleetCompliance"));
 const FleetLiveMap = lazy(() => import("./pages/fleet/LiveMap"));
 const FleetRouteReport = lazy(() => import("./pages/fleet/RouteReport"));
@@ -436,6 +438,8 @@ function App() {
               <Route path="/fleet/checklists" element={<ProtectedRoute><InspectionChecklists /></ProtectedRoute>} />
               <Route path="/fleet/garages" element={<ProtectedRoute><FleetGarages /></ProtectedRoute>} />
               <Route path="/fleet/repairs" element={<ProtectedRoute><FleetRepairs /></ProtectedRoute>} />
+              <Route path="/fleet/parts" element={<ProtectedRoute><VanPartsStock /></ProtectedRoute>} />
+              <Route path="/parts-stock" element={<ProtectedRoute><BikePartsStock /></ProtectedRoute>} />
               <Route path="/fleet/compliance" element={<ProtectedRoute><FleetCompliance /></ProtectedRoute>} />
               <Route path="/fleet/live" element={<ProtectedRoute><FleetLiveMap /></ProtectedRoute>} />
               <Route path="/fleet/route-report" element={<ProtectedRoute><FleetRouteReport /></ProtectedRoute>} />

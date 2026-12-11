@@ -14,7 +14,8 @@ import {
   type ServicePosition,
   type ServiceType,
 } from "@/constants/vehicleMaintenance";
-import { createLog, addOdometerReading } from "@/services/vehicleMaintenanceService";
+import { createLog, addOdometerReading, bulkLogService } from "@/services/vehicleMaintenanceService";
+import { VanPartsUsed, cleanVanPartLines, type VanPartLine } from "@/components/parts/VanPartsUsed";
 
 interface Props {
   vehicleId: string;
@@ -38,6 +39,7 @@ const LogServiceDialog = ({ vehicleId, vehicleReg, currentMileage, open, onOpenC
   const [partNumber, setPartNumber] = useState("");
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
+  const [parts, setParts] = useState<VanPartLine[]>([]);
 
   const positions =
     serviceType === "tyre" ? TYRE_POSITIONS : serviceType === "brake_pads" || serviceType === "brake_discs" ? BRAKE_POSITIONS : [];
@@ -54,6 +56,7 @@ const LogServiceDialog = ({ vehicleId, vehicleReg, currentMileage, open, onOpenC
     setModel("");
     setPartNumber("");
     setNotes("");
+    setParts([]);
   };
 
   const handleSave = async () => {
@@ -65,9 +68,14 @@ const LogServiceDialog = ({ vehicleId, vehicleReg, currentMileage, open, onOpenC
       toast.error("Please name the service");
       return;
     }
+    if (parts.some((l) => (l.item_id && !(Number(l.qty) > 0)) || (!l.item_id && l.qty))) {
+      toast.error("Choose each part and how much was used, or remove the empty line");
+      return;
+    }
+    const used = cleanVanPartLines(parts);
     setSaving(true);
     try {
-      await createLog({
+      const base = {
         vehicle_id: vehicleId,
         service_type: serviceType,
         custom_name: serviceType === "other" ? customName.trim() : null,
@@ -80,8 +88,14 @@ const LogServiceDialog = ({ vehicleId, vehicleReg, currentMileage, open, onOpenC
         model: model.trim() || null,
         part_number: partNumber.trim() || null,
         notes: notes.trim() || null,
-      });
-      if (odometerMi && Number(odometerMi) > 0) {
+      };
+      if (used.length) {
+        // One save: the service, its mileage reading, the parts coming off stock and their cost go in together or not at all.
+        await bulkLogService([{ ...base, odometer_mi: base.odometer_mi != null ? Math.round(base.odometer_mi) : null, parts: used }]);
+      } else {
+        await createLog(base);
+      }
+      if (!used.length && odometerMi && Number(odometerMi) > 0) {
         // Keep the van's odometer in step with the mileage on the service record
         await addOdometerReading({ vehicle_id: vehicleId, reading_date: serviceDate, odometer_mi: Math.round(Number(odometerMi)), note: "From service record" }).catch(() => undefined);
       }
@@ -163,6 +177,9 @@ const LogServiceDialog = ({ vehicleId, vehicleReg, currentMileage, open, onOpenC
             <div className="col-span-2">
               <Label>Part number</Label>
               <Input value={partNumber} onChange={(e) => setPartNumber(e.target.value)} />
+            </div>
+            <div className="col-span-2">
+              <VanPartsUsed lines={parts} onChange={setParts} />
             </div>
             <div className="col-span-2">
               <Label>Notes</Label>

@@ -7,6 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { toast } from "sonner";
 import { BRAKE_POSITIONS, POSITION_LABELS, SERVICE_TYPE_LABELS, TYRE_POSITIONS, type ServicePosition, type ServiceType } from "@/constants/vehicleMaintenance";
 import { bulkLogService } from "@/services/vehicleMaintenanceService";
+import { VanPartsUsed, cleanVanPartLines, type VanPartLine } from "@/components/parts/VanPartsUsed";
 
 interface Props {
   vans: { id: string; registration: string; odometer: number }[];
@@ -28,8 +29,10 @@ const BulkServiceDialog = ({ vans, open, onOpenChange, onSaved }: Props) => {
   const [notes, setNotes] = useState("");
   const [miles, setMiles] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
+  const [parts, setParts] = useState<VanPartLine[]>([]);
 
   useEffect(() => {
+    if (open) setParts([]);
     if (open) setMiles(Object.fromEntries(vans.map((v) => [v.id, String(v.odometer || "")])));
   }, [open, vans]);
 
@@ -38,9 +41,12 @@ const BulkServiceDialog = ({ vans, open, onOpenChange, onSaved }: Props) => {
   const save = async () => {
     if (positions.length && !position) return toast.error("Please choose a position");
     if (type === "other" && !customName.trim()) return toast.error("Please name the service");
+    if (parts.some((l) => (l.item_id && !(Number(l.qty) > 0)) || (!l.item_id && l.qty))) return toast.error("Choose each part and how much was used, or remove the empty line");
+    const used = cleanVanPartLines(parts);
     setSaving(true);
     try {
       const n = await bulkLogService(vans.map((v) => ({
+        ...(used.length ? { parts: used } : {}),
         vehicle_id: v.id, service_type: type, position: positions.length ? (position as ServicePosition) : null,
         custom_name: type === "other" ? customName.trim() : null, service_date: date,
         odometer_mi: miles[v.id] && Number(miles[v.id]) > 0 ? Math.round(Number(miles[v.id])) : null,
@@ -80,6 +86,7 @@ const BulkServiceDialog = ({ vans, open, onOpenChange, onSaved }: Props) => {
             <div><Label>Brand</Label><Input value={brand} onChange={(e) => setBrand(e.target.value)} /></div>
             <div><Label>Model</Label><Input value={model} onChange={(e) => setModel(e.target.value)} /></div>
             <div className="col-span-2"><Label>Notes</Label><Input value={notes} onChange={(e) => setNotes(e.target.value)} /></div>
+            <div className="col-span-2"><VanPartsUsed lines={parts} onChange={setParts} perVan /></div>
           </div>
           <div className="space-y-1">
             <Label>Mileage on each van</Label>

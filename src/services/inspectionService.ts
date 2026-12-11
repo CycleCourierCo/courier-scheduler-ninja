@@ -889,7 +889,7 @@ export const addInspectionIssue = async (
   estimatedCost: number | null,
   requestedById: string,
   requestedByName: string,
-  partInfo?: { part_name?: string | null; part_spec?: string | null; part_number?: string | null; parts_in_stock?: boolean },
+  partInfo?: { part_name?: string | null; part_spec?: string | null; part_number?: string | null; parts_in_stock?: boolean; inventory_item_id?: string | null; inventory_qty?: number | null },
   extra?: {
     bike_type?: string | null;
     repair_id?: string | null;
@@ -932,6 +932,7 @@ export const addInspectionIssue = async (
         part_name: partInfo?.part_name || null,
         part_spec: partInfo?.part_spec || null,
         part_number: partInfo?.part_number || null,
+        ...(partInfo?.inventory_item_id ? { inventory_item_id: partInfo.inventory_item_id, inventory_qty: partInfo.inventory_qty ?? 1 } : {}),
         parts_in_stock: !!partInfo?.parts_in_stock,
         parts_in_stock_at: partInfo?.parts_in_stock ? now : null,
         parts_in_stock_by_id: partInfo?.parts_in_stock ? requestedById : null,
@@ -1559,6 +1560,9 @@ export const updateInspectionIssue = async (
     part_number?: string | null;
     repair_id?: string | null;
     parts_in_stock?: boolean;
+    /** Bike parts stock: the part is held now and taken off stock by the database when the repair is completed. */
+    inventory_item_id?: string | null;
+    inventory_qty?: number | null;
   },
 
   actorId?: string,
@@ -1631,7 +1635,7 @@ export const addIssueToExistingInspection = async (
   estimatedCost: number | null,
   requestedById: string,
   requestedByName: string,
-  partInfo?: { part_name?: string | null; part_spec?: string | null; part_number?: string | null; parts_in_stock?: boolean },
+  partInfo?: { part_name?: string | null; part_spec?: string | null; part_number?: string | null; parts_in_stock?: boolean; inventory_item_id?: string | null; inventory_qty?: number | null },
   extra?: {
     repair_id?: string | null;
     parts_cost?: number | null;
@@ -1666,6 +1670,7 @@ export const addIssueToExistingInspection = async (
         part_name: partInfo?.part_name || null,
         part_spec: partInfo?.part_spec || null,
         part_number: partInfo?.part_number || null,
+        ...(partInfo?.inventory_item_id ? { inventory_item_id: partInfo.inventory_item_id, inventory_qty: partInfo.inventory_qty ?? 1 } : {}),
         parts_in_stock: !!partInfo?.parts_in_stock,
         parts_in_stock_at: partInfo?.parts_in_stock ? now : null,
         parts_in_stock_by_id: partInfo?.parts_in_stock ? requestedById : null,

@@ -81,6 +81,8 @@ export const APP_ROUTES: AppRoute[] = [
     defaultRoles: ["mechanic", ...CUSTOMERS] },
   { key: "labour-times", path: "/admin/labour-times", label: "Labour Times", section: "Workshop", icon: Wrench,
     defaultRoles: ["mechanic"] },
+  { key: "parts-stock", path: "/parts-stock", label: "Bike Parts Stock", section: "Workshop", icon: Boxes,
+    defaultRoles: ["mechanic", "project_manager", "cs_agent"] },
   { key: "mechanic-clock", path: "/mechanic-clock", label: "Mechanic Clock", section: "Workshop", icon: Clock,
     defaultRoles: ["mechanic"] },
   { key: "box-my-bike", path: "/box-my-bike", label: "Box My Bike", section: "Workshop", icon: Package2,
