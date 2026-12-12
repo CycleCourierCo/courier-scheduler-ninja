@@ -97,6 +97,11 @@ import {
 } from "@/services/inspectionService";
 import { InspectionIssue, InspectionStatus } from "@/types/inspection";
 import { hasRole, getRoles } from "@/lib/roles";
+import { StockPartPicker } from "@/components/parts/StockPartPicker";
+import { SupplierPartSearch, IssueSupplierNote, type SupplierChoice } from "@/components/parts/SupplierPartSearch";
+import { setIssueSupplierPart } from "@/services/supplierPriceService";
+import { supplierPricePatch } from "@/lib/supplierPricing";
+import { stockPartPrice, type PartItem } from "@/lib/partsInventory";
 import { toPublicFileUrl } from "@/lib/publicFileUrl";
 import { RepairPicker, type RepairPickerSelection } from "@/components/inspections/RepairPicker";
 import { BikeCategoryPicker } from "@/components/inspections/BikeCategoryPicker";
@@ -126,9 +131,32 @@ interface IssueEntry {
   partNumber: string;
   partsInStock: boolean;
   repairId: string | null;
+  inventoryItemId?: string | null;
+  inventoryQty?: number;
+  /** Supplier part (not stocked): undefined = untouched on this form, null = cleared. */
+  supplierPart?: SupplierChoice | null;
 }
 
 interface ChecklistIssue extends IssueEntry {}
+
+/** Fields a stock part fills in on an issue form: name, part number, parts price and "in stock". */
+const stockPartPatch = (item: PartItem | null, qty: number) => item
+  ? { supplierPart: null, inventoryItemId: item.id, inventoryQty: qty, partName: item.name, partNumber: item.part_number ?? "", partsInStock: true,
+      ...(item.sell_price != null ? { partsCost: String(stockPartPrice(item, qty)) } : {}) }
+  : { inventoryItemId: null, inventoryQty: 1 };
+
+/** Fields a supplier part (not stocked) fills in: name, code and the halfway customer price. It replaces any stock part. */
+const supplierPartPatch = (c: SupplierChoice | null) => c
+  ? { supplierPart: c, inventoryItemId: null, inventoryQty: 1, partName: c.name.slice(0, 200), partNumber: c.code, partsInStock: false,
+      ...supplierPricePatch(c) }
+  : { supplierPart: null };
+
+/** Record the supplier part against a saved issue. The issue is already saved, so a failure here only warns. */
+const linkSupplierPart = async (issueId: string | undefined, choice: SupplierChoice | null | undefined, isNew = false) => {
+  if (!issueId || choice === undefined || (isNew && !choice)) return;
+  try { await setIssueSupplierPart(issueId, choice?.priceId ?? null, choice?.qty ?? 1); }
+  catch (e) { toast.warning(`Issue saved, but the supplier part wasn't recorded: ${(e as Error).message}`); }
+};
 
 // PDI-style inspection sheet — grouped sections, each item rated pass/advisory/fail
 type ItemResult = 'pass' | 'advisory' | 'fail';
@@ -274,10 +302,10 @@ const BicycleInspections = () => {
   const [editingIssueId, setEditingIssueId] = useState<string | null>(null);
   // Per-issue admin edit-mode toggle so admins don't see editable controls by default
   const [adminEditingIssueIds, setAdminEditingIssueIds] = useState<Set<string>>(new Set());
-  const [editIssueDraft, setEditIssueDraft] = useState<{ description: string; partsCost: string; labourCost: string; partName: string; partSpec: string; partNumber: string; partsInStock: boolean; repairId: string | null }>({ description: "", partsCost: "", labourCost: "", partName: "", partSpec: "", partNumber: "", partsInStock: false, repairId: null });
+  const [editIssueDraft, setEditIssueDraft] = useState<{ description: string; partsCost: string; labourCost: string; partName: string; partSpec: string; partNumber: string; partsInStock: boolean; repairId: string | null; inventoryItemId?: string | null; inventoryQty?: number; supplierPart?: SupplierChoice | null }>({ description: "", partsCost: "", labourCost: "", partName: "", partSpec: "", partNumber: "", partsInStock: false, repairId: null });
   // Add-issue inline form state, keyed by inspection id
   const [addIssueForInspectionId, setAddIssueForInspectionId] = useState<string | null>(null);
-  const [newIssueDraft, setNewIssueDraft] = useState<{ description: string; cost: string; partsCost: string; labourCost: string; partName: string; partSpec: string; partNumber: string; partsInStock: boolean; repairId: string | null; payer: "customer" | "receiver" }>({ description: "", cost: "", partsCost: "", labourCost: "", partName: "", partSpec: "", partNumber: "", partsInStock: false, repairId: null, payer: "customer" });
+  const [newIssueDraft, setNewIssueDraft] = useState<{ description: string; cost: string; partsCost: string; labourCost: string; partName: string; partSpec: string; partNumber: string; partsInStock: boolean; repairId: string | null; payer: "customer" | "receiver"; inventoryItemId?: string | null; inventoryQty?: number; supplierPart?: SupplierChoice | null }>({ description: "", cost: "", partsCost: "", labourCost: "", partName: "", partSpec: "", partNumber: "", partsInStock: false, repairId: null, payer: "customer" });
 
   const [customerResponses, setCustomerResponses] = useState<Record<string, string>>({});
   const [sortBy, setSortBy] = useState<"oldest_collected" | "newest_collected" | "tracking_asc">("oldest_collected");
@@ -488,6 +516,8 @@ const BicycleInspections = () => {
               part_spec: issue.partSpec?.trim() || null,
               part_number: issue.partNumber?.trim() || null,
               parts_in_stock: !!issue.partsInStock,
+              inventory_item_id: issue.inventoryItemId ?? null,
+              inventory_qty: issue.inventoryQty ?? 1,
             },
             {
               bike_type: bikeType ?? null,
@@ -497,6 +527,7 @@ const BicycleInspections = () => {
               inspection_notes: pdiNotes ?? null,
             }
           );
+          await linkSupplierPart((result as any)?.id, issue.supplierPart, true);
           results.push(result);
         }
       }
@@ -509,7 +540,7 @@ const BicycleInspections = () => {
       toast.success("Issues recorded — awaiting admin pricing");
     },
     onError: (error) => {
-      toast.error("Failed to report issues");
+      toast.error(/stock/i.test((error as Error)?.message || "") ? (error as Error).message : "Failed to report issues");
       console.error(error);
     },
   });
@@ -538,17 +569,20 @@ const BicycleInspections = () => {
 
   // Update an existing issue (admin/mechanic during pricing)
   const updateIssueMutation = useMutation({
-    mutationFn: async ({ issueId, fields }: { issueId: string; fields: Parameters<typeof updateInspectionIssue>[1] }) => {
+    mutationFn: async ({ issueId, fields, supplierPart }: { issueId: string; fields: Parameters<typeof updateInspectionIssue>[1]; supplierPart?: SupplierChoice | null }) => {
       if (!user?.id) throw new Error("User not authenticated");
-      return updateInspectionIssue(issueId, fields, user.id, userProfile?.name || user.email || "Admin");
+      const updated = await updateInspectionIssue(issueId, fields, user.id, userProfile?.name || user.email || "Admin");
+      if (updated) await linkSupplierPart(issueId, supplierPart);
+      return updated;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["bicycle-inspections"] });
+      queryClient.invalidateQueries({ queryKey: ["issue-supplier-parts"] });
       setEditingIssueId(null);
       toast.success("Issue updated");
     },
     onError: (error) => {
-      toast.error("Failed to update issue");
+      toast.error(/stock/i.test((error as Error)?.message || "") ? (error as Error).message : "Failed to update issue");
       console.error(error);
     },
   });
@@ -651,6 +685,8 @@ const BicycleInspections = () => {
           part_spec: draft.partSpec.trim() || null,
           part_number: draft.partNumber.trim() || null,
           parts_in_stock: !!draft.partsInStock,
+          inventory_item_id: draft.inventoryItemId ?? null,
+          inventory_qty: draft.inventoryQty ?? 1,
         },
         {
           repair_id: draft.repairId,
@@ -661,6 +697,7 @@ const BicycleInspections = () => {
         }
       );
 
+      await linkSupplierPart(issue?.id, draft.supplierPart, true);
       if (billsReceiver && issue?.id) {
         try {
           const invoice = await createReceiverInspectionInvoice(issue.id);
@@ -2571,6 +2608,8 @@ const BicycleInspections = () => {
                       {canManageInspections && (issue.part_name || issue.part_spec || issue.part_number) && (
                         <div className="mt-1 text-xs text-muted-foreground space-y-0.5">
                           {issue.part_name && <p>Part: <span className="font-medium text-foreground">{issue.part_name}</span></p>}
+                          {(issue as any).inventory_item_id && <p>{(issue as any).inventory_state === 'consumed' ? 'Taken from stock' : (issue as any).inventory_state === 'reserved' ? 'From stock — held for this bike' : 'From stock — not held'}</p>}
+                          <IssueSupplierNote issueId={issue.id} issueIds={orderIssues.map((i: InspectionIssue) => i.id)} />
                           {issue.part_spec && <p>Spec: <span className="font-medium text-foreground">{issue.part_spec}</span></p>}
                           {issue.part_number && <p>Part #: <span className="font-medium text-foreground">{issue.part_number}</span></p>}
                         </div>
@@ -2698,6 +2737,8 @@ const BicycleInspections = () => {
                               partNumber: issue.part_number || "",
                               partsInStock: !!(issue as any).parts_in_stock,
                               repairId: (issue as any).repair_id ?? null,
+                              inventoryItemId: (issue as any).inventory_item_id ?? null,
+                              inventoryQty: Number((issue as any).inventory_qty) || 1,
                             });
                           }}
                         >
@@ -2805,6 +2846,15 @@ const BicycleInspections = () => {
                           />
                         </div>
                       </div>
+                      {(issue as any).inventory_state !== 'consumed' && (
+                        <StockPartPicker idPrefix={`edit-${issue.id}`} itemId={editIssueDraft.inventoryItemId ?? null} qty={editIssueDraft.inventoryQty ?? 1}
+                          heldByThis={(issue as any).inventory_state === 'reserved' ? { itemId: (issue as any).inventory_item_id, qty: Number((issue as any).inventory_qty) || 0 } : undefined}
+                          onChange={(item, qty) => setEditIssueDraft(prev => ({ ...prev, ...stockPartPatch(item, qty) }))} />
+                      )}
+                      {(issue as any).inventory_state !== 'consumed' && (
+                        <SupplierPartSearch idPrefix={`edit-${issue.id}`} issueId={issue.id} value={editIssueDraft.supplierPart}
+                          onChange={(c) => setEditIssueDraft(prev => ({ ...prev, ...supplierPartPatch(c) }))} />
+                      )}
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 min-w-0">
                         <div className="min-w-0">
                           <Label className="text-xs">Part name</Label>
@@ -2860,7 +2910,10 @@ const BicycleInspections = () => {
                                  part_number: editIssueDraft.partNumber.trim() || null,
                                  parts_in_stock: editIssueDraft.partsInStock,
                                  repair_id: editIssueDraft.repairId,
+                                 inventory_item_id: editIssueDraft.inventoryItemId ?? null,
+                                 inventory_qty: editIssueDraft.inventoryItemId ? (editIssueDraft.inventoryQty ?? 1) : null,
                               },
+                              supplierPart: editIssueDraft.supplierPart,
 
                             });
                           }}
@@ -3255,6 +3308,10 @@ const BicycleInspections = () => {
                     </div>
                   </div>
 
+                  <StockPartPicker idPrefix="new-issue" itemId={newIssueDraft.inventoryItemId ?? null} qty={newIssueDraft.inventoryQty ?? 1}
+                    onChange={(item, qty) => setNewIssueDraft(prev => ({ ...prev, ...stockPartPatch(item, qty) }))} />
+                  <SupplierPartSearch idPrefix="new-issue" value={newIssueDraft.supplierPart}
+                    onChange={(c) => setNewIssueDraft(prev => ({ ...prev, ...supplierPartPatch(c) }))} />
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 min-w-0">
                     <div className="min-w-0">
                       <Label className="text-xs">Part name</Label>
@@ -4360,6 +4417,10 @@ const BicycleInspections = () => {
                                 <p className="text-[10px] uppercase tracking-wide text-muted-foreground">
                                   Part details (mechanic/admin only)
                                 </p>
+                                <StockPartPicker idPrefix={`chk-${item.id}-${idx}`} itemId={issue.inventoryItemId ?? null} qty={issue.inventoryQty ?? 1}
+                                  onChange={(part, qty) => patchChecklistIssue(item.id, idx, stockPartPatch(part, qty))} />
+                                <SupplierPartSearch idPrefix={`chk-${item.id}-${idx}`} value={issue.supplierPart}
+                                  onChange={(c) => patchChecklistIssue(item.id, idx, supplierPartPatch(c))} />
                                 <Input
                                   placeholder="Part name"
                                   value={issue.partName}

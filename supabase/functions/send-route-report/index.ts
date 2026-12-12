@@ -26,9 +26,9 @@ interface StopResult {
   breakDuration?: number;
   breakType?: 'lunch' | 'stop';
   results: {
-    whatsapp: { success: boolean; error?: string };
-    shipday: { success: boolean; error?: string };
-    email: { success: boolean; error?: string };
+    whatsapp: { success: boolean; skipped?: boolean; error?: string };
+    shipday: { success: boolean; skipped?: boolean; error?: string };
+    email: { success: boolean; skipped?: boolean; error?: string };
   };
 }
 
@@ -48,11 +48,16 @@ interface RouteReportRequest {
     shipdayFailed: number;
     emailSuccess: number;
     emailFailed: number;
+    shipdaySkipped?: number;
+    emailSkipped?: number;
+    /** SendZen's reason and request references when WhatsApp sends were refused. */
+    whatsappError?: string | null;
+    whatsappRequestIds?: string[];
   };
 }
 
-function getStatusIcon(success: boolean): string {
-  return success ? '✅' : '❌';
+function getStatusIcon(result: { success: boolean; skipped?: boolean }): string {
+  return result.success ? '✅' : result.skipped ? '➖' : '❌';
 }
 
 function getTypeLabel(type: 'pickup' | 'delivery' | 'break'): string {
@@ -122,7 +127,7 @@ function buildEmailHTML(data: RouteReportRequest): string {
             ${s.trackingNumber ? `<span style="font-size: 10px; color: #6b7280;"> 📦 ${esc(s.trackingNumber)}</span>` : ''}
             <br>${bikeList(s)}
           </div>`).join('');
-    const status = group.map(s => `${getStatusIcon(s.results.whatsapp.success)}${getStatusIcon(s.results.shipday.success)}${getStatusIcon(s.results.email.success)}`).join('<br>');
+    const status = group.map(s => `${getStatusIcon(s.results.whatsapp)}${getStatusIcon(s.results.shipday)}${getStatusIcon(s.results.email)}`).join('<br>');
     return `
       <tr style="border-bottom: 1px solid #e5e7eb; vertical-align: top;">
         <td style="padding: 12px 8px; text-align: center; font-weight: bold; color: #374151;">${seq}</td>
@@ -214,8 +219,16 @@ function buildEmailHTML(data: RouteReportRequest): string {
 
   <!-- Status Legend -->
   <div style="background: #f9fafb; padding: 12px 20px; font-size: 11px; color: #6b7280; border-top: 1px solid #e5e7eb;">
-    <strong>Status Legend:</strong> WA = WhatsApp | SD = Shipday | EM = Email
+    <strong>Status Legend:</strong> WA = WhatsApp | SD = Shipday | EM = Email, in that order, each shown on its own result.
+    ✅ done | ❌ failed | ➖ nothing to send (no email address, or the job is not in Shipday yet)
   </div>
+  ${data.summary.whatsappFailed > 0 ? `
+  <div style="background: #fef2f2; border-top: 1px solid #fecaca; padding: 12px 20px; font-size: 13px; color: #991b1b;">
+    <strong>WhatsApp was refused by SendZen${data.summary.whatsappError ? `: ${esc(String(data.summary.whatsappError).slice(0, 200))}` : ''}</strong><br>
+    ${Array.isArray(data.summary.whatsappRequestIds) && data.summary.whatsappRequestIds.length
+      ? `SendZen request ID${data.summary.whatsappRequestIds.length > 1 ? 's' : ''}: <span style="font-family: monospace;">${data.summary.whatsappRequestIds.slice(0, 40).map((id) => esc(String(id).slice(0, 120))).join(', ')}</span>`
+      : 'SendZen gave no request ID for these sends.'}
+  </div>` : ''}
 
   <!-- Notification Summary -->
   <div style="background: white; padding: 20px; border-top: 1px solid #e5e7eb;">
@@ -233,6 +246,7 @@ function buildEmailHTML(data: RouteReportRequest): string {
         <div style="font-size: 20px; font-weight: bold;">
           <span style="color: #3b82f6;">${data.summary.shipdaySuccess} updated</span>
           ${data.summary.shipdayFailed > 0 ? `<span style="color: #ef4444; margin-left: 8px;">${data.summary.shipdayFailed} failed</span>` : ''}
+          ${Number(data.summary.shipdaySkipped) > 0 ? `<span style="color: #6b7280; margin-left: 8px; font-size: 13px;">${Number(data.summary.shipdaySkipped)} not in Shipday</span>` : ''}
         </div>
       </div>
       <div style="background: #fdf4ff; border: 1px solid #e9d5ff; padding: 16px; border-radius: 8px;">
@@ -240,6 +254,7 @@ function buildEmailHTML(data: RouteReportRequest): string {
         <div style="font-size: 20px; font-weight: bold;">
           <span style="color: #8b5cf6;">${data.summary.emailSuccess} sent</span>
           ${data.summary.emailFailed > 0 ? `<span style="color: #ef4444; margin-left: 8px;">${data.summary.emailFailed} failed</span>` : ''}
+          ${Number(data.summary.emailSkipped) > 0 ? `<span style="color: #6b7280; margin-left: 8px; font-size: 13px;">${Number(data.summary.emailSkipped)} no address</span>` : ''}
         </div>
       </div>
     </div>

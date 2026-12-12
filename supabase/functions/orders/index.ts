@@ -6,6 +6,7 @@ import { isIomRoute } from '../_shared/iomRoutes.ts'
 import { buildFerryPartnerEmail } from '../_shared/ferryPartnerEmail.ts'
 import { trackedFetch } from "../_shared/integrationLog.ts";
 import { resolveApiCaller, apiAuthErrorResponse } from "../_shared/apiAuth.ts";
+import { readPartExchange, buildReturnLeg, returnOrderNumber } from "../_shared/partExchange.ts";
 
 
 // Bike type numeric ID mapping
@@ -367,6 +368,20 @@ const handleRequest = async (req: Request, ctx: { userId: string | null }) => {
         )
       }
 
+      // Part exchange: a traded-in bike in `part_exchange` books the return leg as well.
+      const partExchange = readPartExchange(body, BIKE_TYPE_BY_ID)
+      if (partExchange.error || (partExchange.bike && isBoxMyBike)) {
+        return new Response(
+          JSON.stringify({
+            error: partExchange.error || 'part_exchange cannot be combined with isBoxMyBike',
+            code: 'VALIDATION_ERROR',
+          }),
+          { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        )
+      }
+      const partExchangeBike = partExchange.bike ?? null
+      const returnOrderFields = 'id, tracking_number, status, created_at, customer_order_number, sender, receiver, bike_brand, bike_model, bike_type, bike_value, bikes, bike_quantity, delivery_instructions'
+
       // Idempotency: if customer_order_number provided, return existing order on retry
       const customerOrderNumber = body.customerOrderNumber || body.customer_order_number || null
       if (customerOrderNumber) {
@@ -378,8 +393,21 @@ const handleRequest = async (req: Request, ctx: { userId: string | null }) => {
           .maybeSingle()
         if (existing) {
           console.log('Idempotent hit for customer_order_number:', customerOrderNumber, '-> order', existing.id)
+          // A part exchange made earlier is returned with its return leg, never booked twice.
+          let existingReturn: unknown = null
+          if (existing.is_bike_swap) {
+            const { data: returnLeg } = await supabase
+              .from('orders')
+              .select(returnOrderFields)
+              .eq('user_id', userId)
+              .eq('customer_order_number', returnOrderNumber(customerOrderNumber))
+              .order('created_at', { ascending: true })
+              .limit(1)
+              .maybeSingle()
+            existingReturn = returnLeg || null
+          }
           return new Response(
-            JSON.stringify({ ...existing, idempotent: true }),
+            JSON.stringify({ ...existing, return_order: existingReturn, idempotent: true }),
             { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
           )
         }
@@ -410,6 +438,26 @@ const handleRequest = async (req: Request, ctx: { userId: string | null }) => {
 
       const trackingNumber = trackingData.trackingNumber
 
+      // The return leg runs receiver -> sender, so it gets its own tracking number before anything is saved.
+      let returnTrackingNumber: string | null = null
+      if (partExchangeBike) {
+        const { data: returnTracking, error: returnTrackingError } = await supabase.functions.invoke('generate-tracking-numbers', {
+          body: {
+            generateSingle: true,
+            senderName: body.receiver.name || 'Unknown',
+            receiverZipCode: body.sender.address?.zipCode || body.sender.address?.postal_code || body.sender.address?.postcode || body.sender.postcode || body.sender.postal_code || '00'
+          }
+        })
+        if (returnTrackingError || !returnTracking?.trackingNumber || returnTracking.trackingNumber === trackingNumber) {
+          console.error('Failed to generate return tracking number:', returnTrackingError)
+          return new Response(
+            JSON.stringify({ error: 'Failed to generate tracking number', code: 'TRACKING_GENERATION_FAILED' }),
+            { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          )
+        }
+        returnTrackingNumber = returnTracking.trackingNumber
+      }
+
       // Northern Ireland is detected automatically from BOTH ends so that
       // API/Shopify orders behave exactly like web orders:
       //  - outbound (receiver in NI): enters the Foam My Bike pipeline
@@ -430,7 +478,7 @@ const handleRequest = async (req: Request, ctx: { userId: string | null }) => {
         bike_value: bikeValue,
         bikes: bikesArray,
         bike_quantity: body.bikeQuantity || body.bike_quantity || 1,
-        is_bike_swap: body.isBikeSwap || body.is_bike_swap || false,
+        is_bike_swap: Boolean(partExchangeBike) || body.isBikeSwap || body.is_bike_swap || false,
         is_ebay_order: body.isEbayOrder || body.is_ebay_order || false,
         collection_code: body.collectionCode || body.collection_code || null,
         needs_payment_on_collection: body.needsPaymentOnCollection || body.needs_payment_on_collection || false,
@@ -460,11 +508,46 @@ const handleRequest = async (req: Request, ctx: { userId: string | null }) => {
         created_via_api: true
       }
 
-      const { data: order, error: orderError } = await supabase
+      // Return leg of a part exchange: same account, contacts swapped, traded-in bike.
+      const returnNiDirection = partExchangeBike ? resolveNiDirection(body.receiver, body.sender) : null
+      const returnFerryRegion = partExchangeBike ? resolveFerryRegion(body.receiver, body.sender) : null
+      const returnData = partExchangeBike && returnTrackingNumber
+        ? {
+            ...orderData,
+            ...buildReturnLeg({
+              sender: body.sender,
+              receiver: body.receiver,
+              bike: partExchangeBike,
+              customerOrderNumber,
+              outboundTrackingNumber: trackingNumber,
+              senderNotes: orderData.sender_notes,
+              receiverNotes: orderData.receiver_notes,
+            }),
+            is_box_my_bike: false,
+            box_my_bike_status: null,
+            box_buyer: null,
+            is_northern_ireland: returnNiDirection !== null,
+            ferry_region: returnFerryRegion,
+            ni_direction: returnNiDirection,
+            iom_route: null,
+            foam_status: returnNiDirection === 'outbound' ? 'pending_collection' : null,
+            foam_pending_collection_at: returnNiDirection === 'outbound' ? niTimestamp : null,
+            tracking_number: returnTrackingNumber,
+          }
+        : null
+
+      // Both legs go in as one insert, so a part exchange is never left with only one of them.
+      const { data: insertedOrders, error: insertError } = await supabase
         .from('orders')
-        .insert([orderData])
+        .insert(returnData ? [orderData, returnData] : [orderData])
         .select()
-        .single()
+
+      const order = (insertedOrders || []).find((o: any) => o.tracking_number === trackingNumber)
+      const returnOrder = returnData
+        ? (insertedOrders || []).find((o: any) => o.tracking_number === returnTrackingNumber) || null
+        : null
+      const orderError = insertError
+        || (!order || (returnData && !returnOrder) ? { message: 'Order was not saved' } : null)
 
       if (orderError) {
         console.error('Order creation failed:', orderError)
@@ -517,6 +600,12 @@ const handleRequest = async (req: Request, ctx: { userId: string | null }) => {
               .from('orders')
               .update({ sender: updatedSender, receiver: updatedReceiver })
               .eq('id', order.id)
+            if (returnOrder) {
+              await supabase
+                .from('orders')
+                .update({ sender: updatedReceiver, receiver: updatedSender })
+                .eq('id', returnOrder.id)
+            }
             // keep local body in sync for downstream contact upserts
             body.sender = updatedSender
             body.receiver = updatedReceiver
@@ -584,6 +673,12 @@ const handleRequest = async (req: Request, ctx: { userId: string | null }) => {
               .from('orders')
               .update({ sender_contact_id: senderContactId, receiver_contact_id: receiverContactId })
               .eq('id', order.id)
+            if (returnOrder) {
+              await supabase
+                .from('orders')
+                .update({ sender_contact_id: receiverContactId, receiver_contact_id: senderContactId })
+                .eq('id', returnOrder.id)
+            }
           }
         } catch (contactError) {
           console.error('Error upserting contacts:', contactError)
@@ -613,7 +708,8 @@ const handleRequest = async (req: Request, ctx: { userId: string | null }) => {
               <p>Your order has been successfully created. Here are the details:</p>
               <div style="background-color: #f7f7f7; padding: 15px; border-radius: 5px; margin: 20px 0;">
                 <p><strong>Bicycle:</strong> ${`${bikeBrand} ${bikeModel}`.trim()}</p>
-                <p><strong>Tracking Number:</strong> ${order.tracking_number}</p>
+                <p><strong>Tracking Number:</strong> ${order.tracking_number}</p>${returnOrder ? `
+                <p><strong>Part exchange return:</strong> ${escapeEmailHtml(`${returnOrder.bike_brand} ${returnOrder.bike_model}`.trim())} — ${returnOrder.tracking_number}</p>` : ''}
               </div>
               <p>We will send further emails to arrange a collection date and delivery with the sender and receiver.</p>
               <div style="text-align: center; margin: 30px 0;">
@@ -757,19 +853,29 @@ The Cycle Courier Co. Team`
           // Outbound Northern Ireland: the ferry partner needs the NI-side details to
           // book their leg. Inbound jobs are booked in once the NI customer has chosen
           // their collection day (sent from the availability flow instead).
-          if (isNorthernIreland && niDirection === 'outbound') {
+          // A part-exchange return leg heading to Northern Ireland / Isle of Man is booked in the same way.
+          const ferryLegs = [
+            { o: order, sender: body.sender, receiver: body.receiver, brand: bikeBrand, model: bikeModel,
+              quantity: body.bikeQuantity || body.bike_quantity || 1, direction: niDirection, region: ferryRegion },
+            ...(returnOrder && partExchangeBike
+              ? [{ o: returnOrder, sender: body.receiver, receiver: body.sender, brand: partExchangeBike.brand,
+                   model: partExchangeBike.model, quantity: 1, direction: returnNiDirection, region: returnFerryRegion }]
+              : []),
+          ]
+          for (const leg of ferryLegs) {
+            if (leg.direction !== 'outbound') continue
             const ferryEmail = buildFerryPartnerEmail({
-              orderId: order.id,
-              ni_partner_token: order.ni_partner_token,
-              sender: body.sender,
-              receiver: body.receiver,
-              tracking_number: order.tracking_number,
-              bike_brand: bikeBrand,
-              bike_model: bikeModel,
-              bike_quantity: body.bikeQuantity || body.bike_quantity || 1,
-              ni_direction: niDirection,
+              orderId: leg.o.id,
+              ni_partner_token: leg.o.ni_partner_token,
+              sender: leg.sender,
+              receiver: leg.receiver,
+              tracking_number: leg.o.tracking_number,
+              bike_brand: leg.brand,
+              bike_model: leg.model,
+              bike_quantity: leg.quantity,
+              ni_direction: leg.direction,
               is_northern_ireland: true,
-              ferry_region: ferryRegion,
+              ferry_region: leg.region,
             })
             const { error: ferryError } = await supabase.functions.invoke('send-email', {
               body: {
@@ -787,7 +893,7 @@ The Cycle Courier Co. Team`
               await supabase
                 .from('orders')
                 .update({ ferry_partner_notified_at: new Date().toISOString() })
-                .eq('id', order.id)
+                .eq('id', leg.o.id)
             }
           }
         } catch (emailError) {
@@ -826,7 +932,26 @@ The Cycle Courier Co. Team`
           collection_code: order.collection_code,
           needs_payment_on_collection: order.needs_payment_on_collection,
           needs_inspection: order.needs_inspection,
-          delivery_instructions: order.delivery_instructions
+          delivery_instructions: order.delivery_instructions,
+          // The part-exchange return leg (receiver back to sender), or null when none was booked.
+          return_order: returnOrder
+            ? {
+                id: returnOrder.id,
+                tracking_number: returnOrder.tracking_number,
+                status: returnOrder.status,
+                created_at: returnOrder.created_at,
+                customer_order_number: returnOrder.customer_order_number,
+                sender: returnOrder.sender,
+                receiver: returnOrder.receiver,
+                bike_brand: returnOrder.bike_brand,
+                bike_model: returnOrder.bike_model,
+                bike_type: returnOrder.bike_type,
+                bike_value: returnOrder.bike_value,
+                bikes: returnOrder.bikes,
+                bike_quantity: returnOrder.bike_quantity,
+                delivery_instructions: returnOrder.delivery_instructions,
+              }
+            : null
         }),
         { 
           status: 201, 

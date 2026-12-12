@@ -162,6 +162,7 @@ const FleetDashboard = () => {
             <Button size="sm" variant="outline" asChild><Link to="/fleet/live">Live map</Link></Button>
             <Button size="sm" variant="outline" asChild><Link to="/fleet/compliance">Compliance</Link></Button>
             <Button size="sm" variant="outline" asChild><Link to="/fleet/repairs">Repairs</Link></Button>
+            <Button size="sm" variant="outline" asChild><Link to="/fleet/parts">Parts stock</Link></Button>
             <AddVehicleDialog onCreated={reload} />
           </div>
         </div>

@@ -12,7 +12,7 @@ import {
 } from "../_shared/northernIreland.ts";
 import { requireOpsAuth, createAuthErrorResponse } from "../_shared/auth.ts";
 import { mirrorWhatsAppOutbound } from "../_shared/csMirror.ts";
-import { trackResend, trackedFetch } from "../_shared/integrationLog.ts";
+import { trackResend, trackedFetch, providerRequestId } from "../_shared/integrationLog.ts";
 import { sendSms, fitSms } from "../_shared/divergentSms.ts";
 
 const corsHeaders = {
@@ -53,7 +53,7 @@ interface RelatedJob {
 
 interface SendZenRequest {
   orderId: string;
-  type: "collection_timeslots" | "delivery_timeslot" | "grouped_timeslot" | "review";
+  type: "collection_timeslots" | "delivery_timeslot" | "grouped_timeslot" | "review" | "connection_check";
   recipientType: "sender" | "receiver";
   deliveryTime?: string; // "HH:MM"
   collectionJobList?: string;
@@ -61,7 +61,12 @@ interface SendZenRequest {
   relatedJobs?: RelatedJob[];
   /** Alternate (work) address / neighbour details chosen for these stops */
   addressOverrides?: AddressOverride[];
+  /** Wait for the email and Shipday outcome and return each channel's own result. */
+  waitForChannels?: boolean;
 }
+
+type ShipdayJobResult = { orderId: string; jobType: JobType; status: string };
+type EmailResult = { status: "sent" | "skipped" | "failed"; reason?: string };
 
 interface AddressOverride {
   orderId: string;
@@ -189,11 +194,11 @@ async function updateShipday(
   relatedJobs: RelatedJob[] | undefined,
   supabase: any,
   addressOverrides?: AddressOverride[],
-) {
+): Promise<ShipdayJobResult[] | null> {
   console.log("--- Starting Shipday operation ---");
 
   const shipdayApiKey = Deno.env.get("SHIPDAY_API_KEY");
-  if (!shipdayApiKey) { console.error("Shipday API key not configured"); return; }
+  if (!shipdayApiKey) { console.error("Shipday API key not configured"); return null; }
 
   const primaryJobType = determinePrimaryJobType(recipientType);
   const jobsToUpdate: Array<{ orderRecord: any; jobType: JobType; isPrimary: boolean }> = [
@@ -382,6 +387,7 @@ async function updateShipday(
 
   console.log("Shipday operation results:", shipdayResults);
   console.log("Shipday operation result:", shipdayResults.some((r) => r.status === "success") ? "SUCCESS" : "FAILED");
+  return shipdayResults.map((r) => ({ orderId: String(r.orderId), jobType: r.jobType, status: String(r.status) }));
 }
 
 // ---- Background: Send Email via Resend ----
@@ -395,19 +401,19 @@ async function sendEmail(
   collectionJobList: string | undefined,
   deliveryJobList: string | undefined,
   niDeliveryOrders?: any[],
-) {
+): Promise<EmailResult> {
   const resendApiKey = Deno.env.get("RESEND_API_KEY");
-  if (!resendApiKey) { console.error("Resend API key not configured"); return; }
-  if (!contact?.email) { console.log("No email for recipient, skipping"); return; }
+  if (!resendApiKey) { console.error("Resend API key not configured"); return { status: "failed", reason: "not_configured" }; }
+  if (!contact?.email) { console.log("No email for recipient, skipping"); return { status: "skipped", reason: "no_email" }; }
 
   const resend = trackResend(new Resend(resendApiKey), "timeslot email");
 
   if (type === "review") {
     // No email for review messages
-    return;
+    return { status: "skipped", reason: "not_needed" };
   }
 
-  if (!deliveryTime || !scheduledDate) { console.log("Missing time/date for email"); return; }
+  if (!deliveryTime || !scheduledDate) { console.log("Missing time/date for email"); return { status: "failed", reason: "missing_time" }; }
 
   const formattedDate = formatDateForTemplate(scheduledDate);
   const startTime = deliveryTime;
@@ -538,6 +544,14 @@ async function sendEmail(
         { name: "order_id", value: String(order?.id ?? "") },
       ],
     });
+    const emailError = (emailData as any)?.error;
+    if (emailError) {
+      console.error("Email send rejected:", emailError?.name || "resend_error");
+      return { status: "failed", reason: String(emailError?.name || "rejected").slice(0, 60) };
+    }
+    if ((emailData as any)?.data?.id === "skipped-by-email-centre") {
+      return { status: "skipped", reason: "switched_off" };
+    }
     console.log("Email sent successfully:", JSON.stringify(emailData));
 
     // Log initial "sent" event so the UI badge appears immediately,
@@ -571,8 +585,10 @@ async function sendEmail(
         console.error("Failed to log sendzen timeslot sent event:", logErr);
       }
     }
+    return { status: "sent" };
   } catch (e: any) {
     console.error("Email send error:", e?.message);
+    return { status: "failed", reason: "send_error" };
   }
 }
 
@@ -596,6 +612,7 @@ serve(async (req: Request): Promise<Response> => {
       deliveryJobList,
       relatedJobs,
       addressOverrides,
+      waitForChannels,
     }: SendZenRequest = await req.json();
 
     console.log(`SendZen request: type=${type}, orderId=${orderId}, recipientType=${recipientType}`);
@@ -605,6 +622,30 @@ serve(async (req: Request): Promise<Response> => {
       return new Response(
         JSON.stringify({ error: "SendZen API key not configured" }),
         { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    // Connection check: posts an empty message to SendZen. Nothing can be delivered
+    // (there is no recipient), but the answer shows whether the key is accepted and
+    // carries SendZen's request reference for their support team.
+    if (type === "connection_check") {
+      const res = await trackedFetch("whatsapp", "connection check", "https://api.sendzen.io/v1/messages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${sendzenApiKey}` },
+        body: "{}",
+      });
+      const ref = providerRequestId(res);
+      const text = (await res.text()).slice(0, 300);
+      return new Response(
+        JSON.stringify({
+          keyAccepted: res.status !== 401 && res.status !== 403,
+          status: res.status,
+          requestId: ref?.id ?? null,
+          requestIdHeader: ref?.header ?? null,
+          response: text,
+          checkedAt: new Date().toISOString(),
+        }),
+        { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
 
@@ -766,6 +807,8 @@ serve(async (req: Request): Promise<Response> => {
     // Send WhatsApp synchronously so we get a real success/failure signal
     let sendzenSuccess = false;
     let sendzenResponseText = "";
+    let sendzenStatus: number | null = null;
+    let sendzenRef: { header: string; id: string } | null = null;
     try {
       const sendzenRes = await trackedFetch("whatsapp", "send template", "https://api.sendzen.io/v1/messages", {
         method: "POST",
@@ -777,7 +820,9 @@ serve(async (req: Request): Promise<Response> => {
       });
       sendzenResponseText = await sendzenRes.text();
       sendzenSuccess = sendzenRes.ok;
-      console.log("SendZen send complete:", sendzenRes.status, sendzenResponseText);
+      sendzenStatus = sendzenRes.status;
+      sendzenRef = providerRequestId(sendzenRes);
+      console.log("SendZen send complete:", sendzenRes.status, sendzenResponseText, sendzenRef ? `${sendzenRef.header}=${sendzenRef.id}` : "no request id header");
     } catch (err: any) {
       console.error("SendZen send failed:", err?.message);
       sendzenResponseText = err?.message || "fetch error";
@@ -786,7 +831,7 @@ serve(async (req: Request): Promise<Response> => {
     const mirrorText = type === "review"
       ? `[Automated: review request] Hi ${contact.name || "Customer"}, how did we do? Please leave us a review.`
       : `[Automated: ${type.replace(/_/g, " ")}] ${scheduledDate ? formatDateForTemplate(scheduledDate) : ""}${deliveryTime ? ` ${deliveryTime}–${calculateEndTime(deliveryTime)}` : ""}${order.tracking_number ? ` · ${order.tracking_number}` : ""}`.trim();
-    await mirrorWhatsAppOutbound(supabase, { phone, text: mirrorText, ok: sendzenSuccess, respText: sendzenResponseText, orderId, name: contact.name || null });
+    await mirrorWhatsAppOutbound(supabase, { phone, text: mirrorText, ok: sendzenSuccess, respText: sendzenSuccess || !sendzenRef ? sendzenResponseText : `${sendzenResponseText.slice(0, 200)} (request id ${sendzenRef.id})`, orderId, name: contact.name || null });
 
     // For grouped stops, fetch the other delivery-leg orders so the email can
     // list every final destination (NI ferry hand-off carries multiple bikes).
@@ -828,27 +873,48 @@ serve(async (req: Request): Promise<Response> => {
       });
     };
 
-    // Run Shipday + Email + SMS in the background (not user-facing)
-    EdgeRuntime.waitUntil(
-      Promise.allSettled([
-        // Shipday update (skip for review)
-        type !== "review" && deliveryTime
-          ? updateShipday(order, recipientType, deliveryTime, relatedJobs, supabase, addressOverrides)
-          : Promise.resolve(),
+    // Shipday, email and SMS each run whatever WhatsApp did: one channel failing
+    // must never stop, or be reported as, another.
+    const shipdayRun: Promise<ShipdayJobResult[] | null> = type !== "review" && deliveryTime
+      ? updateShipday(order, recipientType, deliveryTime, relatedJobs, supabase, addressOverrides)
+      : Promise.resolve([]);
+    const emailRun: Promise<EmailResult> = type !== "review"
+      ? sendEmail(order, contact, recipientType, type, deliveryTime, scheduledDate, collectionJobList, deliveryJobList, relatedDeliveryOrders)
+      : Promise.resolve({ status: "skipped", reason: "not_needed" });
 
-        // Email via Resend (skip for review)
-        type !== "review"
-          ? sendEmail(order, contact, recipientType, type, deliveryTime, scheduledDate, collectionJobList, deliveryJobList, relatedDeliveryOrders)
-          : Promise.resolve(),
+    const whatsapp = {
+      success: sendzenSuccess,
+      status: sendzenStatus,
+      requestId: sendzenRef?.id ?? null,
+      requestIdHeader: sendzenRef?.header ?? null,
+      error: sendzenSuccess ? null : sendzenResponseText.slice(0, 200),
+    };
 
-        sendTimeslotSms(),
-      ]).then((results) => {
-        console.log("Background operations complete:", results.map(r => r.status));
-      })
-    );
+    let channels: Record<string, unknown> | undefined;
+    if (waitForChannels) {
+      // The caller wants the real outcome of each channel (route send report).
+      EdgeRuntime.waitUntil(sendTimeslotSms().catch(() => {}));
+      const [shipdaySettled, emailSettled] = await Promise.allSettled([shipdayRun, emailRun]);
+      const shipdayJobs = shipdaySettled.status === "fulfilled" ? shipdaySettled.value : null;
+      channels = {
+        email: emailSettled.status === "fulfilled" ? emailSettled.value : { status: "failed", reason: "send_error" },
+        shipday: { configured: shipdayJobs !== null, jobs: shipdayJobs ?? [] },
+      };
+    } else {
+      EdgeRuntime.waitUntil(
+        Promise.allSettled([shipdayRun, emailRun, sendTimeslotSms()]).then((results) => {
+          console.log("Background operations complete:", results.map(r => r.status));
+        })
+      );
+    }
 
     return new Response(
-      JSON.stringify({ success: sendzenSuccess, data: { status: sendzenSuccess ? "sent" : "failed", sendzenResponse: sendzenResponseText } }),
+      JSON.stringify({
+        success: sendzenSuccess,
+        data: { status: sendzenSuccess ? "sent" : "failed", sendzenResponse: sendzenResponseText },
+        whatsapp,
+        ...(channels ? { channels } : {}),
+      }),
       { status: sendzenSuccess ? 200 : 502, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   } catch (error: any) {
