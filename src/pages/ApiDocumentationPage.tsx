@@ -441,7 +441,7 @@ Idempotency-Key: unique_request_id (optional)`}
                     <div><strong>needsPaymentOnCollection:</strong> <em>(optional)</em> Whether payment is required on collection</div>
                     <div><strong>paymentCollectionPhone:</strong> <em>(optional)</em> Phone number for payment collection</div>
                     <div><strong>isBikeSwap:</strong> <em>(optional)</em> Flags the order as a bike exchange/swap. On its own it does not book a return leg — send <code>part_exchange</code> for that.</div>
-                    <div><strong>part_exchange:</strong> <em>(optional)</em> The bike being traded in, as <code>{`{ "brand": "...", "model": "...", "type_id": 2, "value": 450 }`}</code>. Brand, model and a type (<code>type_id</code> 1-17 or <code>type</code> name) are required; value is optional. We create a second, linked order that brings this bike back from the receiver to the sender, with its own tracking number, returned as <code>return_order</code>. Its order reference is your <code>customerOrderNumber</code> with <code>-RETURN</code> added. Sets <code>isBikeSwap</code> automatically; cannot be combined with <code>isBoxMyBike</code>.</div>
+                    <div><strong>part_exchange:</strong> <em>(optional)</em> The bike being traded in, as <code>{`{ "brand": "...", "model": "...", "type_id": 2, "value": 450 }`}</code>. Brand, model and a type (<code>type_id</code> 1-17 or <code>type</code> name) are required; value is optional. Books a linked return leg — see <a href="#part-exchange" className="underline">Create a Part Exchange</a> below.</div>
                     <div><strong>isEbayOrder:</strong> <em>(optional)</em> Whether this is an eBay order</div>
                     <div><strong>collectionCode:</strong> <em>(optional)</em> eBay collection code or similar reference</div>
                     <div><strong>needsInspection:</strong> <em>(optional)</em> Whether the bicycle requires inspection before delivery</div>
@@ -507,8 +507,76 @@ Idempotency-Key: unique_request_id (optional)`}
                   </pre>
                 </div>
 
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card id="part-exchange">
+            <CardHeader>
+              <CardTitle>Create a Part Exchange (Bike Swap)</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-4">
+                <div className="flex items-center gap-2">
+                  <Badge variant="secondary">POST</Badge>
+                  <code className="text-sm">/orders</code>
+                </div>
+                <p className="text-sm text-muted-foreground">
+                  A part exchange is the same Create Order request with one extra object, <code>part_exchange</code>, describing the bike being traded in. One request books two linked orders: the delivery from sender to receiver, and a return leg that brings the traded-in bike back from the receiver to the sender.
+                </p>
+
                 <div>
-                  <h4 className="font-semibold mb-2">Part exchange response</h4>
+                  <h4 className="font-semibold mb-2">Request Body</h4>
+                  <pre className="bg-muted p-4 rounded text-sm whitespace-pre-wrap break-words leading-relaxed">
+                  {`{
+  "sender": { ... same as Create Order ... },
+  "receiver": { ... same as Create Order ... },
+  "bikeQuantity": 1,
+  "bikes": [
+    {
+      "brand": "Trek",
+      "model": "Domane AL 2",
+      "type_id": 2,
+      "value": 1200
+    }
+  ],
+  "customerOrderNumber": "ORD-12345",
+  "part_exchange": {
+    "brand": "Giant",
+    "model": "Defy 3",
+    "type_id": 2,
+    "value": 450
+  }
+}`}
+                  </pre>
+                </div>
+
+                <div>
+                  <h4 className="font-semibold mb-2">part_exchange fields</h4>
+                  <div className="space-y-2 text-sm">
+                    <div><strong>part_exchange.brand:</strong> <em>(required)</em> Brand of the traded-in bike</div>
+                    <div><strong>part_exchange.model:</strong> <em>(required)</em> Model of the traded-in bike</div>
+                    <div><strong>part_exchange.type_id:</strong> <em>(required unless type is sent)</em> Numeric bike type ID (1-17, see reference table below; takes precedence over type)</div>
+                    <div><strong>part_exchange.type:</strong> <em>(required unless type_id is sent)</em> String bike type name (e.g. "Non-Electric - Road Bike")</div>
+                    <div><strong>part_exchange.value:</strong> <em>(optional)</em> Estimated value of the traded-in bike in £</div>
+                  </div>
+                </div>
+
+                <div>
+                  <h4 className="font-semibold mb-2">How it behaves</h4>
+                  <ul className="list-disc pl-5 space-y-1 text-sm">
+                    <li>Sending <code>part_exchange</code> sets <code>isBikeSwap</code> to true for you.</li>
+                    <li><code>isBikeSwap: true</code> without <code>part_exchange</code> only flags the order — no return leg is booked.</li>
+                    <li>The return leg has its own tracking number, and its order reference is your <code>customerOrderNumber</code> with <code>-RETURN</code> added (e.g. <code>ORD-12345-RETURN</code>).</li>
+                    <li>Both orders are saved together, so you never get one without the other.</li>
+                    <li>Retrying with the same <code>customerOrderNumber</code> returns the original order and its <code>return_order</code> instead of booking again.</li>
+                    <li>A missing brand, model or type returns <code>400 VALIDATION_ERROR</code> and nothing is booked.</li>
+                    <li><code>part_exchange</code> cannot be combined with <code>isBoxMyBike</code>.</li>
+                  </ul>
+                </div>
+
+                <div>
+                  <h4 className="font-semibold mb-2">Success Response (201 Created)</h4>
                   <p className="text-sm text-muted-foreground mb-2">
                     When <code>part_exchange</code> is sent, <code>return_order</code> holds the return leg. Both orders are saved together, and a retry with the same <code>customerOrderNumber</code> returns them again instead of booking twice.
                   </p>
