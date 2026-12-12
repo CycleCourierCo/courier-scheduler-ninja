@@ -440,7 +440,8 @@ Idempotency-Key: unique_request_id (optional)`}
                     <div><strong>customerOrderNumber:</strong> <em>(optional)</em> Your internal order reference (stored but not returned in response)</div>
                     <div><strong>needsPaymentOnCollection:</strong> <em>(optional)</em> Whether payment is required on collection</div>
                     <div><strong>paymentCollectionPhone:</strong> <em>(optional)</em> Phone number for payment collection</div>
-                    <div><strong>isBikeSwap:</strong> <em>(optional)</em> Whether this is a bike exchange/swap</div>
+                    <div><strong>isBikeSwap:</strong> <em>(optional)</em> Flags the order as a bike exchange/swap. On its own it does not book a return leg — send <code>part_exchange</code> for that.</div>
+                    <div><strong>part_exchange:</strong> <em>(optional)</em> The bike being traded in, as <code>{`{ "brand": "...", "model": "...", "type_id": 2, "value": 450 }`}</code>. Brand, model and a type (<code>type_id</code> 1-17 or <code>type</code> name) are required; value is optional. We create a second, linked order that brings this bike back from the receiver to the sender, with its own tracking number, returned as <code>return_order</code>. Its order reference is your <code>customerOrderNumber</code> with <code>-RETURN</code> added. Sets <code>isBikeSwap</code> automatically; cannot be combined with <code>isBoxMyBike</code>.</div>
                     <div><strong>isEbayOrder:</strong> <em>(optional)</em> Whether this is an eBay order</div>
                     <div><strong>collectionCode:</strong> <em>(optional)</em> eBay collection code or similar reference</div>
                     <div><strong>needsInspection:</strong> <em>(optional)</em> Whether the bicycle requires inspection before delivery</div>
@@ -500,7 +501,38 @@ Idempotency-Key: unique_request_id (optional)`}
   "collection_code": "EBAY123456",
   "needs_payment_on_collection": false,
   "needs_inspection": true,
-  "delivery_instructions": "Please ring doorbell and wait"
+  "delivery_instructions": "Please ring doorbell and wait",
+  "return_order": null
+}`}
+                  </pre>
+                </div>
+
+                <div>
+                  <h4 className="font-semibold mb-2">Part exchange response</h4>
+                  <p className="text-sm text-muted-foreground mb-2">
+                    When <code>part_exchange</code> is sent, <code>return_order</code> holds the return leg. Both orders are saved together, and a retry with the same <code>customerOrderNumber</code> returns them again instead of booking twice.
+                  </p>
+                  <pre className="bg-muted p-4 rounded text-sm whitespace-pre-wrap break-words leading-relaxed">
+                  {`{
+  "id": "ord_1234567890",
+  "tracking_number": "CC-TR-ABC123",
+  "is_bike_swap": true,
+  ...
+  "return_order": {
+    "id": "ord_1234567891",
+    "tracking_number": "CC-TR-DEF456",
+    "status": "created",
+    "created_at": "2024-01-15T10:30:00.000Z",
+    "customer_order_number": "ORD-12345-RETURN",
+    "sender": { ... the original receiver ... },
+    "receiver": { ... the original sender ... },
+    "bike_brand": "Giant",
+    "bike_model": "Defy 3",
+    "bike_type": "Non-Electric - Road Bike",
+    "bike_value": 450,
+    "bike_quantity": 1,
+    "delivery_instructions": "Part exchange return for order CC-TR-ABC123"
+  }
 }`}
                   </pre>
                 </div>

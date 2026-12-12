@@ -155,6 +155,66 @@ address fields you send for that side are ignored.
 The other side of the job (the dealer/workshop) is supplied exactly as in the full example above.
 Returns `400 CUSTOMER_ADDRESS_MISSING` if the customer has no usable address on file.
 
+**Part exchange (bike swap)**:
+
+To book a part exchange, add a `part_exchange` object describing the bike being traded in. We then
+create two linked orders in one request: the outbound delivery (sender → receiver) and a return leg
+(receiver → sender) carrying the traded-in bike, with its own tracking number.
+
+```json
+{
+  "sender": { "...": "as above" },
+  "receiver": { "...": "as above" },
+  "bikes": [{ "brand": "Trek", "model": "Domane AL 2", "type_id": 2, "value": 1200 }],
+  "customer_order_number": "ORD-12345",
+  "part_exchange": {
+    "brand": "Giant",
+    "model": "Defy 3",
+    "type_id": 2,
+    "value": 450
+  }
+}
+```
+
+| Field | Required | Notes |
+|-------|----------|-------|
+| `part_exchange.brand` | Yes | Brand of the traded-in bike |
+| `part_exchange.model` | Yes | Model of the traded-in bike |
+| `part_exchange.type_id` or `part_exchange.type` | Yes | Numeric ID (1-17) or type name; the ID wins if both are sent |
+| `part_exchange.value` | No | Estimated value in £ |
+
+- Sending `part_exchange` sets `is_bike_swap` to `true` automatically.
+- `is_bike_swap: true` on its own only flags the order; **no return leg is created without `part_exchange`**.
+- The return leg's `customer_order_number` is yours with `-RETURN` added (e.g. `ORD-12345-RETURN`).
+- Both orders are saved together — you never get one without the other.
+- The response gains a `return_order` object (`null` for ordinary orders). Retrying with the same
+  `customer_order_number` returns the original order and its `return_order` rather than booking again.
+- `part_exchange` cannot be combined with `isBoxMyBike`.
+
+```json
+{
+  "id": "a3ae471c-4a93-44cd-b664-4db4aeeec70c",
+  "tracking_number": "CCC754773995458CHRCH6",
+  "is_bike_swap": true,
+  "...": "other order fields as below",
+  "return_order": {
+    "id": "5d0c0f0e-7a0b-4f0c-9c55-2f1f5f0d6c11",
+    "tracking_number": "CCC754773995459JANSW1",
+    "status": "created",
+    "created_at": "2025-01-15T10:30:00Z",
+    "customer_order_number": "ORD-12345-RETURN",
+    "sender": { "...": "the original receiver" },
+    "receiver": { "...": "the original sender" },
+    "bike_brand": "Giant",
+    "bike_model": "Defy 3",
+    "bike_type": "Non-Electric - Road Bike",
+    "bike_value": 450,
+    "bike_quantity": 1,
+    "delivery_instructions": "Part exchange return for order CCC754773995458CHRCH6"
+  }
+}
+```
+
 **Response** (201 Created):
 ```json
 {
@@ -203,7 +263,8 @@ Returns `400 CUSTOMER_ADDRESS_MISSING` if the customer has no usable address on 
   "collection_code": null,
   "needs_payment_on_collection": false,
   "needs_inspection": false,
-  "delivery_instructions": "Leave with concierge if not home"
+  "delivery_instructions": "Leave with concierge if not home",
+  "return_order": null
 }
 ```
 
