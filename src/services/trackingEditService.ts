@@ -55,3 +55,19 @@ export async function editTrackingStep(
   if (gone) await supabase.storage.from(TRACKING_PHOTO_BUCKET).remove([gone]);
   return data;
 }
+
+/** Changes a collected booking to collection failed and returns its new tracking. */
+export async function markCollectionFailed(
+  orderId: string,
+  step: Pick<EditableStep, "index" | "timestamp"> | null,
+  reason: string,
+): Promise<unknown> {
+  const { data, error } = await (supabase as any).rpc("cs_mark_collection_failed", {
+    p_order_id: orderId,
+    p_index: step?.index ?? null,
+    p_timestamp: step?.timestamp ?? null,
+    p_reason: reason.trim() || null,
+  });
+  if (error) throw new Error(error.message || "The collection could not be changed to failed");
+  return data;
+}

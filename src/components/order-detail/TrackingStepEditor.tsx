@@ -1,6 +1,6 @@
 import React, { useRef, useState } from "react";
 import { format, isValid, parseISO } from "date-fns";
-import { ImagePlus, Loader2, Pencil, RefreshCw, Trash2 } from "lucide-react";
+import { AlertCircle, ImagePlus, Loader2, Pencil, RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -14,10 +14,15 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import type { Order } from "@/types/order";
 import { toPublicFileUrl } from "@/lib/publicFileUrl";
-import { editableSteps, MAX_STEP_PHOTOS, type EditableStep, type TrackingEditAction } from "@/lib/trackingEdit";
-import { editTrackingStep, uploadTrackingPhoto } from "@/services/trackingEditService";
+import {
+  canChangeToFailed, canMarkFailedWithoutStep, DEFAULT_FAILED_COLLECTION_REASON, editableSteps,
+  MAX_FAILED_REASON_LENGTH, MAX_STEP_PHOTOS, type EditableStep, type TrackingEditAction,
+} from "@/lib/trackingEdit";
+import { editTrackingStep, markCollectionFailed, uploadTrackingPhoto } from "@/services/trackingEditService";
 
 interface Props {
   order: Order;
@@ -39,13 +44,44 @@ const TrackingStepEditor: React.FC<Props> = ({ order, onUpdate }) => {
   const [events, setEvents] = useState<unknown>(order.trackingEvents);
   const [busy, setBusy] = useState<string | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
+  /** The collected step being changed to failed; null step = booking marked collected with no step. */
+  const [failing, setFailing] = useState<{ step: EditableStep | null } | null>(null);
+  const [reason, setReason] = useState(DEFAULT_FAILED_COLLECTION_REASON);
+  const [changed, setChanged] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const fileTarget = useRef<{ step: EditableStep; replace?: string } | null>(null);
 
   const steps = editableSteps(events);
+  // Once changed here, the booking is no longer collected, whatever the page still holds.
+  const collectionState = changed ? { ...order, orderCollected: false, status: "sender_availability_pending" } : order;
+  const showMarkFailed = canMarkFailedWithoutStep(steps, collectionState);
+
+  const startFailing = (step: EditableStep | null) => {
+    setReason(DEFAULT_FAILED_COLLECTION_REASON);
+    setFailing({ step });
+  };
+
+  const confirmFailed = async () => {
+    const target = failing;
+    setFailing(null);
+    if (!target) return;
+    const key = target.step ? `${target.step.index}:failed` : "failed";
+    setBusy(key);
+    try {
+      setEvents(await markCollectionFailed(order.id, target.step, reason));
+      setChanged(true);
+      toast.success("Changed to collection failed. The booking is waiting for new dates.");
+      onUpdate();
+    } catch (e) {
+      toast.error((e as Error).message, { duration: Infinity, closeButton: true });
+    } finally {
+      setBusy(null);
+    }
+  };
 
   const openDialog = () => {
     setEvents(order.trackingEvents);
+    setChanged(false);
     setOpen(true);
   };
 
@@ -120,12 +156,24 @@ const TrackingStepEditor: React.FC<Props> = ({ order, onUpdate }) => {
           <DialogHeader>
             <DialogTitle>Edit tracking</DialogTitle>
             <DialogDescription>
-              Remove a wrong step, or remove, change or add its pictures. Customers see the change straight away, and
+              Remove a wrong step, change a collection to failed, or remove, change or add its pictures. Customers see the change straight away, and
               every change is noted on the booking.
             </DialogDescription>
           </DialogHeader>
 
           <input ref={fileInput} type="file" accept="image/*" className="sr-only" tabIndex={-1} aria-hidden onChange={onFile} />
+
+          {showMarkFailed && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-muted p-3">
+              <p className="min-w-0 flex-1 text-sm">
+                This booking is marked as collected. If the bike was not collected, change it to failed.
+              </p>
+              <Button variant="outline" size="sm" className="gap-1 text-destructive" disabled={!!busy} onClick={() => startFailing(null)}>
+                {busy === "failed" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <AlertCircle className="h-3.5 w-3.5" />}
+                Change to failed
+              </Button>
+            </div>
+          )}
 
           {steps.length === 0 ? (
             <p className="rounded-md border bg-muted p-4 text-sm text-muted-foreground">
@@ -141,6 +189,20 @@ const TrackingStepEditor: React.FC<Props> = ({ order, onUpdate }) => {
                       <p className="data-text text-xs text-muted-foreground">{when(step.timestamp)}</p>
                       {step.description && <p className="break-words text-sm">{step.description}</p>}
                     </div>
+                    <div className="flex flex-wrap justify-end gap-2">
+                    {canChangeToFailed(step, collectionState) && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="gap-1 text-destructive"
+                        disabled={!!busy}
+                        aria-label={`Change to failed ${label(step)}`}
+                        onClick={() => startFailing(step)}
+                      >
+                        {busy === `${step.index}:failed` ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <AlertCircle className="h-3.5 w-3.5" />}
+                        Change to failed
+                      </Button>
+                    )}
                     <Button
                       variant="outline"
                       size="sm"
@@ -152,6 +214,7 @@ const TrackingStepEditor: React.FC<Props> = ({ order, onUpdate }) => {
                       {busy === `${step.index}:step` ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
                       Remove step
                     </Button>
+                    </div>
                   </div>
 
                   <p className="mb-2 mt-3 text-sm font-medium">Pictures</p>
@@ -246,6 +309,33 @@ const TrackingStepEditor: React.FC<Props> = ({ order, onUpdate }) => {
           <AlertDialogFooter>
             <AlertDialogCancel>Keep it</AlertDialogCancel>
             <AlertDialogAction onClick={confirm}>Remove</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={!!failing} onOpenChange={(o) => !o && setFailing(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Change this collection to failed?</AlertDialogTitle>
+            <AlertDialogDescription>
+              The tracking will show "Collection failed"{failing?.step ? " in place of this step, keeping its pictures" : ""}. The
+              booking goes back to waiting for dates, its collection date and driver job are cleared, and any bay or van
+              place is released. Nothing is sent to the customer.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <div className="space-y-2">
+            <Label htmlFor="failed-reason">Reason shown on the tracking</Label>
+            <Textarea
+              id="failed-reason"
+              value={reason}
+              maxLength={MAX_FAILED_REASON_LENGTH}
+              rows={2}
+              onChange={(e) => setReason(e.target.value)}
+            />
+          </div>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep as collected</AlertDialogCancel>
+            <AlertDialogAction onClick={confirmFailed}>Change to failed</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
