@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { canEditTracking, editableSteps, ownTrackingPhotoPath } from "./trackingEdit";
+import {
+  canChangeToFailed, canEditTracking, canMarkFailedWithoutStep, collectionChangeBlocked, editableSteps,
+  ownTrackingPhotoPath, statusAfterFailedCollection,
+} from "./trackingEdit";
 
 describe("canEditTracking", () => {
   it("allows customer service and admins", () => {
@@ -45,5 +48,37 @@ describe("ownTrackingPhotoPath", () => {
   });
   it("leaves driver-app pictures alone", () => {
     expect(ownTrackingPhotoPath("https://s3.us-west-2.amazonaws.com/bucket/1.jpg")).toBeNull();
+  });
+});
+
+describe("changing a collection to failed", () => {
+  const collected = { event: "ORDER_COMPLETED", leg: "pickup" as const };
+  const open = { status: "collected", orderCollected: true, orderDelivered: false };
+
+  it("is offered only on the Bike collected step", () => {
+    expect(canChangeToFailed(collected, open)).toBe(true);
+    expect(canChangeToFailed({ event: "ORDER_COMPLETED", leg: "delivery" }, open)).toBe(false);
+    expect(canChangeToFailed({ event: "ORDER_ONTHEWAY", leg: "pickup" }, open)).toBe(false);
+    expect(canChangeToFailed({ event: "ORDER_FAILED", leg: "pickup" }, open)).toBe(false);
+  });
+  it("is refused once the booking is delivered, cancelled or boxed", () => {
+    expect(canChangeToFailed(collected, { ...open, status: "delivered" })).toBe(false);
+    expect(canChangeToFailed(collected, { ...open, orderDelivered: true })).toBe(false);
+    expect(canChangeToFailed(collected, { ...open, status: "delivered_to_ferry" })).toBe(false);
+    expect(canChangeToFailed(collected, { ...open, status: "boxed_awaiting_label" })).toBe(false);
+    expect(collectionChangeBlocked({ status: "cancelled" })).toBe("This booking is cancelled.");
+    expect(collectionChangeBlocked(open)).toBeNull();
+  });
+  it("offers a way back for a collected booking with no Bike collected step", () => {
+    expect(canMarkFailedWithoutStep([], open)).toBe(true);
+    expect(canMarkFailedWithoutStep([{ event: "ORDER_POD_UPLOAD", leg: "pickup" }], open)).toBe(true);
+    expect(canMarkFailedWithoutStep([collected], open)).toBe(false);
+    expect(canMarkFailedWithoutStep([], { status: "sender_availability_pending", orderCollected: false })).toBe(false);
+  });
+  it("sends the booking back to waiting for dates, like a driver-reported failure", () => {
+    expect(statusAfterFailedCollection(null, null)).toBe("sender_availability_pending");
+    expect(statusAfterFailedCollection([], ["2026-12-20"])).toBe("sender_availability_pending");
+    expect(statusAfterFailedCollection(["2026-12-18"], [])).toBe("receiver_availability_pending");
+    expect(statusAfterFailedCollection(["2026-12-18"], ["2026-12-20"])).toBe("scheduled_dates_pending");
   });
 });

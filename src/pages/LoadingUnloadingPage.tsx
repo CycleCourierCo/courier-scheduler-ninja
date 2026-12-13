@@ -39,7 +39,7 @@ import { DEPOT_LOCATION, DEPOT_PROXIMITY_THRESHOLD_METERS } from "@/constants/de
 import { calculateDistanceInMeters } from "@/utils/locationUtils";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useStorageBays } from "@/hooks/useStorageBays";
-import { hasBeenCollected, hasBeenDelivered } from "@/utils/depotPresence";
+import { hasBeenCollected, hasBeenDelivered, hasUnresolvedCollectionFailure } from "@/utils/depotPresence";
 import { uuid } from "@/lib/uuid";
 
 
@@ -723,6 +723,8 @@ const LoadingUnloadingPage = () => {
   // Get bikes needing loading for selected date
   const getBikesNeedingLoading = (date: Date) => {
     return orders.filter(order => {
+      // A scheduled delivery must not pull an unsuccessful pickup into a loading list.
+      if (!hasBeenCollected(order) && (order.status === 'sender_availability_pending' || hasUnresolvedCollectionFailure(order))) return false;
       const scheduledDelivery = order.scheduledDeliveryDate;
       const scheduledPickup = order.scheduledPickupDate;
       

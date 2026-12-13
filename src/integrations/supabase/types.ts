@@ -10226,6 +10226,15 @@ export type Database = {
         }
         Returns: Json
       }
+      cs_mark_collection_failed: {
+        Args: {
+          p_index?: number
+          p_order_id: string
+          p_reason?: string
+          p_timestamp?: string
+        }
+        Returns: Json
+      }
       cs_pick_queue_assignee: { Args: { p_queue_id: string }; Returns: string }
       cs_update_order_bikes: {
         Args: { p_bikes: Json; p_order_id: string }
