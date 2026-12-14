@@ -7,7 +7,7 @@ const must = (r: { data: any; error: any }): any => { if (r.error) throw new Err
 
 export interface PartsSupplier {
   id: string; kind: PartKind; name: string; account_code: string | null;
-  trade_includes_vat: boolean; srp_includes_vat: boolean; column_map: ColumnMap | null;
+  trade_includes_vat: boolean; srp_includes_vat: boolean; column_map: ColumnMap | null; price_column_map: ColumnMap | null;
   last_import_at: string | null; last_import_file: string | null; last_import_rows: number | null;
 }
 export const suppliersKey = (kind: PartKind) => ["parts-suppliers", kind] as const;
@@ -38,11 +38,11 @@ export async function searchSupplierParts(s: SupplierSearch): Promise<{ rows: Su
   };
 }
 
-export interface ImportCounts { staged: number; new: number; changed: number; delisted: number; current: number; expected?: number }
+export interface ImportCounts { staged: number; new: number; changed: number; delisted: number; current: number; expected?: number; price_only?: boolean; matched?: number; unmatched?: number }
 const CHUNK = 1000;
 /** Send the file's rows to the holding area. Nothing in the live list changes until finishImport. */
-export async function stageImport(supplierId: string, fileName: string, map: ColumnMap, rows: PriceListRow[], onProgress?: (sent: number) => void): Promise<{ importId: string; counts: ImportCounts }> {
-  const importId: string = must(await db.rpc("parts_supplier_import_start", { p_supplier: supplierId, p_file_name: fileName, p_column_map: map, p_expected_rows: rows.length }));
+export async function stageImport(supplierId: string, fileName: string, map: ColumnMap, rows: PriceListRow[], onProgress?: (sent: number) => void, priceOnly = false): Promise<{ importId: string; counts: ImportCounts }> {
+  const importId: string = must(await db.rpc("parts_supplier_import_start", { p_supplier: supplierId, p_file_name: fileName, p_column_map: map, p_expected_rows: rows.length, p_price_only: priceOnly }));
   try {
     for (let i = 0; i < rows.length; i += CHUNK) {
       must(await db.rpc("parts_supplier_import_rows", { p_import: importId, p_rows: rows.slice(i, i + CHUNK) }));
@@ -61,7 +61,7 @@ export async function cancelImport(importId: string) {
   await db.rpc("parts_supplier_import_cancel", { p_import: importId });
 }
 
-export interface SupplierImport { id: string; file_name: string | null; source: string; row_count: number | null; new_count: number | null; changed_count: number | null; delisted_count: number | null; created_by_name: string | null; finished_at: string | null }
+export interface SupplierImport { id: string; file_name: string | null; source: string; price_only: boolean; row_count: number | null; new_count: number | null; changed_count: number | null; delisted_count: number | null; created_by_name: string | null; finished_at: string | null }
 export async function listImports(supplierId: string): Promise<SupplierImport[]> {
   return must(await db.from("parts_supplier_imports").select("*").eq("supplier_id", supplierId).eq("status", "done").order("finished_at", { ascending: false }).limit(20)) ?? [];
 }

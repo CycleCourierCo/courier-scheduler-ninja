@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { catalogueFirst, columnMapFits, customerPrice, guessColumns, joinPriceFiles, looksTruncated, nearest99p, parseCsv, priceProblem, readPriceList, supplierPricePatch } from "./supplierPricing";
+import { catalogueFirst, columnMapFits, customerPrice, guessColumns, isPriceOnlyFile, joinPriceFiles, priceListFields, priceOnlyMap, looksTruncated, nearest99p, parseCsv, priceProblem, readPriceList, supplierPricePatch } from "./supplierPricing";
 
 const VAT = { trade_includes_vat: false, srp_includes_vat: true };
 const HEADERS = ["ProductCode", "Name", "CurrencyCode", "BarCode", "SRP", "BoxQuantity", "VATNotes", "QuantityBreak1", "Price1", "QuantityBreak2", "Price2", "QuantityBreak3", "Price3", "QuantityBreak4", "Price4"];
@@ -110,5 +110,30 @@ describe("a supplier who sends the catalogue and our prices as two files", () =>
   });
   it("refuses two files with no codes in common", () => {
     expect(() => joinPriceFiles(catalogue, parseCsv("Code,Trade\nZZZ,1.00\n"))).toThrow(/No part codes match/);
+  });
+});
+
+describe("prices-only file (codes and prices, no part names)", () => {
+  const file = parseCsv('Code,RRP,Trade,"Your Price"\n10-CG-RD700,399.00,250.00,230.00\nTL-VALVE,34.99,22.49,\n,5.00,2.00,1.00\n');
+  it("is recognised by having codes and trade prices but no names", () => {
+    expect(isPriceOnlyFile(file[0])).toBe(true);
+    expect(isPriceOnlyFile(HEADERS)).toBe(false);
+    expect(isPriceOnlyFile(["Code", "RRP"])).toBe(false);
+  });
+  it("asks only for part code, trade price and retail price", () => {
+    expect(priceListFields(true).map((f) => f.field)).toEqual(["product_code", "trade_price", "srp"]);
+    expect(priceOnlyMap({ product_code: "Code", name: "Oops", trade_price: "Your Price", vat_notes: "V" })).toEqual({ product_code: "Code", trade_price: "Your Price" });
+  });
+  it("reads prices without names, taking trade from Your Price", () => {
+    const map = priceOnlyMap(guessColumns(file[0]));
+    expect(map).toEqual({ product_code: "Code", trade_price: "Your Price", srp: "RRP" });
+    expect(columnMapFits(map, file[0], true)).toBe(true);
+    expect(columnMapFits(map, file[0])).toBe(false);
+    const { rows, skipped } = readPriceList(file, map, true);
+    expect(rows).toEqual([expect.objectContaining({ product_code: "10-CG-RD700", name: "", trade_price: 230, srp: 399 })]);
+    expect(skipped.map((s) => s.reason)).toEqual(["TL-VALVE: no trade price", "No part code"]);
+  });
+  it("still refuses a nameless row in a full price list", () => {
+    expect(readPriceList(file, guessColumns(file[0])).rows).toEqual([]);
   });
 });

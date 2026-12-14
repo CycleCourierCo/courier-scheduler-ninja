@@ -85,9 +85,20 @@ export function guessColumns(headers: string[]): ColumnMap {
   return map;
 }
 
+/** A prices-only update reads just these: the saved part keeps its name, barcode and VAT marker. */
+const PRICE_ONLY_FIELDS: PriceListField[] = ["product_code", "trade_price", "srp"];
+export const priceListFields = (priceOnly = false) => (priceOnly ? PRICE_LIST_FIELDS.filter((f) => PRICE_ONLY_FIELDS.includes(f.field)) : PRICE_LIST_FIELDS);
+/** Only the columns a prices-only update reads, so a stray guess can never rename a part. */
+export const priceOnlyMap = (map: ColumnMap): ColumnMap => Object.fromEntries(PRICE_ONLY_FIELDS.filter((f) => map[f]).map((f) => [f, map[f]]));
+/** A file with part codes and trade prices but no part names can only update the prices of parts already saved. */
+export function isPriceOnlyFile(headers: string[]): boolean {
+  const g = guessColumns(headers);
+  return !!g.product_code && !!g.trade_price && !g.name && !g.name_extra;
+}
+
 /** A remembered column choice only applies while the file still has those columns. */
-export const columnMapFits = (map: ColumnMap | null | undefined, headers: string[]) =>
-  !!map && PRICE_LIST_FIELDS.every(({ field, required }) => (map[field] ? headers.includes(map[field] as string) : !required));
+export const columnMapFits = (map: ColumnMap | null | undefined, headers: string[], priceOnly = false) =>
+  !!map && priceListFields(priceOnly).every(({ field, required }) => (map[field] ? headers.includes(map[field] as string) : !required));
 
 /** Read CSV text into rows of cells: quoted cells, doubled quotes, commas and line breaks inside quotes. */
 export function parseCsv(text: string): string[][] {
@@ -135,8 +146,8 @@ export interface PriceListRow {
 }
 export interface SkippedRow { line: number; reason: string }
 
-/** Turn the file's rows into price rows. Anything unreadable is listed, never guessed. A repeated code keeps its last row. */
-export function readPriceList(table: string[][], map: ColumnMap): { rows: PriceListRow[]; skipped: SkippedRow[] } {
+/** Turn the file's rows into price rows. Anything unreadable is listed, never guessed. A repeated code keeps its last row. A prices-only file needs no names. */
+export function readPriceList(table: string[][], map: ColumnMap, priceOnly = false): { rows: PriceListRow[]; skipped: SkippedRow[] } {
   const [headers = [], ...body] = table;
   const col = (field: PriceListField) => (map[field] ? headers.indexOf(map[field] as string) : -1);
   const ix = { code: col("product_code"), name: col("name"), extra: col("name_extra"), barcode: col("barcode"), srp: col("srp"), trade: col("trade_price"), vat: col("vat_notes") };
@@ -154,7 +165,7 @@ export function readPriceList(table: string[][], map: ColumnMap): { rows: PriceL
     const name = base && extra && !base.toLowerCase().includes(extra.toLowerCase()) ? `${base} — ${extra}` : base || extra;
     if (!code) return void skipped.push({ line, reason: "No part code" });
     if (code.length > 100) return void skipped.push({ line, reason: "Part code too long" });
-    if (!name) return void skipped.push({ line, reason: `${code}: no name` });
+    if (!name && !priceOnly) return void skipped.push({ line, reason: `${code}: no name` });
     const trade = money(cells[ix.trade]);
     if (trade == null || Number.isNaN(trade)) return void skipped.push({ line, reason: `${code}: no trade price` });
     const srp = ix.srp >= 0 ? money(cells[ix.srp]) : null;

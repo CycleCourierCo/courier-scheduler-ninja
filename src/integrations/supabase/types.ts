@@ -6846,6 +6846,7 @@ export type Database = {
           finished_at: string | null
           id: string
           new_count: number | null
+          price_only: boolean
           row_count: number | null
           source: string
           status: string
@@ -6865,6 +6866,7 @@ export type Database = {
           finished_at?: string | null
           id?: string
           new_count?: number | null
+          price_only?: boolean
           row_count?: number | null
           source?: string
           status?: string
@@ -6883,6 +6885,7 @@ export type Database = {
           finished_at?: string | null
           id?: string
           new_count?: number | null
+          price_only?: boolean
           row_count?: number | null
           source?: string
           status?: string
@@ -6969,6 +6972,7 @@ export type Database = {
           last_import_file: string | null
           last_import_rows: number | null
           name: string
+          price_column_map: Json | null
           srp_includes_vat: boolean
           trade_includes_vat: boolean
           updated_at: string
@@ -6986,6 +6990,7 @@ export type Database = {
           last_import_file?: string | null
           last_import_rows?: number | null
           name: string
+          price_column_map?: Json | null
           srp_includes_vat?: boolean
           trade_includes_vat?: boolean
           updated_at?: string
@@ -7002,6 +7007,7 @@ export type Database = {
           last_import_file?: string | null
           last_import_rows?: number | null
           name?: string
+          price_column_map?: Json | null
           srp_includes_vat?: boolean
           trade_includes_vat?: boolean
           updated_at?: string
@@ -9958,6 +9964,7 @@ export type Database = {
           finished_at: string | null
           id: string
           new_count: number | null
+          price_only: boolean
           row_count: number | null
           source: string
           status: string
@@ -10878,6 +10885,7 @@ export type Database = {
           p_column_map: Json
           p_expected_rows: number
           p_file_name: string
+          p_price_only?: boolean
           p_supplier: string
         }
         Returns: string

@@ -154,7 +154,9 @@ export default function SupplierPriceLists() {
                   : <ul className="mt-2 divide-y divide-border text-muted-foreground">
                       {historyQ.data?.length ? historyQ.data.map((i) => <li key={i.id} className="py-2">
                         <span className="font-medium text-foreground">{i.file_name}</span>{i.finished_at && ` · ${when(i.finished_at)}`}
-                        <span className="block text-xs">{i.row_count?.toLocaleString("en-GB")} parts · {i.new_count} new · {i.changed_count} prices changed · {i.delisted_count} no longer listed{i.created_by_name && ` · ${i.created_by_name}`}</span>
+                        <span className="block text-xs">{i.price_only
+                          ? `Prices only · ${i.row_count?.toLocaleString("en-GB")} parts matched · ${i.changed_count} prices changed`
+                          : `${i.row_count?.toLocaleString("en-GB")} parts · ${i.new_count} new · ${i.changed_count} prices changed · ${i.delisted_count} no longer listed`}{i.created_by_name && ` · ${i.created_by_name}`}</span>
                       </li>) : <li className="py-2">No files uploaded yet.</li>}
                     </ul>}
               </details>
