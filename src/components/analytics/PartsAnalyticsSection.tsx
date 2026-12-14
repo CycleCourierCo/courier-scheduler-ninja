@@ -22,7 +22,7 @@ const RANGES = [{ key: "4", label: "4 weeks" }, { key: "12", label: "12 weeks" }
 
 const gbp = (n: number | null | undefined) => (n == null ? "—" : `£${n.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
 const num = (n: number | null | undefined, dp = 0) => (n == null ? "—" : n.toLocaleString("en-GB", { minimumFractionDigits: dp, maximumFractionDigits: dp }));
-const days = (n: number | null | undefined) => (n == null ? "—" : n < 1 ? "Under a day" : `${num(n, n < 10 ? 1 : 0)} days`);
+const days = (n: number | null | undefined) => (n == null ? "—" : n < 1 ? "Under a day" : `${n.toLocaleString("en-GB", { maximumFractionDigits: n < 10 ? 1 : 0 })} days`);
 const pct = (n: number | null | undefined) => (n == null ? "—" : `${num(n, 1)}%`);
 const day = (iso: string | null | undefined) => (iso ? format(new Date(iso), "dd MMM yy") : "—");
 
@@ -232,7 +232,7 @@ export default function PartsAnalyticsSection() {
           <div className="grid grid-cols-2 gap-2 sm:gap-4 lg:grid-cols-4">
             {v.ageing.map((b) => (
               <div key={b.label} className="rounded-md border border-border p-3">
-                <p className="text-xs text-muted-foreground">On the shelf {b.label}</p>
+                <p className="text-xs text-muted-foreground">On the shelf {b.label.toLowerCase()}</p>
                 <p className="data-text text-lg">{num(b.qty)} parts</p>
                 <p className="text-xs text-muted-foreground">{gbp(b.value)}</p>
               </div>
