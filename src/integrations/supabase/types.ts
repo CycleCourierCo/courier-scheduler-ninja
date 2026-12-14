@@ -6097,6 +6097,7 @@ export type Database = {
           collection_code: string | null
           collection_confirmation_sent_at: string | null
           collection_driver_name: string | null
+          collection_driver_shipday_id: string | null
           created_at: string
           created_via_api: boolean
           current_site_id: string | null
@@ -6104,6 +6105,7 @@ export type Database = {
           delivery_confirmation_sent_at: string | null
           delivery_date: Json | null
           delivery_driver_name: string | null
+          delivery_driver_shipday_id: string | null
           delivery_instructions: string | null
           delivery_timeslot: string | null
           destination_region: string | null
@@ -6250,6 +6252,7 @@ export type Database = {
           collection_code?: string | null
           collection_confirmation_sent_at?: string | null
           collection_driver_name?: string | null
+          collection_driver_shipday_id?: string | null
           created_at?: string
           created_via_api?: boolean
           current_site_id?: string | null
@@ -6257,6 +6260,7 @@ export type Database = {
           delivery_confirmation_sent_at?: string | null
           delivery_date?: Json | null
           delivery_driver_name?: string | null
+          delivery_driver_shipday_id?: string | null
           delivery_instructions?: string | null
           delivery_timeslot?: string | null
           destination_region?: string | null
@@ -6402,6 +6406,7 @@ export type Database = {
           collection_code?: string | null
           collection_confirmation_sent_at?: string | null
           collection_driver_name?: string | null
+          collection_driver_shipday_id?: string | null
           created_at?: string
           created_via_api?: boolean
           current_site_id?: string | null
@@ -6409,6 +6414,7 @@ export type Database = {
           delivery_confirmation_sent_at?: string | null
           delivery_date?: Json | null
           delivery_driver_name?: string | null
+          delivery_driver_shipday_id?: string | null
           delivery_instructions?: string | null
           delivery_timeslot?: string | null
           destination_region?: string | null

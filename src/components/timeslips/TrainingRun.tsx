@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Timeslip } from "@/types/timeslip";
+import { listUsersByRole } from "@/services/mechanicTimeslipService";
 
 export interface TrainerSlip { id: string; trainerId: string; trainerName: string; status: string; billed: boolean }
 interface DriverOption { id: string; name: string | null; email: string | null }
@@ -72,10 +73,8 @@ export function useTrainerOptions(enabled = true) {
     enabled,
     staleTime: 5 * 60 * 1000,
     queryFn: async () => {
-      const { data, error } = await supabase.from("profiles").select("id, name, email")
-        .eq("role", "driver").or("is_active.is.null,is_active.eq.true").order("name");
-      if (error) throw error;
-      return (data || []) as DriverOption[];
+      // Includes people whose driver role is an extra role (e.g. a loader who also drives).
+      return (await listUsersByRole("driver")) as DriverOption[];
     },
   });
 }

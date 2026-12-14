@@ -24,6 +24,8 @@ interface JobInfo {
 
 interface DriverJobs {
   driverName: string;
+  /** Shipday carrier number, when the job was saved with one. */
+  carrierId: string | null;
   jobs: JobInfo[];
 }
 
@@ -75,7 +77,7 @@ const handler = async (req: Request): Promise<Response> => {
     // Query collections: orders where collection was confirmed within date window
     const { data: collectionsData, error: collectionsError } = await supabaseClient
       .from('orders')
-      .select('id, tracking_number, sender, collection_driver_name, collection_confirmation_sent_at, bike_quantity')
+      .select('id, tracking_number, sender, collection_driver_name, collection_driver_shipday_id, collection_confirmation_sent_at, bike_quantity')
       .not('collection_confirmation_sent_at', 'is', null)
       .not('collection_driver_name', 'is', null)
       .gte('collection_confirmation_sent_at', dateStart)
@@ -89,7 +91,7 @@ const handler = async (req: Request): Promise<Response> => {
     // Query deliveries: orders where delivery was confirmed within date window
     const { data: deliveriesData, error: deliveriesError } = await supabaseClient
       .from('orders')
-      .select('id, tracking_number, receiver, delivery_driver_name, delivery_confirmation_sent_at, bike_quantity')
+      .select('id, tracking_number, receiver, delivery_driver_name, delivery_driver_shipday_id, delivery_confirmation_sent_at, bike_quantity')
       .not('delivery_confirmation_sent_at', 'is', null)
       .not('delivery_driver_name', 'is', null)
       .gte('delivery_confirmation_sent_at', dateStart)
@@ -124,10 +126,18 @@ const handler = async (req: Request): Promise<Response> => {
 
     console.log(`📅 Filtered to target date: ${collectionsOnDate.length} collections, ${deliveriesOnDate.length} deliveries`);
 
-    // Group collections by driver name
+    // Group by Shipday carrier number first: two drivers can share a Shipday name.
+    const carriers: Map<string, { driverName: string; carrierId: string | null }> = new Map();
+    const carrierKey = (name: string, id: unknown) => {
+      const carrierId = id == null || String(id).trim() === '' ? null : String(id).trim();
+      const key = carrierId ? `id:${carrierId}` : `name:${name}`;
+      if (!carriers.has(key)) carriers.set(key, { driverName: name, carrierId });
+      return key;
+    };
+
     const collectionsByDriver: Map<string, JobInfo[]> = new Map();
     for (const order of collectionsOnDate) {
-      const driverName = order.collection_driver_name as string;
+      const driverName = carrierKey(order.collection_driver_name as string, (order as any).collection_driver_shipday_id);
       const sender = order.sender as SenderReceiver;
       
       if (!collectionsByDriver.has(driverName)) {
@@ -154,7 +164,7 @@ const handler = async (req: Request): Promise<Response> => {
     // Group deliveries by driver name
     const deliveriesByDriver: Map<string, JobInfo[]> = new Map();
     for (const order of deliveriesOnDate) {
-      const driverName = order.delivery_driver_name as string;
+      const driverName = carrierKey(order.delivery_driver_name as string, (order as any).delivery_driver_shipday_id);
       const receiver = order.receiver as SenderReceiver;
       
       if (!deliveriesByDriver.has(driverName)) {
@@ -179,13 +189,13 @@ const handler = async (req: Request): Promise<Response> => {
     }
 
     // Convert maps to arrays
-    const collections: DriverJobs[] = Array.from(collectionsByDriver.entries()).map(([driverName, jobs]) => ({
-      driverName,
+    const collections: DriverJobs[] = Array.from(collectionsByDriver.entries()).map(([key, jobs]) => ({
+      ...carriers.get(key)!,
       jobs
     }));
 
-    const deliveries: DriverJobs[] = Array.from(deliveriesByDriver.entries()).map(([driverName, jobs]) => ({
-      driverName,
+    const deliveries: DriverJobs[] = Array.from(deliveriesByDriver.entries()).map(([key, jobs]) => ({
+      ...carriers.get(key)!,
       jobs
     }));
 

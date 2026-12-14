@@ -370,10 +370,13 @@ serve(async (req) => {
       newStatus = dbOrder.status; // Don't change status
       
       // Update the driver name column
+      // The carrier number is saved with the name: timeslips match on the number.
       const driverColumn = isPickup ? 'collection_driver_name' : 'delivery_driver_name';
+      const carrierColumn = isPickup ? 'collection_driver_shipday_id' : 'delivery_driver_shipday_id';
+      const carrierId = payload.carrier?.id != null ? String(payload.carrier.id) : null;
       await supabase
         .from("orders")
-        .update({ [driverColumn]: driverName })
+        .update({ [driverColumn]: driverName, [carrierColumn]: carrierId })
         .eq("id", dbOrder.id);
     } else if (event === "ORDER_ASSIGNED") {
       // Handle driver assignment - keep current status, just log the event
@@ -382,10 +385,13 @@ serve(async (req) => {
       newStatus = dbOrder.status; // Don't change status
       
       // Update the driver name column
+      // The carrier number is saved with the name: timeslips match on the number.
       const driverColumn = isPickup ? 'collection_driver_name' : 'delivery_driver_name';
+      const carrierColumn = isPickup ? 'collection_driver_shipday_id' : 'delivery_driver_shipday_id';
+      const carrierId = payload.carrier?.id != null ? String(payload.carrier.id) : null;
       await supabase
         .from("orders")
-        .update({ [driverColumn]: driverName })
+        .update({ [driverColumn]: driverName, [carrierColumn]: carrierId })
         .eq("id", dbOrder.id);
     } else {
       console.log(`Ignoring event: ${event} as it's not a supported event type`);
