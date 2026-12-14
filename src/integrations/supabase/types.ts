@@ -10214,6 +10214,7 @@ export type Database = {
           window_uses: number
         }[]
       }
+      cs_clear_guaranteed_date: { Args: { p_order_id: string }; Returns: Json }
       cs_edit_tracking_step: {
         Args: {
           p_action: string
@@ -10236,6 +10237,18 @@ export type Database = {
         Returns: Json
       }
       cs_pick_queue_assignee: { Args: { p_queue_id: string }; Returns: string }
+      cs_set_guaranteed_date: {
+        Args: {
+          p_amount: number
+          p_collection_date: string
+          p_delivery_date: string
+          p_note: string
+          p_order_id: string
+          p_payer: string
+          p_type: string
+        }
+        Returns: Json
+      }
       cs_update_order_bikes: {
         Args: { p_bikes: Json; p_order_id: string }
         Returns: boolean

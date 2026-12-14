@@ -23,6 +23,7 @@ import {
   type GuaranteedDeliveryPayer,
 } from "@/services/orderService";
 import { pausePolling, resumePolling } from "@/lib/pollingPause";
+import { guaranteedDateError, splitGross } from "@/lib/guaranteedDate";
 
 
 interface GuaranteedDeliveryCardProps {
@@ -88,10 +89,11 @@ const GuaranteedDeliveryCard = ({ order, onUpdate, bare = false }: GuaranteedDel
   const currentAmount = Number(order?.guaranteed_delivery_amount || 0);
   const currentGross = Math.round(currentAmount * 1.2 * 100) / 100;
 
-  const grossTyped = Number(amount);
-  const grossValid = amount.trim() !== "" && !Number.isNaN(grossTyped) && grossTyped >= 0;
-  const netFromTyped = grossValid ? Math.round((grossTyped / 1.2) * 100) / 100 : 0;
-  const vatFromTyped = grossValid ? Math.round((grossTyped - netFromTyped) * 100) / 100 : 0;
+  const split = splitGross(amount);
+  const grossValid = !!split;
+  const grossTyped = split?.gross ?? 0;
+  const netFromTyped = split?.net ?? 0;
+  const vatFromTyped = split?.vat ?? 0;
 
   const payerLabel = (p?: string | null) => {
     if (p === "sender") return order?.sender?.name ? `Sender (${order.sender.name})` : "Sender";
@@ -100,53 +102,26 @@ const GuaranteedDeliveryCard = ({ order, onUpdate, bare = false }: GuaranteedDel
   };
 
   const handleConfirm = async () => {
-    if (!grossValid) {
-      toast.error("Enter a valid amount");
-      return;
-    }
-
-    if (gType !== "collection" && !guaranteedDate) {
-      toast.error("Choose the guaranteed delivery date");
-      return;
-    }
-    if (gType !== "delivery" && !collectionDate) {
-      toast.error("Choose the guaranteed collection date");
-      return;
-    }
-    if (gType === "both" && guaranteedDate < collectionDate) {
-      toast.error("Delivery can't be before the collection date");
+    const problem = guaranteedDateError({
+      payer, type: gType, deliveryDate: guaranteedDate, collectionDate, grossAmount: amount,
+    });
+    if (problem) {
+      toast.error(problem);
       return;
     }
 
     const parsed = netFromTyped;
 
-    if (payer !== "account" && parsed <= 0) {
-      toast.error("A standalone invoice needs an amount greater than £0");
-      return;
-    }
-
-
     setSaving(true);
     try {
-      const { data: authData } = await supabase.auth.getUser();
-      const user = authData?.user;
-
-      await setGuaranteedDelivery(
-        order.id,
+      await setGuaranteedDelivery(order.id, {
         payer,
-        parsed,
-        note.trim() || undefined,
-        {
-          id: user?.id,
-          name: (user?.user_metadata as any)?.name || user?.email || null,
-        },
-        gType === "collection" ? collectionDate : guaranteedDate
-      );
-      const { error: typeErr } = await supabase
-        .from("orders")
-        .update({ guaranteed_type: gType, guaranteed_collection_date: gType === "delivery" ? null : collectionDate } as any)
-        .eq("id", order.id);
-      if (typeErr) throw typeErr;
+        amount: parsed,
+        type: gType,
+        deliveryDate: gType === "collection" ? null : guaranteedDate,
+        collectionDate: gType === "delivery" ? null : collectionDate,
+        note: note.trim() || null,
+      });
 
       if (payer === "account") {
         toast.success(

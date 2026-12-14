@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { getQuickBooksToken } from "../_shared/quickbooksToken.ts";
 import { prepareInvoiceDelivery } from "../_shared/quickbooksInvoiceDelivery.ts";
 
 const corsHeaders = {
@@ -126,7 +127,10 @@ const handler = async (req: Request): Promise<Response> => {
     if (userError || !user) throw new Error('Unauthorized');
 
     const { data: isAdmin } = await supabase.rpc('has_role', { _user_id: user.id, _role: 'admin' });
-    if (!isAdmin) throw new Error('Admin access required');
+    const { data: isCsAgent } = isAdmin
+      ? { data: false }
+      : await supabase.rpc('has_role', { _user_id: user.id, _role: 'cs_agent' });
+    if (!isAdmin && !isCsAgent) throw new Error('Admin or customer service access required');
 
     const body = await req.json();
     const orderId: string | undefined = body?.orderId;
@@ -162,7 +166,8 @@ const handler = async (req: Request): Promise<Response> => {
     const partyEmail: string = sanitiseQbString(party?.email);
     if (!partyName) throw new Error(`The ${payer} has no name on this order`);
 
-    const tokenData = await getValidQuickBooksToken(supabase, user.id);
+    // Customer service has no QuickBooks connection of their own: use the company's.
+    const tokenData = await getValidQuickBooksToken(supabase, user.id) ?? await getQuickBooksToken(supabase);
     if (!tokenData) throw new Error('QuickBooks not connected or refresh failed');
 
     const companyId = tokenData.company_id;
