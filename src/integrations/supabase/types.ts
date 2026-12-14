@@ -10925,6 +10925,14 @@ export type Database = {
         }
         Returns: number
       }
+      parts_supplier_filters: {
+        Args: {
+          p_include_delisted?: boolean
+          p_kind?: string
+          p_supplier?: string
+        }
+        Returns: Json
+      }
       parts_supplier_import_cancel: {
         Args: { p_import: string }
         Returns: undefined
@@ -10953,11 +10961,15 @@ export type Database = {
       }
       parts_supplier_search: {
         Args: {
+          p_brand?: string
+          p_category?: string
           p_include_delisted?: boolean
           p_kind?: string
           p_limit?: number
           p_offset?: number
           p_query: string
+          p_sort?: string
+          p_stock?: string
           p_supplier?: string
         }
         Returns: {
