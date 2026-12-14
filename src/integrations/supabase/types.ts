@@ -6629,6 +6629,7 @@ export type Database = {
           archived_at: string | null
           brand: string | null
           capacity_litres: number | null
+          category: string | null
           created_at: string
           created_by: string | null
           id: string
@@ -6652,6 +6653,7 @@ export type Database = {
           archived_at?: string | null
           brand?: string | null
           capacity_litres?: number | null
+          category?: string | null
           created_at?: string
           created_by?: string | null
           id?: string
@@ -6674,6 +6676,7 @@ export type Database = {
           archived_at?: string | null
           brand?: string | null
           capacity_litres?: number | null
+          category?: string | null
           created_at?: string
           created_by?: string | null
           id?: string
@@ -9985,6 +9988,7 @@ export type Database = {
           archived_at: string | null
           brand: string | null
           capacity_litres: number | null
+          category: string | null
           created_at: string
           created_by: string | null
           id: string
@@ -10900,6 +10904,7 @@ export type Database = {
         Args: { p_bay: string; p_order_id: string; p_pos: number }
         Returns: number
       }
+      parts_analytics_data: { Args: { p_kind?: string }; Returns: Json }
       parts_can_manage: {
         Args: { _kind: string; _uid: string }
         Returns: boolean
