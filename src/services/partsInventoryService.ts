@@ -20,7 +20,7 @@ export async function listPartMovements(itemId: string, limit = 200): Promise<Pa
   return (rows ?? []).map((m: any) => ({ ...m, qty_change: Number(m.qty_change), reserved_change: Number(m.reserved_change), qty_after: Number(m.qty_after) }));
 }
 
-export type PartDetails = Pick<PartItem, "name" | "part_number" | "brand" | "supplier" | "location" | "notes" | "sell_price" | "low_stock_level" | "capacity_litres" | "unit_cost">;
+export type PartDetails = Pick<PartItem, "name" | "part_number" | "brand" | "category" | "supplier" | "location" | "notes" | "sell_price" | "low_stock_level" | "capacity_litres" | "unit_cost">;
 export async function updatePart(id: string, patch: Partial<PartDetails>) {
   must(await db.from("parts_inventory_items").update(patch).eq("id", id));
 }
@@ -29,7 +29,7 @@ export async function archivePart(id: string) {
 }
 
 export interface ReceiveLine {
-  item_id?: string | null; name?: string; part_number?: string | null; brand?: string | null; supplier?: string | null; location?: string | null;
+  item_id?: string | null; name?: string; part_number?: string | null; brand?: string | null; category?: string | null; supplier?: string | null; location?: string | null;
   qty: number; unit_cost?: number | null; sell_price?: number | null; low_stock_level?: number | null;
   is_bulk?: boolean; capacity_litres?: number | null; new_barrel?: boolean;
 }

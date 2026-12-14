@@ -6629,6 +6629,7 @@ export type Database = {
           archived_at: string | null
           brand: string | null
           capacity_litres: number | null
+          category: string | null
           created_at: string
           created_by: string | null
           id: string
@@ -6652,6 +6653,7 @@ export type Database = {
           archived_at?: string | null
           brand?: string | null
           capacity_litres?: number | null
+          category?: string | null
           created_at?: string
           created_by?: string | null
           id?: string
@@ -6674,6 +6676,7 @@ export type Database = {
           archived_at?: string | null
           brand?: string | null
           capacity_litres?: number | null
+          category?: string | null
           created_at?: string
           created_by?: string | null
           id?: string
@@ -6794,32 +6797,44 @@ export type Database = {
       parts_supplier_import_rows: {
         Row: {
           barcode: string | null
+          brand: string | null
+          category: string | null
+          image_url: string | null
           import_id: string
           name: string
           price_breaks: Json | null
           product_code: string
           srp: number | null
+          stock: string | null
           trade_price: number
           vat_exempt: boolean
         }
         ComputedFields: never
         Insert: {
           barcode?: string | null
+          brand?: string | null
+          category?: string | null
+          image_url?: string | null
           import_id: string
           name: string
           price_breaks?: Json | null
           product_code: string
           srp?: number | null
+          stock?: string | null
           trade_price: number
           vat_exempt?: boolean
         }
         Update: {
           barcode?: string | null
+          brand?: string | null
+          category?: string | null
+          image_url?: string | null
           import_id?: string
           name?: string
           price_breaks?: Json | null
           product_code?: string
           srp?: number | null
+          stock?: string | null
           trade_price?: number
           vat_exempt?: boolean
         }
@@ -6846,6 +6861,7 @@ export type Database = {
           finished_at: string | null
           id: string
           new_count: number | null
+          price_only: boolean
           row_count: number | null
           source: string
           status: string
@@ -6865,6 +6881,7 @@ export type Database = {
           finished_at?: string | null
           id?: string
           new_count?: number | null
+          price_only?: boolean
           row_count?: number | null
           source?: string
           status?: string
@@ -6883,6 +6900,7 @@ export type Database = {
           finished_at?: string | null
           id?: string
           new_count?: number | null
+          price_only?: boolean
           row_count?: number | null
           source?: string
           status?: string
@@ -6899,17 +6917,54 @@ export type Database = {
           },
         ]
       }
+      parts_supplier_part_details: {
+        Row: {
+          details: NonNullable<Json>
+          product_code: string
+          search: unknown
+          supplier_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          details: NonNullable<Json>
+          product_code: string
+          search: unknown
+          supplier_id: string
+          updated_at?: string
+        }
+        Update: {
+          details?: NonNullable<Json>
+          product_code?: string
+          search?: unknown
+          supplier_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "parts_supplier_part_details_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "parts_suppliers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       parts_supplier_prices: {
         Row: {
           barcode: string | null
+          brand: string | null
+          category: string | null
           created_at: string
           delisted_at: string | null
           id: string
+          image_url: string | null
           name: string
           price_breaks: Json | null
           product_code: string
           search_text: string | null
           srp: number | null
+          stock: string | null
           supplier_id: string
           trade_price: number
           updated_at: string
@@ -6918,14 +6973,18 @@ export type Database = {
         ComputedFields: never
         Insert: {
           barcode?: string | null
+          brand?: string | null
+          category?: string | null
           created_at?: string
           delisted_at?: string | null
           id?: string
+          image_url?: string | null
           name: string
           price_breaks?: Json | null
           product_code: string
           search_text?: never
           srp?: number | null
+          stock?: string | null
           supplier_id: string
           trade_price: number
           updated_at?: string
@@ -6933,14 +6992,18 @@ export type Database = {
         }
         Update: {
           barcode?: string | null
+          brand?: string | null
+          category?: string | null
           created_at?: string
           delisted_at?: string | null
           id?: string
+          image_url?: string | null
           name?: string
           price_breaks?: Json | null
           product_code?: string
           search_text?: never
           srp?: number | null
+          stock?: string | null
           supplier_id?: string
           trade_price?: number
           updated_at?: string
@@ -6964,11 +7027,13 @@ export type Database = {
           created_at: string
           created_by: string | null
           id: string
+          image_base_url: string | null
           kind: string
           last_import_at: string | null
           last_import_file: string | null
           last_import_rows: number | null
           name: string
+          price_column_map: Json | null
           srp_includes_vat: boolean
           trade_includes_vat: boolean
           updated_at: string
@@ -6981,11 +7046,13 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           id?: string
+          image_base_url?: string | null
           kind?: string
           last_import_at?: string | null
           last_import_file?: string | null
           last_import_rows?: number | null
           name: string
+          price_column_map?: Json | null
           srp_includes_vat?: boolean
           trade_includes_vat?: boolean
           updated_at?: string
@@ -6997,11 +7064,13 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           id?: string
+          image_base_url?: string | null
           kind?: string
           last_import_at?: string | null
           last_import_file?: string | null
           last_import_rows?: number | null
           name?: string
+          price_column_map?: Json | null
           srp_includes_vat?: boolean
           trade_includes_vat?: boolean
           updated_at?: string
@@ -9919,6 +9988,7 @@ export type Database = {
           archived_at: string | null
           brand: string | null
           capacity_litres: number | null
+          category: string | null
           created_at: string
           created_by: string | null
           id: string
@@ -9944,6 +10014,7 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      _parts_search_words: { Args: { p_text: string }; Returns: string }
       _parts_supplier_import_check: {
         Args: { p_import: string }
         Returns: {
@@ -9958,6 +10029,7 @@ export type Database = {
           finished_at: string | null
           id: string
           new_count: number | null
+          price_only: boolean
           row_count: number | null
           source: string
           status: string
@@ -10214,6 +10286,7 @@ export type Database = {
           window_uses: number
         }[]
       }
+      cs_clear_guaranteed_date: { Args: { p_order_id: string }; Returns: Json }
       cs_edit_tracking_step: {
         Args: {
           p_action: string
@@ -10236,6 +10309,18 @@ export type Database = {
         Returns: Json
       }
       cs_pick_queue_assignee: { Args: { p_queue_id: string }; Returns: string }
+      cs_set_guaranteed_date: {
+        Args: {
+          p_amount: number
+          p_collection_date: string
+          p_delivery_date: string
+          p_note: string
+          p_order_id: string
+          p_payer: string
+          p_type: string
+        }
+        Returns: Json
+      }
       cs_update_order_bikes: {
         Args: { p_bikes: Json; p_order_id: string }
         Returns: boolean
@@ -10819,6 +10904,7 @@ export type Database = {
         Args: { p_bay: string; p_order_id: string; p_pos: number }
         Returns: number
       }
+      parts_analytics_data: { Args: { p_kind?: string }; Returns: Json }
       parts_can_manage: {
         Args: { _kind: string; _uid: string }
         Returns: boolean
@@ -10844,6 +10930,14 @@ export type Database = {
         }
         Returns: number
       }
+      parts_supplier_filters: {
+        Args: {
+          p_include_delisted?: boolean
+          p_kind?: string
+          p_supplier?: string
+        }
+        Returns: Json
+      }
       parts_supplier_import_cancel: {
         Args: { p_import: string }
         Returns: undefined
@@ -10865,28 +10959,38 @@ export type Database = {
           p_column_map: Json
           p_expected_rows: number
           p_file_name: string
+          p_price_only?: boolean
           p_supplier: string
         }
         Returns: string
       }
       parts_supplier_search: {
         Args: {
+          p_brand?: string
+          p_category?: string
           p_include_delisted?: boolean
           p_kind?: string
           p_limit?: number
           p_offset?: number
           p_query: string
+          p_sort?: string
+          p_stock?: string
           p_supplier?: string
         }
         Returns: {
           barcode: string
+          brand: string
+          category: string
           delisted_at: string
+          has_details: boolean
           id: string
+          image_url: string
           name: string
           price_breaks: Json
           product_code: string
           srp: number
           srp_includes_vat: boolean
+          stock: string
           supplier_id: string
           supplier_name: string
           total_count: number

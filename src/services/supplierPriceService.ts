@@ -7,7 +7,7 @@ const must = (r: { data: any; error: any }): any => { if (r.error) throw new Err
 
 export interface PartsSupplier {
   id: string; kind: PartKind; name: string; account_code: string | null;
-  trade_includes_vat: boolean; srp_includes_vat: boolean; column_map: ColumnMap | null;
+  trade_includes_vat: boolean; srp_includes_vat: boolean; column_map: ColumnMap | null; price_column_map: ColumnMap | null; image_base_url: string | null;
   last_import_at: string | null; last_import_file: string | null; last_import_rows: number | null;
 }
 export const suppliersKey = (kind: PartKind) => ["parts-suppliers", kind] as const;
@@ -15,7 +15,7 @@ export const suppliersKey = (kind: PartKind) => ["parts-suppliers", kind] as con
 export async function listSuppliers(kind: PartKind): Promise<PartsSupplier[]> {
   return must(await db.from("parts_suppliers").select("*").eq("kind", kind).is("archived_at", null).order("name")) ?? [];
 }
-export type SupplierDetails = Pick<PartsSupplier, "name" | "account_code" | "trade_includes_vat" | "srp_includes_vat">;
+export type SupplierDetails = Pick<PartsSupplier, "name" | "account_code" | "trade_includes_vat" | "srp_includes_vat" | "image_base_url">;
 export async function saveSupplier(kind: PartKind, id: string | null, details: SupplierDetails): Promise<PartsSupplier> {
   const q = id ? db.from("parts_suppliers").update(details).eq("id", id) : db.from("parts_suppliers").insert({ ...details, kind });
   const r = await q.select("*").single();
@@ -26,11 +26,17 @@ export async function archiveSupplier(id: string) {
   must(await db.from("parts_suppliers").update({ archived_at: new Date().toISOString() }).eq("id", id));
 }
 
-export interface SupplierSearch { query: string; kind?: PartKind; supplierId?: string | null; limit?: number; offset?: number; includeDelisted?: boolean }
+export type SupplierSort = "name_asc" | "name_desc" | "trade_asc" | "trade_desc" | "retail_asc" | "retail_desc" | "code_asc" | "code_desc";
+export type SupplierStockFilter = "in" | "out";
+export interface SupplierSearch {
+  query: string; kind?: PartKind; supplierId?: string | null; limit?: number; offset?: number;
+  includeDelisted?: boolean; brand?: string | null; category?: string | null; stock?: SupplierStockFilter | null; sort?: SupplierSort;
+}
 export async function searchSupplierParts(s: SupplierSearch): Promise<{ rows: SupplierPart[]; total: number }> {
   const data = must(await db.rpc("parts_supplier_search", {
     p_query: s.query, p_kind: s.kind ?? "bike", p_supplier: s.supplierId ?? null, p_limit: s.limit ?? 25, p_offset: s.offset ?? 0,
     p_include_delisted: !!s.includeDelisted,
+    p_brand: s.brand || null, p_category: s.category || null, p_stock: s.stock || null, p_sort: s.sort ?? "name_asc",
   })) ?? [];
   return {
     total: Number(data[0]?.total_count ?? 0),
@@ -38,15 +44,41 @@ export async function searchSupplierParts(s: SupplierSearch): Promise<{ rows: Su
   };
 }
 
-export interface ImportCounts { staged: number; new: number; changed: number; delisted: number; current: number; expected?: number }
-const CHUNK = 1000;
+export interface SupplierFilterOptions { brands: string[]; categories: string[] }
+export async function listSupplierFilters(opts: { kind?: PartKind; supplierId?: string | null; includeDelisted?: boolean }): Promise<SupplierFilterOptions> {
+  const data = must(await db.rpc("parts_supplier_filters", {
+    p_kind: opts.kind ?? "bike", p_supplier: opts.supplierId ?? null, p_include_delisted: !!opts.includeDelisted,
+  }));
+  return { brands: data?.brands ?? [], categories: data?.categories ?? [] };
+}
+
+/** Every other column the supplier's file had for one part. Read on demand: descriptions are long. */
+export async function getSupplierPartDetails(supplierId: string, productCode: string): Promise<Record<string, string> | null> {
+  return must(await db.from("parts_supplier_part_details").select("details").eq("supplier_id", supplierId).eq("product_code", productCode).maybeSingle())?.details ?? null;
+}
+
+export interface ImportCounts { staged: number; new: number; changed: number; delisted: number; current: number; expected?: number; price_only?: boolean; matched?: number; unmatched?: number }
+const CHUNK = 1000, CHUNK_CHARS = 900_000;
+/** Split by count and by size: rows with long descriptions go up in smaller groups. */
+export function importChunks<T>(rows: T[]): T[][] {
+  const out: T[][] = [];
+  let cur: T[] = [], size = 0;
+  rows.forEach((r) => {
+    const len = JSON.stringify(r).length;
+    if (cur.length && (cur.length >= CHUNK || size + len > CHUNK_CHARS)) { out.push(cur); cur = []; size = 0; }
+    cur.push(r); size += len;
+  });
+  if (cur.length) out.push(cur);
+  return out;
+}
 /** Send the file's rows to the holding area. Nothing in the live list changes until finishImport. */
-export async function stageImport(supplierId: string, fileName: string, map: ColumnMap, rows: PriceListRow[], onProgress?: (sent: number) => void): Promise<{ importId: string; counts: ImportCounts }> {
-  const importId: string = must(await db.rpc("parts_supplier_import_start", { p_supplier: supplierId, p_file_name: fileName, p_column_map: map, p_expected_rows: rows.length }));
+export async function stageImport(supplierId: string, fileName: string, map: ColumnMap, rows: PriceListRow[], onProgress?: (sent: number) => void, priceOnly = false): Promise<{ importId: string; counts: ImportCounts }> {
+  const importId: string = must(await db.rpc("parts_supplier_import_start", { p_supplier: supplierId, p_file_name: fileName, p_column_map: map, p_expected_rows: rows.length, p_price_only: priceOnly }));
   try {
-    for (let i = 0; i < rows.length; i += CHUNK) {
-      must(await db.rpc("parts_supplier_import_rows", { p_import: importId, p_rows: rows.slice(i, i + CHUNK) }));
-      onProgress?.(Math.min(rows.length, i + CHUNK));
+    let sent = 0;
+    for (const chunk of importChunks(rows)) {
+      must(await db.rpc("parts_supplier_import_rows", { p_import: importId, p_rows: chunk }));
+      onProgress?.((sent += chunk.length));
     }
     return { importId, counts: must(await db.rpc("parts_supplier_import_preview", { p_import: importId })) };
   } catch (e) {
@@ -61,7 +93,7 @@ export async function cancelImport(importId: string) {
   await db.rpc("parts_supplier_import_cancel", { p_import: importId });
 }
 
-export interface SupplierImport { id: string; file_name: string | null; source: string; row_count: number | null; new_count: number | null; changed_count: number | null; delisted_count: number | null; created_by_name: string | null; finished_at: string | null }
+export interface SupplierImport { id: string; file_name: string | null; source: string; price_only: boolean; row_count: number | null; new_count: number | null; changed_count: number | null; delisted_count: number | null; created_by_name: string | null; finished_at: string | null }
 export async function listImports(supplierId: string): Promise<SupplierImport[]> {
   return must(await db.from("parts_supplier_imports").select("*").eq("supplier_id", supplierId).eq("status", "done").order("finished_at", { ascending: false }).limit(20)) ?? [];
 }

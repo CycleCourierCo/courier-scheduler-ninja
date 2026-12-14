@@ -872,54 +872,32 @@ export const pollOrderUpdates = (
 
 export type GuaranteedDeliveryPayer = "account" | "sender" | "receiver";
 
+/** Saved by the database, which checks the caller is an admin or customer service. */
 export const setGuaranteedDelivery = async (
   orderId: string,
-  payer: GuaranteedDeliveryPayer,
-  amount: number,
-  note?: string,
-  markedBy?: { id?: string | null; name?: string | null },
-  guaranteedDate?: string | null
+  input: {
+    payer: GuaranteedDeliveryPayer;
+    /** Extra charge excluding VAT */
+    amount: number;
+    type: "delivery" | "collection" | "both";
+    deliveryDate?: string | null;
+    collectionDate?: string | null;
+    note?: string | null;
+  }
 ): Promise<void> => {
-  const { error } = await supabase
-    .from("orders")
-    .update({
-      guaranteed_delivery: true,
-      guaranteed_delivery_payer: payer,
-      guaranteed_delivery_amount: amount,
-      guaranteed_delivery_date: guaranteedDate || null,
-      guaranteed_delivery_note: note || null,
-      guaranteed_delivery_marked_at: new Date().toISOString(),
-      guaranteed_delivery_marked_by_id: markedBy?.id || null,
-      guaranteed_delivery_marked_by_name: markedBy?.name || null,
-      updated_at: new Date().toISOString(),
-    } as any)
-    .eq("id", orderId);
-
+  const { error } = await (supabase as any).rpc("cs_set_guaranteed_date", {
+    p_order_id: orderId,
+    p_payer: input.payer,
+    p_amount: input.amount,
+    p_type: input.type,
+    p_delivery_date: input.deliveryDate || null,
+    p_collection_date: input.collectionDate || null,
+    p_note: input.note || null,
+  });
   if (error) throw error;
 };
 
 export const clearGuaranteedDelivery = async (orderId: string): Promise<void> => {
-  const { error } = await supabase
-    .from("orders")
-    .update({
-      guaranteed_delivery: false,
-      guaranteed_delivery_payer: null,
-      guaranteed_delivery_amount: 0,
-      guaranteed_delivery_date: null,
-      guaranteed_type: "delivery",
-      guaranteed_collection_date: null,
-      guaranteed_delivery_note: null,
-      guaranteed_delivery_invoice_id: null,
-      guaranteed_delivery_invoice_number: null,
-      guaranteed_delivery_invoice_url: null,
-      guaranteed_delivery_invoice_public_url: null,
-      guaranteed_delivery_invoiced_at: null,
-      guaranteed_delivery_marked_at: null,
-      guaranteed_delivery_marked_by_id: null,
-      guaranteed_delivery_marked_by_name: null,
-      updated_at: new Date().toISOString(),
-    } as any)
-    .eq("id", orderId);
-
+  const { error } = await (supabase as any).rpc("cs_clear_guaranteed_date", { p_order_id: orderId });
   if (error) throw error;
 };

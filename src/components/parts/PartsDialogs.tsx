@@ -27,15 +27,15 @@ const Field = ({ id, label, children, hint }: { id: string; label: string; child
 type Done = { open: boolean; onOpenChange: (o: boolean) => void; onSaved: () => void };
 
 /** Add a new part, or edit the details of one already in stock (the count is changed elsewhere). */
-export function PartDialog({ kind, item, open, onOpenChange, onSaved }: Done & { kind: PartKind; item: PartItem | null }) {
-  const blank = { name: "", part_number: "", brand: "", supplier: "", location: "", qty: "", cost: "", sell: "", low: "", bulk: false, capacity: "", notes: "" };
+export function PartDialog({ kind, item, open, onOpenChange, onSaved, presetName }: Done & { kind: PartKind; item: PartItem | null; presetName?: string }) {
+  const blank = { name: "", part_number: "", brand: "", category: "", supplier: "", location: "", qty: "", cost: "", sell: "", low: "", bulk: false, capacity: "", notes: "" };
   const [f, setF] = useState(blank);
   const [saving, setSaving] = useState(false);
   useEffect(() => {
     if (!open) return;
-    setF(item ? { name: item.name, part_number: item.part_number ?? "", brand: item.brand ?? "", supplier: item.supplier ?? "", location: item.location ?? "",
+    setF(item ? { name: item.name, part_number: item.part_number ?? "", brand: item.brand ?? "", category: item.category ?? "", supplier: item.supplier ?? "", location: item.location ?? "",
       qty: "", cost: item.unit_cost != null ? String(item.unit_cost) : "", sell: item.sell_price != null ? String(item.sell_price) : "",
-      low: item.low_stock_level != null ? String(item.low_stock_level) : "", bulk: item.is_bulk, capacity: item.capacity_litres != null ? String(item.capacity_litres) : "", notes: item.notes ?? "" } : blank);
+      low: item.low_stock_level != null ? String(item.low_stock_level) : "", bulk: item.is_bulk, capacity: item.capacity_litres != null ? String(item.capacity_litres) : "", notes: item.notes ?? "" } : { ...blank, name: presetName ?? "" });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, item?.id]);
   const set = (k: keyof typeof blank) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setF((p) => ({ ...p, [k]: e.target.value }));
@@ -46,7 +46,7 @@ export function PartDialog({ kind, item, open, onOpenChange, onSaved }: Done & {
     if (bulk && !item && !(Number(f.capacity) > 0)) return toast.error("Enter how many litres the barrel holds");
     setSaving(true);
     try {
-      const details = { name: f.name.trim(), part_number: f.part_number.trim() || null, brand: f.brand.trim() || null, supplier: f.supplier.trim() || null,
+      const details = { name: f.name.trim(), part_number: f.part_number.trim() || null, brand: f.brand.trim() || null, category: f.category.trim() || null, supplier: f.supplier.trim() || null,
         location: f.location.trim() || null, sell_price: numOrNull(f.sell), low_stock_level: numOrNull(f.low) };
       if (item) {
         await updatePart(item.id, { ...details, notes: f.notes.trim() || null, unit_cost: numOrNull(f.cost), ...(item.is_bulk ? { capacity_litres: numOrNull(f.capacity) } : {}) });
@@ -77,6 +77,7 @@ export function PartDialog({ kind, item, open, onOpenChange, onSaved }: Done & {
           )}
           <Field id="pno" label="Part number"><Input id="pno" value={f.part_number} onChange={set("part_number")} maxLength={100} /></Field>
           <Field id="pbr" label="Brand"><Input id="pbr" value={f.brand} onChange={set("brand")} maxLength={100} /></Field>
+          <Field id="pcat" label="Category" hint={kind === "bike" ? "Left blank, it is taken from the supplier price list when the part number matches." : undefined}><Input id="pcat" value={f.category} onChange={set("category")} maxLength={100} placeholder="e.g. Brake pads" /></Field>
           <Field id="psu" label="Supplier"><Input id="psu" value={f.supplier} onChange={set("supplier")} maxLength={200} /></Field>
           <Field id="plo" label="Shelf location"><Input id="plo" value={f.location} onChange={set("location")} maxLength={100} /></Field>
           {bulk && <Field id="pca" label="Barrel size (litres)"><Input id="pca" type="number" inputMode="decimal" min="0" value={f.capacity} onChange={set("capacity")} /></Field>}

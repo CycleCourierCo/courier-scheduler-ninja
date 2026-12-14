@@ -1,0 +1,1 @@
+ALTER FUNCTION public.parts_analytics_data(text) SECURITY INVOKER;

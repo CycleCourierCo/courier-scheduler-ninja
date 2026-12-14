@@ -148,6 +148,11 @@
 ## Supplier price lists
 - [x] Manual CSV/Excel upload, remembered columns, staged summary and atomic replacement, supplier search and halfway trade/retail pricing.
 - [x] Order from supplier search on all three bike issue forms; private snapshot of trade price separate from customer-visible issues; no stock movement.
+- [x] Every column of the supplier file saved and searchable; pictures on the parts list, supplier search and details pop-up (MDI picture address saved). Chicken, MDI and Zyro files need uploading once more to bring the extra columns in.
 - [ ] Automatic SFTP collection — waits on external SFTP space and its connection details; no FTP server, credentials or daily job created yet.
 - [x] Local mocked-screen check: real 19,221-row CSV read into the upload summary, halfway price, search and phone layout without sideways scrolling; 18 tests passed and build OK. No real data changed.
 - [ ] Real signed-in supplier upload / issue selection — external unmanaged Supabase does not allow a test session; local mocked-screen checks are separate.
+
+## Guaranteed dates by customer service
+- [x] Customer service can set, change and remove a guaranteed date on a booking; saved through role-checked database actions and logged. Rollback-only trial passed for CS and refused for a driver; 5 rule tests and build pass.
+- [ ] Signed-in screen check and a real sender/receiver invoice raised by a customer service user — no staff session available here.

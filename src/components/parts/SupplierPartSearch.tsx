@@ -5,7 +5,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { availableQty, gbp } from "@/lib/partsInventory";
-import { customerPrice, PRICE_PROBLEM_TEXT, priceProblem, tradeIncVat, type SupplierPart } from "@/lib/supplierPricing";
+import { customerPrice, PRICE_PROBLEM_TEXT, priceProblem, stockLabel, tradeIncVat, type SupplierPart } from "@/lib/supplierPricing";
+import { PartPicture } from "@/components/parts/SupplierPartDetails";
 import { listParts, partsKey } from "@/services/partsInventoryService";
 import { issueSupplierPartsKey, listIssueSupplierParts, listSuppliers, searchSupplierParts, suppliersKey } from "@/services/supplierPriceService";
 
@@ -72,7 +73,7 @@ export function SupplierPartSearch({ idPrefix, issueId, value, onChange }: Props
         <div className="space-y-1">
           <Label htmlFor={`${idPrefix}-sup`} className="text-xs">Order from supplier (not in stock)</Label>
           <div className="relative">
-            <Input id={`${idPrefix}-sup`} className="text-sm" type="search" autoComplete="off" placeholder="Search by name, code or barcode"
+            <Input id={`${idPrefix}-sup`} className="text-sm" type="search" autoComplete="off" placeholder="Search name, code, brand, description…"
               value={text} onChange={(e) => setText(e.target.value)} aria-describedby={`${idPrefix}-sup-status`} />
             {results.isFetching && <Loader2 className="absolute right-8 top-2.5 h-4 w-4 animate-spin text-muted-foreground" aria-hidden />}
           </div>
@@ -88,12 +89,16 @@ export function SupplierPartSearch({ idPrefix, issueId, value, onChange }: Props
                 const price = customerPrice(p, p), problem = priceProblem(p, p);
                 return (
                   <li key={p.id}>
-                    <button type="button" className="block w-full px-2 py-2 text-left text-sm hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
+                    <button type="button" className="flex w-full items-start gap-2 px-2 py-2 text-left text-sm hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
                       onClick={() => { onChange(supplierChoiceFrom(p)); setText(""); }}>
+                      <PartPicture url={p.image_url} alt="" className="h-10 w-10" />
+                      <span className="min-w-0">
                       <span className="block font-medium break-words">{p.name}</span>
                       <span className="block text-xs text-muted-foreground">
-                        {p.product_code} · {p.supplier_name} · {price != null ? <span className="font-semibold text-foreground">{gbp(price)}</span> : PRICE_PROBLEM_TEXT[problem!]}
+                        {p.product_code} · {p.supplier_name}{p.brand ? ` · ${p.brand}` : ""} · {price != null ? <span className="font-semibold text-foreground">{gbp(price)}</span> : PRICE_PROBLEM_TEXT[problem!]}
+                        {stockLabel(p.stock) && <> · {stockLabel(p.stock)!.text}</>}
                         {inStock(p.product_code) && <span className="font-semibold text-status-done"> · You have this in stock — use stock above</span>}
+                      </span>
                       </span>
                     </button>
                   </li>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { columnMapFits, customerPrice, guessColumns, looksTruncated, nearest99p, parseCsv, priceProblem, readPriceList, supplierPricePatch } from "./supplierPricing";
+import { catalogueFirst, columnMapFits, customerPrice, guessColumns, isPriceOnlyFile, joinPriceFiles, priceListFields, priceOnlyMap, looksTruncated, nearest99p, parseCsv, priceProblem, readPriceList, supplierPricePatch, detailEntries, detailPictures, pictureUrl, plainText, stockLabel, withShownExtras } from "./supplierPricing";
 
 const VAT = { trade_includes_vat: false, srp_includes_vat: true };
 const HEADERS = ["ProductCode", "Name", "CurrencyCode", "BarCode", "SRP", "BoxQuantity", "VATNotes", "QuantityBreak1", "Price1", "QuantityBreak2", "Price2", "QuantityBreak3", "Price3", "QuantityBreak4", "Price4"];
@@ -75,5 +75,118 @@ describe("reading a supplier price list", () => {
     expect(looksTruncated(9000, 19221)).toBe(true);
     expect(looksTruncated(19000, 19221)).toBe(false);
     expect(looksTruncated(10, 0)).toBe(false);
+  });
+});
+
+describe("a supplier who sends the catalogue and our prices as two files", () => {
+  const catalogue = parseCsv([
+    'Code,"Master Product Name","Variant Name",Barcode,RRP,"VAT Status"',
+    '10-CG-RD700,"Maximum Smoothness Gear Cable set","2100mm Rear Max Smoothness Cables 10pcs",5055000000017,399.00,Y',
+    'VT50C,"Valve Tool","Valve Tool",,40.00,Y',
+    'BOOK1,"Repair Manual","Paperback",,20.00,N',
+    'NOPRICE,"Catalogue only","Red",,10.00,Y',
+  ].join("\n"));
+  const prices = parseCsv('Code,RRP,Trade,"Your Price"\nVT50C,40.00,24.99,22.49\n10-CG-RD700,399.00,230.00,230.00\nBOOK1,20.00,12.00,12.00\nGHOST,5.00,2.00,2.00\n');
+
+  it("tells the catalogue from the price file whichever order they are chosen in", () => {
+    const a = { table: prices }, b = { table: catalogue };
+    expect(catalogueFirst(a, b)).toEqual([b, a]);
+    expect(catalogueFirst(b, a)).toEqual([b, a]);
+  });
+  it("matches by part code and leaves out parts missing from either file", () => {
+    const j = joinPriceFiles(catalogue, prices);
+    expect(j).toMatchObject({ matched: 3, noPrice: 1, noCatalogue: 1 });
+    expect(j.table[0]).toEqual(["Code", "Master Product Name", "Variant Name", "Barcode", "RRP", "VAT Status", "RRP (price file)", "Trade", "Your Price"]);
+  });
+  it("uses our own price as trade, joins name and variant, and reads VAT status N as no VAT", () => {
+    const { table } = joinPriceFiles(catalogue, prices);
+    const map = guessColumns(table[0]);
+    expect(map).toEqual({ product_code: "Code", name: "Master Product Name", name_extra: "Variant Name", barcode: "Barcode", srp: "RRP", trade_price: "Your Price", vat_notes: "VAT Status" });
+    const { rows, skipped } = readPriceList(table, map);
+    expect(skipped).toEqual([]);
+    expect(rows[0]).toMatchObject({ product_code: "10-CG-RD700", name: "Maximum Smoothness Gear Cable set — 2100mm Rear Max Smoothness Cables 10pcs", trade_price: 230, srp: 399, vat_exempt: false });
+    expect(rows[1]).toMatchObject({ name: "Valve Tool", trade_price: 22.49 });
+    expect(rows[2].vat_exempt).toBe(true);
+  });
+  it("refuses two files with no codes in common", () => {
+    expect(() => joinPriceFiles(catalogue, parseCsv("Code,Trade\nZZZ,1.00\n"))).toThrow(/No part codes match/);
+  });
+});
+
+describe("prices-only file (codes and prices, no part names)", () => {
+  const file = parseCsv('Code,RRP,Trade,"Your Price"\n10-CG-RD700,399.00,250.00,230.00\nTL-VALVE,34.99,22.49,\n,5.00,2.00,1.00\n');
+  it("is recognised by having codes and trade prices but no names", () => {
+    expect(isPriceOnlyFile(file[0])).toBe(true);
+    expect(isPriceOnlyFile(HEADERS)).toBe(false);
+    expect(isPriceOnlyFile(["Code", "RRP"])).toBe(false);
+  });
+  it("asks only for part code, trade price and retail price", () => {
+    expect(priceListFields(true).map((f) => f.field)).toEqual(["product_code", "trade_price", "srp"]);
+    expect(priceOnlyMap({ product_code: "Code", name: "Oops", trade_price: "Your Price", vat_notes: "V" })).toEqual({ product_code: "Code", trade_price: "Your Price" });
+  });
+  it("reads prices without names, taking trade from Your Price", () => {
+    const map = priceOnlyMap(guessColumns(file[0]));
+    expect(map).toEqual({ product_code: "Code", trade_price: "Your Price", srp: "RRP" });
+    expect(columnMapFits(map, file[0], true)).toBe(true);
+    expect(columnMapFits(map, file[0])).toBe(false);
+    const { rows, skipped } = readPriceList(file, map, true);
+    expect(rows).toEqual([expect.objectContaining({ product_code: "10-CG-RD700", name: "", trade_price: 230, srp: 399 })]);
+    expect(skipped.map((s) => s.reason)).toEqual(["TL-VALVE: no trade price", "No part code"]);
+  });
+  it("still refuses a nameless row in a full price list", () => {
+    expect(readPriceList(file, guessColumns(file[0])).rows).toEqual([]);
+  });
+});
+
+describe("every column of a supplier file is kept", () => {
+  const file = parseCsv([
+    'Code,"Master Product Name","Variant Name","TXT Product Description","HTML Product Description",ImageThumbURL01,ImageURL01,Manufacturer,Category,Barcode,Colour,"Size 1",RRP,Trade,Stock,"Country of Origin"',
+    `T1,"Race Tube","700x25 Presta","${"<p>Light &amp;amp; tough butyl tube.</p><ul><li>60mm valve</li></ul>".repeat(5)}","${"<p>Light &amp;amp; tough butyl tube.</p><ul><li>60mm valve</li></ul>".repeat(5)}",https://pics.example/thumbs/t1.jpg,https://pics.example/t1.jpg,Continental,"Tyres, Tubes, ",4019238000000," Black ",700c,6.99,3.20,49,DE`,
+    'T2,"Plain Part","One size",,,,,Acme,,,,,5.00,2.00,0,',
+  ].join("\n"));
+  const map = guessColumns(file[0]);
+  const { rows } = readPriceList(file, map);
+
+  it("picks out the picture, brand, category and stock columns", () => {
+    expect(map).toMatchObject({ image: "ImageThumbURL01", brand: "Manufacturer", category: "Category", stock: "Stock" });
+    expect(rows[0]).toMatchObject({ image_url: "https://pics.example/thumbs/t1.jpg", brand: "Continental", category: "Tyres, Tubes", stock: "49" });
+  });
+  it("keeps the other columns under their own headings, as plain words, with a repeated description kept once", () => {
+    const d = rows[0].details as Record<string, string>;
+    expect(Object.keys(d)).toEqual(["TXT Product Description", "ImageThumbURL01", "ImageURL01", "Manufacturer", "Category", "Colour", "Size 1", "Stock", "Country of Origin"]);
+    expect(d["TXT Product Description"].startsWith("Light & tough butyl tube. 60mm valve")).toBe(true);
+    expect(d.Colour).toBe("Black");
+    expect(d).not.toHaveProperty("Trade");
+    expect(d).not.toHaveProperty("RRP");
+  });
+  it("leaves empty cells out rather than saving blanks", () => {
+    expect(rows[1]).toMatchObject({ image_url: null, category: null, details: { Manufacturer: "Acme", Stock: "0" } });
+  });
+  it("shows the full-size pictures and lists the rest as details", () => {
+    expect(detailPictures(rows[0].details)).toEqual(["https://pics.example/t1.jpg"]);
+    expect(detailEntries(rows[0].details).map(([k]) => k)).not.toContain("ImageURL01");
+  });
+  it("turns a picture file name into a link only when the supplier's picture address is known", () => {
+    expect(pictureUrl("3011_fc_1.jpg")).toBeNull();
+    expect(pictureUrl("3011 fc.jpg", "https://img.example/products/")).toBeNull();
+    expect(pictureUrl("3011_fc_1.jpg", "https://img.example/products/")).toBe("https://img.example/products/3011_fc_1.jpg");
+    expect(pictureUrl("http://img.example/a.jpg")).toBe("https://img.example/a.jpg");
+    expect(pictureUrl("javascript:alert(1)", "https://img.example")).toBeNull();
+  });
+  it("adds the new columns to a column choice remembered before they existed", () => {
+    const old = { product_code: "Code", name: "Master Product Name", trade_price: "Trade", srp: "RRP" };
+    expect(withShownExtras(old, file[0])).toEqual({ ...old, image: "ImageThumbURL01", brand: "Manufacturer", category: "Category", stock: "Stock" });
+  });
+  it("undoes markup that was encoded twice", () => {
+    expect(plainText("&amp;lt;li&amp;gt;Lightweight&amp;lt;/li&amp;gt;&amp;lt;li&amp;gt;Stiff&amp;lt;/li&amp;gt;")).toBe("Lightweight Stiff");
+  });
+  it("words supplier stock as a count or yes/no", () => {
+    expect(stockLabel("49")).toEqual({ text: "49 at supplier", out: false });
+    expect(stockLabel("0")).toEqual({ text: "Out of stock at supplier", out: true });
+    expect(stockLabel("Y")).toEqual({ text: "In stock at supplier", out: false });
+    expect(stockLabel("N")).toEqual({ text: "Out of stock at supplier", out: true });
+    expect(stockLabel("IS")).toEqual({ text: "In stock at supplier", out: false });
+    expect(stockLabel("OOS")).toEqual({ text: "Out of stock at supplier", out: true });
+    expect(stockLabel("")).toBeNull();
   });
 });
