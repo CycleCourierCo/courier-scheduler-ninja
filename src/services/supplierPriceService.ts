@@ -26,16 +26,30 @@ export async function archiveSupplier(id: string) {
   must(await db.from("parts_suppliers").update({ archived_at: new Date().toISOString() }).eq("id", id));
 }
 
-export interface SupplierSearch { query: string; kind?: PartKind; supplierId?: string | null; limit?: number; offset?: number; includeDelisted?: boolean }
+export type SupplierSort = "name_asc" | "name_desc" | "trade_asc" | "trade_desc" | "retail_asc" | "retail_desc" | "code_asc" | "code_desc";
+export type SupplierStockFilter = "in" | "out";
+export interface SupplierSearch {
+  query: string; kind?: PartKind; supplierId?: string | null; limit?: number; offset?: number;
+  includeDelisted?: boolean; brand?: string | null; category?: string | null; stock?: SupplierStockFilter | null; sort?: SupplierSort;
+}
 export async function searchSupplierParts(s: SupplierSearch): Promise<{ rows: SupplierPart[]; total: number }> {
   const data = must(await db.rpc("parts_supplier_search", {
     p_query: s.query, p_kind: s.kind ?? "bike", p_supplier: s.supplierId ?? null, p_limit: s.limit ?? 25, p_offset: s.offset ?? 0,
     p_include_delisted: !!s.includeDelisted,
+    p_brand: s.brand || null, p_category: s.category || null, p_stock: s.stock || null, p_sort: s.sort ?? "name_asc",
   })) ?? [];
   return {
     total: Number(data[0]?.total_count ?? 0),
     rows: data.map((r: any) => ({ ...r, trade_price: Number(r.trade_price), srp: r.srp == null ? null : Number(r.srp) })),
   };
+}
+
+export interface SupplierFilterOptions { brands: string[]; categories: string[] }
+export async function listSupplierFilters(opts: { kind?: PartKind; supplierId?: string | null; includeDelisted?: boolean }): Promise<SupplierFilterOptions> {
+  const data = must(await db.rpc("parts_supplier_filters", {
+    p_kind: opts.kind ?? "bike", p_supplier: opts.supplierId ?? null, p_include_delisted: !!opts.includeDelisted,
+  }));
+  return { brands: data?.brands ?? [], categories: data?.categories ?? [] };
 }
 
 /** Every other column the supplier's file had for one part. Read on demand: descriptions are long. */

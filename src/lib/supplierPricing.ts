@@ -217,8 +217,8 @@ export function stockLabel(stock: string | null | undefined): { text: string; ou
   const v = String(stock ?? "").trim();
   if (!v) return null;
   if (/^-?\d+(\.\d+)?\+?$/.test(v)) return parseFloat(v) > 0 ? { text: `${v} at supplier`, out: false } : { text: "Out of stock at supplier", out: true };
-  if (/^(y|yes|true|in stock)$/i.test(v)) return { text: "In stock at supplier", out: false };
-  if (/^(n|no|false|out of stock)$/i.test(v)) return { text: "Out of stock at supplier", out: true };
+  if (/^(y|yes|true|in stock|is)$/i.test(v)) return { text: "In stock at supplier", out: false };
+  if (/^(n|no|false|out of stock|oos)$/i.test(v)) return { text: "Out of stock at supplier", out: true };
   return { text: `Supplier stock: ${v}`, out: false };
 }
 

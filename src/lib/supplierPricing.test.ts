@@ -185,6 +185,8 @@ describe("every column of a supplier file is kept", () => {
     expect(stockLabel("0")).toEqual({ text: "Out of stock at supplier", out: true });
     expect(stockLabel("Y")).toEqual({ text: "In stock at supplier", out: false });
     expect(stockLabel("N")).toEqual({ text: "Out of stock at supplier", out: true });
+    expect(stockLabel("IS")).toEqual({ text: "In stock at supplier", out: false });
+    expect(stockLabel("OOS")).toEqual({ text: "Out of stock at supplier", out: true });
     expect(stockLabel("")).toBeNull();
   });
 });
