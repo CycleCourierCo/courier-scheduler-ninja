@@ -91,10 +91,10 @@ export default function SupplierPriceLists() {
 
   const partsQ = useQuery({
     queryKey: ["parts-supplier-list", supplier?.id ?? "all", search, page, pageSize, delisted, brand, category, stockFilter, sort],
-    queryFn: () => searchSupplierParts({
+    queryFn: ({ signal }) => searchSupplierParts({
       query: search, supplierId: supplier?.id ?? null, limit: pageSize, offset: (page - 1) * pageSize,
       includeDelisted: delisted, brand: brand || null, category: category || null, stock: stockFilter, sort,
-    }),
+    }, signal),
     enabled: suppliers.length > 0, placeholderData: keepPreviousData,
   });
   const total = partsQ.data?.total ?? 0, pages = Math.max(1, Math.ceil(total / pageSize));
