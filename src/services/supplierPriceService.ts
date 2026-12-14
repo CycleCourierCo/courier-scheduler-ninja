@@ -38,9 +38,9 @@ export async function searchSupplierParts(s: SupplierSearch): Promise<{ rows: Su
   };
 }
 
-/** Every column the supplier's file had for one part. Read on demand: descriptions are long. */
-export async function getSupplierPartDetails(id: string): Promise<Record<string, string> | null> {
-  return must(await db.from("parts_supplier_prices").select("details").eq("id", id).single())?.details ?? null;
+/** Every other column the supplier's file had for one part. Read on demand: descriptions are long. */
+export async function getSupplierPartDetails(supplierId: string, productCode: string): Promise<Record<string, string> | null> {
+  return must(await db.from("parts_supplier_part_details").select("details").eq("supplier_id", supplierId).eq("product_code", productCode).maybeSingle())?.details ?? null;
 }
 
 export interface ImportCounts { staged: number; new: number; changed: number; delisted: number; current: number; expected?: number; price_only?: boolean; matched?: number; unmatched?: number }

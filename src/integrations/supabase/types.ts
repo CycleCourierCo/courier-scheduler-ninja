@@ -6796,7 +6796,6 @@ export type Database = {
           barcode: string | null
           brand: string | null
           category: string | null
-          details: Json | null
           image_url: string | null
           import_id: string
           name: string
@@ -6812,7 +6811,6 @@ export type Database = {
           barcode?: string | null
           brand?: string | null
           category?: string | null
-          details?: Json | null
           image_url?: string | null
           import_id: string
           name: string
@@ -6827,7 +6825,6 @@ export type Database = {
           barcode?: string | null
           brand?: string | null
           category?: string | null
-          details?: Json | null
           image_url?: string | null
           import_id?: string
           name?: string
@@ -6917,6 +6914,39 @@ export type Database = {
           },
         ]
       }
+      parts_supplier_part_details: {
+        Row: {
+          details: NonNullable<Json>
+          product_code: string
+          search: unknown
+          supplier_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          details: NonNullable<Json>
+          product_code: string
+          search: unknown
+          supplier_id: string
+          updated_at?: string
+        }
+        Update: {
+          details?: NonNullable<Json>
+          product_code?: string
+          search?: unknown
+          supplier_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "parts_supplier_part_details_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "parts_suppliers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       parts_supplier_prices: {
         Row: {
           barcode: string | null
@@ -6924,8 +6954,6 @@ export type Database = {
           category: string | null
           created_at: string
           delisted_at: string | null
-          details: Json | null
-          details_search: string | null
           id: string
           image_url: string | null
           name: string
@@ -6946,8 +6974,6 @@ export type Database = {
           category?: string | null
           created_at?: string
           delisted_at?: string | null
-          details?: Json | null
-          details_search?: string | null
           id?: string
           image_url?: string | null
           name: string
@@ -6967,8 +6993,6 @@ export type Database = {
           category?: string | null
           created_at?: string
           delisted_at?: string | null
-          details?: Json | null
-          details_search?: string | null
           id?: string
           image_url?: string | null
           name?: string
@@ -9943,7 +9967,6 @@ export type Database = {
         Args: { p_job: string; p_lines: Json; p_log: string; p_vehicle: string }
         Returns: number
       }
-      _parts_details_search: { Args: { p_details: Json }; Returns: string }
       _parts_move: {
         Args: {
           p_invoice?: string
@@ -9987,6 +10010,7 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      _parts_search_words: { Args: { p_text: string }; Returns: string }
       _parts_supplier_import_check: {
         Args: { p_import: string }
         Returns: {

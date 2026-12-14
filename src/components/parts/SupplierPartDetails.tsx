@@ -24,7 +24,7 @@ export function PartPicture({ url, alt, className }: { url: string | null | unde
 
 /** Everything the supplier's file said about one part: pictures, prices and every other column. */
 export function SupplierPartDetailsDialog({ part, pictureBase, onOpenChange }: { part: SupplierPart | null; pictureBase?: string | null; onOpenChange: (open: boolean) => void }) {
-  const q = useQuery({ queryKey: ["supplier-part-details", part?.id], queryFn: () => getSupplierPartDetails(part!.id), enabled: !!part?.has_details, staleTime: 5 * 60_000 });
+  const q = useQuery({ queryKey: ["supplier-part-details", part?.id], queryFn: () => getSupplierPartDetails(part!.supplier_id, part!.product_code), enabled: !!part?.has_details, staleTime: 5 * 60_000 });
   const pictures = detailPictures(q.data, pictureBase);
   const shown = pictures.length ? pictures : part?.image_url ? [part.image_url] : [];
   const [at, setAt] = useState(0);
