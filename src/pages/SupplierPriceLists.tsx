@@ -8,8 +8,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { RefreshMask, RowActionsMenu, TableEmptyRow, TableError, TableSkeleton } from "@/components/ui/table-states";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -37,7 +35,10 @@ export default function SupplierPriceLists() {
 
   const suppliersQ = useQuery({ queryKey: suppliersKey(KIND), queryFn: () => listSuppliers(KIND) });
   const suppliers = suppliersQ.data ?? [];
-  const supplier = suppliers.find((s) => s.id === params.get("s")) ?? suppliers[0] ?? null;
+  const selectedId = params.get("s");
+  const supplier = selectedId ? suppliers.find((s) => s.id === selectedId) ?? null : null;
+  const isAll = !supplier;
+  const allCount = suppliers.reduce((sum, s) => sum + (s.last_import_rows ?? 0), 0);
   const search = params.get("q") ?? "";
   const page = Math.max(1, Number(params.get("p")) || 1);
   const delisted = params.get("old") === "1";
@@ -49,9 +50,9 @@ export default function SupplierPriceLists() {
   }, [text]);
 
   const partsQ = useQuery({
-    queryKey: ["parts-supplier-list", supplier?.id, search, page, delisted],
-    queryFn: () => searchSupplierParts({ query: search, supplierId: supplier!.id, limit: PAGE, offset: (page - 1) * PAGE, includeDelisted: delisted }),
-    enabled: !!supplier, placeholderData: keepPreviousData,
+    queryKey: ["parts-supplier-list", supplier?.id ?? "all", search, page, delisted],
+    queryFn: () => searchSupplierParts({ query: search, supplierId: supplier?.id ?? null, limit: PAGE, offset: (page - 1) * PAGE, includeDelisted: delisted }),
+    enabled: suppliers.length > 0, placeholderData: keepPreviousData,
   });
   const total = partsQ.data?.total ?? 0, pages = Math.max(1, Math.ceil(total / PAGE));
   const historyQ = useQuery({ queryKey: ["supplier-imports", supplier?.id], queryFn: () => listImports(supplier!.id), enabled: !!supplier });
@@ -82,31 +83,43 @@ export default function SupplierPriceLists() {
 
         {suppliersQ.isLoading ? <TableSkeleton columns={4} rows={8} lines={2} label="Loading suppliers" />
           : suppliersQ.isError ? <TableError message="Suppliers didn't load." onRetry={() => suppliersQ.refetch()} retrying={suppliersQ.isFetching} />
-          : !supplier ? (
+          : suppliers.length === 0 ? (
             <Card className="p-6 text-sm text-muted-foreground">{canManage ? "No suppliers yet. Add a supplier, then upload the price list they send you." : "No supplier price lists have been added yet."}</Card>
           ) : (
             <>
-              <Card className="flex flex-wrap items-end justify-between gap-3 p-4">
-                <div className="min-w-0 space-y-1">
-                  <Label htmlFor="supplier-pick">Supplier</Label>
-                  <Select value={supplier.id} onValueChange={(v) => setParam({ s: v, p: null })}>
-                    <SelectTrigger id="supplier-pick" className="w-64 max-w-full"><SelectValue /></SelectTrigger>
-                    <SelectContent>{suppliers.map((s) => <SelectItem key={s.id} value={s.id}>{s.name}{s.account_code ? ` (${s.account_code})` : ""}</SelectItem>)}</SelectContent>
-                  </Select>
-                  <p className="text-sm text-muted-foreground">
-                    {supplier.last_import_at ? `Updated ${when(supplier.last_import_at)} from ${supplier.last_import_file ?? "a file"} · ${(supplier.last_import_rows ?? 0).toLocaleString("en-GB")} parts` : "No price list uploaded yet."}
-                  </p>
-                </div>
-                {canManage && (
-                  <div className="flex items-center gap-2">
-                    <Button onClick={() => setDialog({ type: "upload", supplier })}><Upload className="mr-1 h-4 w-4" />Upload price list</Button>
-                    <RowActionsMenu recordName={supplier.name} actions={[
-                      { label: "Edit supplier", icon: Pencil, onSelect: () => setDialog({ type: "supplier", supplier }) },
-                      { label: "Remove supplier", icon: Trash2, destructive: true, onSelect: () => setDialog({ type: "remove", supplier }) },
-                    ]} />
+              <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter by supplier">
+                <Button variant={isAll ? "default" : "outline"} size="sm" aria-pressed={isAll} onClick={() => setParam({ s: null, p: null })}>
+                  All suppliers{allCount > 0 ? ` (${allCount.toLocaleString("en-GB")})` : ""}
+                </Button>
+                {suppliers.map((s) => {
+                  const active = supplier?.id === s.id;
+                  return (
+                    <Button key={s.id} variant={active ? "default" : "outline"} size="sm" aria-pressed={active} onClick={() => setParam({ s: s.id, p: null })}>
+                      {s.name}{s.last_import_rows != null ? ` (${s.last_import_rows.toLocaleString("en-GB")})` : ""}
+                    </Button>
+                  );
+                })}
+              </div>
+
+              {supplier && (
+                <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
+                  <div className="min-w-0">
+                    <h2 className="font-semibold">{supplier.name}{supplier.account_code ? ` (${supplier.account_code})` : ""}</h2>
+                    <p className="text-sm text-muted-foreground">
+                      {supplier.last_import_at ? `Updated ${when(supplier.last_import_at)} from ${supplier.last_import_file ?? "a file"} · ${(supplier.last_import_rows ?? 0).toLocaleString("en-GB")} parts` : "No price list uploaded yet."}
+                    </p>
                   </div>
-                )}
-              </Card>
+                  {canManage && (
+                    <div className="flex items-center gap-2">
+                      <Button onClick={() => setDialog({ type: "upload", supplier })}><Upload className="mr-1 h-4 w-4" />Upload price list</Button>
+                      <RowActionsMenu recordName={supplier.name} actions={[
+                        { label: "Edit supplier", icon: Pencil, onSelect: () => setDialog({ type: "supplier", supplier }) },
+                        { label: "Remove supplier", icon: Trash2, destructive: true, onSelect: () => setDialog({ type: "remove", supplier }) },
+                      ]} />
+                    </div>
+                  )}
+                </Card>
+              )}
 
               <div className="flex flex-wrap items-center gap-2">
                 <Input className="max-w-sm" type="search" placeholder="Search name, code, brand, description…" aria-label="Search supplier parts" value={text} onChange={(e) => setText(e.target.value)} />
@@ -114,18 +127,18 @@ export default function SupplierPriceLists() {
                 {partsQ.data && <p className="text-sm text-muted-foreground" role="status">{total.toLocaleString("en-GB")} parts</p>}
               </div>
 
-              {partsQ.isLoading ? <TableSkeleton columns={4} rows={10} lines={2} label="Loading supplier parts" />
+              {partsQ.isLoading ? <TableSkeleton columns={isAll ? 5 : 4} rows={10} lines={2} label="Loading supplier parts" />
                 : partsQ.isError ? <TableError message="Supplier parts didn't load." onRetry={() => partsQ.refetch()} retrying={partsQ.isFetching} />
                 : (
                   <RefreshMask active={partsQ.isFetching}>
                     <div className="rounded-md border border-border">
                       <Table className="table-stack">
                         <TableHeader><TableRow>
-                          <TableHead>Part</TableHead><TableHead className="text-right">Trade</TableHead><TableHead className="text-right">Retail</TableHead><TableHead className="text-right">Customer price</TableHead>
+                          <TableHead>Part</TableHead>{isAll && <TableHead>Supplier</TableHead>}<TableHead className="text-right">Trade</TableHead><TableHead className="text-right">Retail</TableHead><TableHead className="text-right">Customer price</TableHead>
                         </TableRow></TableHeader>
                         <TableBody>
                           {(partsQ.data?.rows.length ?? 0) === 0 ? (
-                            <TableEmptyRow colSpan={4}>{!supplier.last_import_at ? "No price list uploaded for this supplier yet." : search ? `No parts match "${search}".` : "This price list is empty."}</TableEmptyRow>
+                            <TableEmptyRow colSpan={isAll ? 5 : 4}>{supplier && !supplier.last_import_at ? "No price list uploaded for this supplier yet." : search ? `No parts match "${search}".` : isAll ? "No supplier parts uploaded yet. Pick a supplier above to upload their price list." : "This price list is empty."}</TableEmptyRow>
                           ) : partsQ.data!.rows.map((p) => {
                             const price = customerPrice(p, p), problem = priceProblem(p, p), stock = stockLabel(p.stock);
                             return (
@@ -141,6 +154,7 @@ export default function SupplierPriceLists() {
                                     </div>
                                   </div>
                                 </TableCell>
+                                {isAll && <TableCell data-label="Supplier" className="text-sm text-muted-foreground">{p.supplier_name}</TableCell>}
                                 <TableCell data-label="Trade" className="text-right tabular-nums">{gbp(p.trade_price)}
                                   {!p.vat_exempt && !p.trade_includes_vat && <span className="block text-xs text-muted-foreground">{gbp(tradeIncVat(p, p))} with VAT</span>}</TableCell>
                                 <TableCell data-label="Retail" className="text-right tabular-nums">{gbp(p.srp)}</TableCell>
@@ -156,18 +170,20 @@ export default function SupplierPriceLists() {
                   </RefreshMask>
                 )}
 
-              <details className="rounded-md border border-border p-3 text-sm">
-                <summary className="cursor-pointer font-medium">Upload history</summary>
-                {historyQ.isError ? <TableError message="Upload history didn't load." onRetry={() => historyQ.refetch()} retrying={historyQ.isFetching} />
-                  : <ul className="mt-2 divide-y divide-border text-muted-foreground">
-                      {historyQ.data?.length ? historyQ.data.map((i) => <li key={i.id} className="py-2">
-                        <span className="font-medium text-foreground">{i.file_name}</span>{i.finished_at && ` · ${when(i.finished_at)}`}
-                        <span className="block text-xs">{i.price_only
-                          ? `Prices only · ${i.row_count?.toLocaleString("en-GB")} parts matched · ${i.changed_count} prices changed`
-                          : `${i.row_count?.toLocaleString("en-GB")} parts · ${i.new_count} new · ${i.changed_count} prices changed · ${i.delisted_count} no longer listed`}{i.created_by_name && ` · ${i.created_by_name}`}</span>
-                      </li>) : <li className="py-2">No files uploaded yet.</li>}
-                    </ul>}
-              </details>
+              {supplier && (
+                <details className="rounded-md border border-border p-3 text-sm">
+                  <summary className="cursor-pointer font-medium">Upload history</summary>
+                  {historyQ.isError ? <TableError message="Upload history didn't load." onRetry={() => historyQ.refetch()} retrying={historyQ.isFetching} />
+                    : <ul className="mt-2 divide-y divide-border text-muted-foreground">
+                        {historyQ.data?.length ? historyQ.data.map((i) => <li key={i.id} className="py-2">
+                          <span className="font-medium text-foreground">{i.file_name}</span>{i.finished_at && ` · ${when(i.finished_at)}`}
+                          <span className="block text-xs">{i.price_only
+                            ? `Prices only · ${i.row_count?.toLocaleString("en-GB")} parts matched · ${i.changed_count} prices changed`
+                            : `${i.row_count?.toLocaleString("en-GB")} parts · ${i.new_count} new · ${i.changed_count} prices changed · ${i.delisted_count} no longer listed`}{i.created_by_name && ` · ${i.created_by_name}`}</span>
+                        </li>) : <li className="py-2">No files uploaded yet.</li>}
+                      </ul>}
+                </details>
+              )}
               <Card className="p-4 text-sm text-muted-foreground">
                 <h2 className="font-semibold text-foreground">Automatic updates by SFTP</h2>
                 <p className="mt-1">Not connected yet. You need SFTP space with a hosting provider for the supplier to send files to. Manual uploads work without it.</p>
