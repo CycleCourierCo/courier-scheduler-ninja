@@ -58,7 +58,7 @@
 - Generated timeslips take their van from the driver's saved_route_assignments for that date (_shared/timeslipVehicle.ts) before the profile default, and route-link triggers never reuse a route already on another timeslip — a default van must not grab another driver's route and block the slip.
 - KB driver scoping: RLS kb_viewer_* helpers, mirrored in src/lib/knowledgeAccess.ts.
 - Task scoping: RLS can_see_all_tasks(), mirrored in src/lib/taskAccess.ts.
-- Receiver dates wait on paid buyer repairs: _shared/repairPaymentHold.ts (+ supabase/functions/AGENTS.md).
+- Receiver dates wait on paid buyer repairs: see supabase/functions/AGENTS.md.
 - Business jobs = the business's stop: src/lib/businessJobs.ts.
 - Planner ferry stops: pinFerryStop (niDelivery.ts).
 - Fuel: driver shares lib/fuelAnalytics.ts; card weeks _shared/fuelCardWeek.ts; live price fuel_cards.price_per_litre.

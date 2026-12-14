@@ -159,3 +159,6 @@
 ## Guaranteed dates by customer service
 - [x] Customer service can set, change and remove a guaranteed date on a booking; saved through role-checked database actions and logged. Rollback-only trial passed for CS and refused for a driver; 5 rule tests and build pass.
 - [ ] Signed-in screen check and a real sender/receiver invoice raised by a customer service user — no staff session available here.
+
+## Delivery dates wait for repair payment
+- [x] Buyer can't choose delivery dates while their repair invoice is unpaid (page message + refused at save; staff exempt); date email for inspected bikes waits for the workshop. Save trial (rolled back), 9 rule tests, page check and build pass. Alun Taylor's existing dates kept at the owner's choice.
