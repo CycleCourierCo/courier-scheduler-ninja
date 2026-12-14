@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useSearchParams, Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, ChevronLeft, FileUp, History, PackagePlus, Pencil, Plus, Scale, Trash2 } from "lucide-react";
@@ -68,6 +68,16 @@ export default function PartsInventoryPage({ kind }: { kind: PartKind }) {
   const [removing, setRemoving] = useState(false);
   const close = () => setDialog(null);
   const openFor = (type: NonNullable<typeof dialog>["type"], item: PartItem | null = null) => setDialog({ type, item });
+  // "Add to stock" on the Analytics parts tab lands here with the part name filled in.
+  const [presetName, setPresetName] = useState("");
+  const addName = params.get("add");
+  useEffect(() => {
+    if (!addName || !canManage) return;
+    setPresetName(addName.slice(0, 200));
+    setDialog({ type: "part", item: null });
+    setParam("add", null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [addName, canManage]);
 
   const barrels = items.filter((i) => i.is_bulk);
   const lowCount = items.filter(isLowStock).length;
@@ -168,7 +178,7 @@ export default function PartsInventoryPage({ kind }: { kind: PartKind }) {
           )}
       </div>
 
-      <PartDialog kind={kind} item={dialog?.type === "part" ? dialog.item : null} open={dialog?.type === "part"} onOpenChange={(o) => !o && close()} onSaved={refresh} />
+      <PartDialog kind={kind} item={dialog?.type === "part" ? dialog.item : null} open={dialog?.type === "part"} onOpenChange={(o) => { if (!o) { close(); setPresetName(""); } }} onSaved={refresh} presetName={presetName} />
       <ReceiveDialog item={dialog?.type === "receive" ? dialog.item : null} open={dialog?.type === "receive"} onOpenChange={(o) => !o && close()} onSaved={refresh} />
       <AdjustDialog item={dialog?.type === "adjust" ? dialog.item : null} open={dialog?.type === "adjust"} onOpenChange={(o) => !o && close()} onSaved={refresh} />
       <HistoryDialog item={dialog?.type === "history" ? dialog.item : null} open={dialog?.type === "history"} onOpenChange={(o) => !o && close()} />

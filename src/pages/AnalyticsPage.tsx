@@ -73,9 +73,10 @@ import ApiWebhookSection from "@/components/analytics/ApiWebhookSection";
 import IntegrationsSection from "@/components/analytics/IntegrationsSection";
 import { Bike, Calendar as CalendarLucide, Package, Truck, BarChart, PieChart, LineChart, Clock, CheckCircle2, Target, Warehouse, Timer, ClipboardCheck, AlertTriangle, PoundSterling, ThumbsUp, Route, Users, Webhook, PlugZap } from "lucide-react";
 import DashboardHeader from "@/components/DashboardHeader";
-import { Fuel } from "lucide-react";
+import { Boxes, Fuel } from "lucide-react";
 
 const FuelAnalyticsSection = lazy(() => import("@/components/analytics/FuelAnalyticsSection"));
+const PartsAnalyticsSection = lazy(() => import("@/components/analytics/PartsAnalyticsSection"));
 
 import {
   getBikeValueMetrics,
@@ -383,6 +384,10 @@ const AnalyticsPage = () => {
                 <TabsTrigger value="fuel" className="flex items-center gap-1 sm:gap-2 text-xs sm:text-sm px-2 py-2">
                   <Fuel className="h-3 w-3 sm:h-4 sm:w-4" />
                   <span>Fuel</span>
+                </TabsTrigger>
+                <TabsTrigger value="parts" className="flex items-center gap-1 sm:gap-2 text-xs sm:text-sm px-2 py-2">
+                  <Boxes className="h-3 w-3 sm:h-4 sm:w-4" />
+                  <span>Parts</span>
                 </TabsTrigger>
                 <TabsTrigger value="drivers" className="flex items-center gap-1 sm:gap-2 text-xs sm:text-sm px-2 py-2">
                   <Users className="h-3 w-3 sm:h-4 sm:w-4" />
@@ -750,6 +755,12 @@ const AnalyticsPage = () => {
               <TabsContent value="fuel" className="space-y-2 sm:space-y-4">
                 <Suspense fallback={<CardListSkeleton rows={3} label="Loading fuel records" />}>
                   <FuelAnalyticsSection />
+                </Suspense>
+              </TabsContent>
+
+              <TabsContent value="parts" className="space-y-2 sm:space-y-4">
+                <Suspense fallback={<CardListSkeleton rows={4} label="Loading parts figures" />}>
+                  <PartsAnalyticsSection />
                 </Suspense>
               </TabsContent>
 

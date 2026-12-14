@@ -10,6 +10,7 @@ export interface PartItem {
   name: string;
   part_number: string | null;
   brand: string | null;
+  category?: string | null;
   supplier: string | null;
   location: string | null;
   notes: string | null;
