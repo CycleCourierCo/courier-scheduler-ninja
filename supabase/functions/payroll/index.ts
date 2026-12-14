@@ -181,9 +181,13 @@ async function createBill(sb: any, qb: Qb | null, settings: any, kind: Kind, id:
     }
     const docNumber = `${kind === "driver" ? "TS" : "WS"}-${String(id).replace(/-/g, "").slice(0, 12).toUpperCase()}`;
     // A bill from an earlier attempt that timed out is reused rather than duplicated.
-    let bill = (await qbQuery(qb, `SELECT Id, DocNumber, TotalAmt FROM Bill WHERE DocNumber = '${docNumber}'`, "Bill"))[0];
+    let bill = (await qbQuery(qb, `SELECT Id, DocNumber, TotalAmt, VendorRef FROM Bill WHERE DocNumber = '${docNumber}'`, "Bill"))[0];
+    const vendorId = await vendorFor(sb, qb, { id: person.id, name: person.name ?? "", email: person.email ?? "" });
+    // A timeslip moved to another person must not pick up the bill made for the first one.
+    if (bill && String(bill.VendorRef?.value ?? "") !== String(vendorId)) {
+      return fail(`QuickBooks already has bill ${docNumber} under another supplier. Delete it in QuickBooks, then create this bill again`);
+    }
     if (!bill) {
-      const vendorId = await vendorFor(sb, qb, { id: person.id, name: person.name ?? "", email: person.email ?? "" });
       const res = await qbPost(qb, "bill", {
         VendorRef: { value: vendorId },
         TxnDate: slip.date,
