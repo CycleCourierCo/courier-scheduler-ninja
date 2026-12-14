@@ -317,7 +317,9 @@ export const updateReceiverAvailability = async (orderId: string, dates: Date[],
 
     if (error) {
       console.error("Error updating receiver availability:", error);
-      if ((error as any).message?.toLowerCase().includes("postcode")) {
+      if ((error as any).message?.toLowerCase().includes("repair invoice")) {
+        toast.error("Delivery dates can be chosen once the repair invoice has been paid.");
+      } else if ((error as any).message?.toLowerCase().includes("postcode")) {
         toast.error("That postcode doesn't match the one on this order. Please check and try again.");
       } else if ((error as any).message?.toLowerCase().includes("too many")) {
         toast.error("Too many attempts. Please wait a few minutes and try again.");

@@ -224,6 +224,33 @@ export default function ReceiverAvailability() {
     );
   }
 
+  // Repairs the buyer agreed to pay for: no delivery dates until that invoice is paid.
+  // The database refuses the save as well, so this page is only the explanation.
+  const paymentHold = order?.repairPaymentHold;
+  if (paymentHold) {
+    const numbers = (paymentHold.invoice_numbers || []).map((n) => `#${n}`).join(', ');
+    const amount = typeof paymentHold.amount_due === 'number'
+      ? new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' }).format(paymentHold.amount_due)
+      : null;
+    return (
+      <DoorstepShell title="Delivery availability">
+        <Card className="mx-auto max-w-md border-l-4 border-l-primary">
+          <CardHeader>
+            <CardTitle>Repair invoice to pay first</CardTitle>
+            <CardDescription>
+              The repairs you approved are finished. Before you choose delivery dates, please pay
+              the repair invoice{numbers ? ` ${numbers}` : ''}{amount ? ` (${amount} outstanding)` : ''} we
+              emailed you. Once the payment has gone through we'll email you a link to pick your dates.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="text-sm text-muted-foreground">
+            Can't find the invoice or already paid? Email Info@cyclecourierco.com and we'll help.
+          </CardContent>
+        </Card>
+      </DoorstepShell>
+    );
+  }
+
   if (isBusinessReceiver && mode === 'unset') {
     return (
       <DoorstepShell title="Delivery availability">

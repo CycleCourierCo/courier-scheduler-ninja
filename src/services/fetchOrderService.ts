@@ -72,6 +72,7 @@ export const getPublicOrder = async (id: string): Promise<Order | null> => {
     if (summary) {
       (order as any).inspectionSummary = summary;
     }
+    order.repairPaymentHold = (data as any).repair_payment_hold ?? null;
     return order;
   } catch (err) {
     return null;

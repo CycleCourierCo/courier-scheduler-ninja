@@ -270,6 +270,8 @@ export type Order = {
   };
   inspection_status?: 'pending' | 'inspected' | 'issues_found' | 'in_repair' | 'repaired' | null;
   inspectionSummary?: InspectionSummary | null;
+  /** Set on the public booking while a repair invoice billed to the buyer is unpaid. */
+  repairPaymentHold?: { invoice_numbers: string[]; amount_due: number | null } | null;
   createdViaApi?: boolean;
   guaranteedDelivery?: boolean;
   guaranteedDeliveryPayer?: 'account' | 'sender' | 'receiver' | string | null;

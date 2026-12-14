@@ -7,6 +7,7 @@ import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 import { identifyCaller } from '../_shared/staffAuth.ts';
 import { getQuickBooksToken } from '../_shared/quickbooksToken.ts';
 import { loadRepairPaymentHolds } from '../_shared/repairPaymentHold.ts';
+import { workshopPending } from "../_shared/workshopGate.ts";
 import { requestReceiverDates } from '../_shared/receiverDatesRequest.ts';
 
 const QB = 'https://quickbooks.api.intuit.com/v3/company';
@@ -161,7 +162,7 @@ Deno.serve(async (req) => {
           if (!o || ['delivered', 'cancelled'].includes(String(o.status))) continue;
           if (Array.isArray(o.delivery_date) && o.delivery_date.length > 0) continue;
           const { data: insp } = await supabase.from('bicycle_inspections').select('status').eq('order_id', orderId);
-          if (!(insp || []).every((i: any) => i.status === 'repaired' || i.status === 'ship_as_is')) continue;
+          if ((insp || []).length && workshopPending(true, (insp || []).map((i: any) => i.status))) continue;
           if (await requestReceiverDates(o)) datesRequested++;
         }
       }

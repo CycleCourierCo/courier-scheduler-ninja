@@ -9972,6 +9972,10 @@ export type Database = {
       }
       _label_staff_role: { Args: { _uid: string }; Returns: string }
       _normalise_postcode: { Args: { p: string }; Returns: string }
+      _order_repair_payment_hold: {
+        Args: { p_order_id: string }
+        Returns: Json
+      }
       _parts_consume_van: {
         Args: { p_job: string; p_lines: Json; p_log: string; p_vehicle: string }
         Returns: number

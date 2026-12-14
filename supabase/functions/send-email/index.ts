@@ -5,6 +5,7 @@ import { initSentry, captureException } from "../_shared/sentry.ts";
 import { createAuthErrorResponse } from "../_shared/auth.ts";
 import { identifyCaller } from "../_shared/staffAuth.ts";
 import { loadRepairPaymentHolds } from "../_shared/repairPaymentHold.ts";
+import { workshopPending } from "../_shared/workshopGate.ts";
 import { expectationsHtml, expectationsText, expectationsForOrder } from "../_shared/deliveryExpectations.ts";
 import { trackResend } from "../_shared/integrationLog.ts";
 import { localiseFerryText } from "../_shared/northernIreland.ts";
@@ -1211,7 +1212,15 @@ async function handleCollectionConfirmation(orderId: string, resend: any): Promi
     
     const heldForRepairPayment = (await loadRepairPaymentHolds(supabase, [orderId])).has(orderId);
 
-    if (!hasReceiverDates && !heldForRepairPayment && order.receiver && order.receiver.email) {
+    // A bike booked with an inspection is asked for delivery dates once the workshop
+    // has finished (and any repair invoice is paid), not when it is collected.
+    let heldForWorkshop = false;
+    if (order.needs_inspection === true) {
+      const { data: insp, error: inspErr } = await supabase.from("bicycle_inspections").select("status").eq("order_id", orderId);
+      heldForWorkshop = inspErr ? true : workshopPending(true, (insp || []).map((i: any) => i.status));
+    }
+
+    if (!hasReceiverDates && !heldForRepairPayment && !heldForWorkshop && order.receiver && order.receiver.email) {
       console.log("Receiver has no availability dates set, sending receiver availability email");
       
       const availabilityUrl = `https://booking.cyclecourierco.com/receiver-availability/${orderId}`;

@@ -4,6 +4,7 @@ import { z } from "npm:zod@3";
 import { sendSms, fitSms } from "../_shared/divergentSms.ts";
 import { mirrorWhatsAppOutbound } from "../_shared/csMirror.ts";
 import { loadRepairPaymentHolds } from "../_shared/repairPaymentHold.ts";
+import { workshopPending as workshopIsPending } from "../_shared/workshopGate.ts";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
@@ -97,11 +98,7 @@ Deno.serve(async (req) => {
       if (error) throw error;
       (data || []).forEach((r: any) => inspByOrder.set(r.order_id, [...(inspByOrder.get(r.order_id) || []), r.status]));
     }
-    const workshopPending = (o: any) => {
-      if (o.needs_inspection !== true) return false;
-      const s = inspByOrder.get(o.id) || [];
-      return s.length === 0 || !s.every((x) => x === "repaired" || x === "ship_as_is");
-    };
+    const workshopPending = (o: any) => workshopIsPending(o.needs_inspection, inspByOrder.get(o.id) || []);
 
     const counts = { sent: 0, failed: 0, smsSent: 0, smsFailed: 0, noPhone: 0, testAccount: 0, recentlyChased: 0, waitingOnSender: 0, awaitingWorkshop: 0, awaitingRepairPayment: 0 };
     // Customer-paid repairs: the receiver isn't chased for dates until their repair invoice is paid.

@@ -159,6 +159,8 @@ const BulkAvailabilityPage = () => {
       toast.error(
         String(error?.message ?? "").toLowerCase().includes("tomorrow")
           ? "Please choose dates from tomorrow onwards."
+          : String(error?.message ?? "").toLowerCase().includes("repair invoice")
+          ? "Delivery dates can be chosen once the buyer's repair invoice has been paid."
           : "Failed to update availability",
       );
     } finally {
