@@ -1,5 +1,8 @@
 # Roadmap
 
+- [x] Today's route: jobs at the same address grouped into one stop; contact name beside a tracking number that opens the booking in a new tab (staff who can open bookings). 12 made-up bookings under the Test account on TEST Midlands / TEST South routes for 14–17 Dec.
+- [ ] Delete the TEST routes and the 12 Test-account bookings once testing is done — waits on the user.
+
 - [x] Failed collections: proof-of-attempt photos no longer count as depot possession; date-based Loading lists reject unresolved pickups. 21 tests and simulated Bike Search checks pass; real staff screen check unavailable on the external backend.
 
 - [x] Driver photo page (/driver-photos): own PIN per driver, scan label, collection or delivery photos in four sections; Photo PIN in User Management; Driver photos on the order page.

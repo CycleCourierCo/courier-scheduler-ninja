@@ -8,6 +8,35 @@ export interface DriverStop {
   estimatedTime?: string;
   lat?: number;
   lon?: number;
+  trackingNumber?: string | null;
+}
+
+/** Jobs done at one address, shown to the driver as a single stop. */
+export interface StopGroup {
+  key: string;
+  stops: DriverStop[];
+}
+
+/** Same place = same map position (to about 10 m), or the same written address when there is no position. */
+export function locationKey(stop: DriverStop): string {
+  const lat = Number(stop.lat), lon = Number(stop.lon);
+  if (stop.lat != null && stop.lon != null && Number.isFinite(lat) && Number.isFinite(lon)) return `${lat.toFixed(4)},${lon.toFixed(4)}`;
+  return (stop.address ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+/**
+ * Groups jobs at the same location that follow each other on the route.
+ * The planned running order never changes: a return to an address later in the day is a new stop.
+ */
+export function groupStops(stops: DriverStop[]): StopGroup[] {
+  const groups: StopGroup[] = [];
+  for (const stop of stops) {
+    const key = locationKey(stop);
+    const last = groups[groups.length - 1];
+    if (last && key && last.key === key) last.stops.push(stop);
+    else groups.push({ key, stops: [stop] });
+  }
+  return groups;
 }
 
 /** Only real stops with an order, in planned running order. */

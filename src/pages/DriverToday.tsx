@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import { format } from "date-fns";
 import Layout from "@/components/Layout";
 import { useAuth } from "@/contexts/AuthContext";
@@ -7,9 +8,11 @@ import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Navigation, Phone, CheckCircle2, MapPin, Loader2, Radio, Package, Truck } from "lucide-react";
+import { Navigation, Phone, CheckCircle2, MapPin, Loader2, Radio, Package, Truck, ExternalLink } from "lucide-react";
 import { toast } from "sonner";
-import { normaliseStops, navigateUrl, telUrl, type DriverStop } from "@/lib/driverApp/stops";
+import { normaliseStops, groupStops, navigateUrl, telUrl, type DriverStop } from "@/lib/driverApp/stops";
+import { getRoles, hasRole } from "@/lib/roles";
+import { useRoutePermissions } from "@/hooks/useRoutePermissions";
 import { flushProofs, queuedCount, queuedStopKeys, startShiftTracking, stopShiftTracking } from "@/lib/driverApp/native";
 import { ProofDialog } from "@/components/driver/ProofDialog";
 
@@ -26,6 +29,18 @@ interface DriverDay {
   started_at?: string | null; stop_count?: number; stops?: unknown; loading?: LoadingItem[];
 }
 
+/** Tracking number that opens the booking in a new tab for staff who may open bookings; plain text for everyone else. */
+function TrackingLink({ orderId, trackingNumber, canOpen }: { orderId?: string; trackingNumber?: string | null; canOpen: boolean }) {
+  if (!trackingNumber) return null;
+  if (!canOpen || !orderId) return <span className="break-all font-mono text-sm font-semibold">{trackingNumber}</span>;
+  return (
+    <Link to={`/orders/${orderId}`} target="_blank" rel="noopener noreferrer" aria-label={`Open booking ${trackingNumber} in a new tab`}
+      className="inline-flex min-h-6 items-center gap-1 break-all font-mono text-sm font-semibold text-primary underline">
+      {trackingNumber}<ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden />
+    </Link>
+  );
+}
+
 /** Where a bike on the loading list comes from. */
 export function loadingSource(i: LoadingItem): string {
   const bays = (i.storage_locations ?? []).filter((l) => l?.bay).map((l) => `Bay ${l.bay}${l.position ?? ""}`);
@@ -36,7 +51,9 @@ export function loadingSource(i: LoadingItem): string {
 }
 
 export default function DriverToday() {
-  const { user } = useAuth();
+  const { user, userProfile } = useAuth();
+  const { canAccess } = useRoutePermissions(getRoles(userProfile));
+  const canOpenOrders = hasRole(userProfile, "admin") || canAccess("/orders/x");
   const today = format(new Date(), "yyyy-MM-dd");
   const [proofStop, setProofStop] = useState<DriverStop | null>(null);
   const [pending, setPending] = useState(0);
@@ -68,6 +85,7 @@ export default function DriverToday() {
     route.refetch();
   }
   const stops = normaliseStops(route.data?.stops);
+  const groups = groupStops(stops);
 
   const done = useQuery({
     queryKey: ["driver-proofs", today, user?.id],
@@ -154,7 +172,7 @@ export default function DriverToday() {
             {(route.data?.loading ?? []).map((i) => (
               <Card key={i.order_id}><CardContent className="space-y-1 p-3">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="truncate font-mono text-sm font-semibold">{i.tracking_number}</span>
+                  <span className="min-w-0"><TrackingLink orderId={i.order_id} trackingNumber={i.tracking_number} canOpen={canOpenOrders} /></span>
                   {i.bike_quantity > 1 && <Badge variant="secondary">×{i.bike_quantity}</Badge>}
                 </div>
                 <p className="text-sm">{[i.bike_brand, i.bike_model].filter(Boolean).join(" ") || "Bike"} · {i.receiver_name}</p>
@@ -174,31 +192,51 @@ export default function DriverToday() {
         )}
 
         <ol className={tab === "stops" ? "space-y-3" : "hidden"}>
-          {stops.map((s, i) => (
-            <li key={`${s.orderId}-${s.type}-${i}`}>
-              <Card className={isDone(s) ? "opacity-60" : ""}>
-                <CardContent className="space-y-3 p-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-lg font-bold">{i + 1}</span>
-                      <Badge variant={s.type === "pickup" ? "secondary" : "default"}>{s.type === "pickup" ? "Collect" : "Deliver"}</Badge>
-                      {s.estimatedTime && <span className="font-mono text-sm">{s.estimatedTime}</span>}
+          {groups.map((g, i) => {
+            const first = g.stops[0];
+            const allDone = g.stops.every(isDone);
+            return (
+              <li key={`${g.key}-${i}`}>
+                <Card className={allDone ? "opacity-60" : ""}>
+                  <CardContent className="space-y-3 p-4">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono text-lg font-bold">{i + 1}</span>
+                          {first.estimatedTime && <span className="font-mono text-sm">{first.estimatedTime}</span>}
+                          {g.stops.length > 1 && <Badge variant="outline">{g.stops.length} jobs here</Badge>}
+                        </div>
+                        <p className="flex gap-1 text-sm text-muted-foreground"><MapPin className="mt-0.5 h-4 w-4 shrink-0" />{first.address}</p>
+                      </div>
+                      <Button asChild variant="outline" className="h-12 shrink-0"><a href={navigateUrl(first)} target="_blank" rel="noreferrer" aria-label={`Navigate to stop ${i + 1}`}><Navigation className="h-4 w-4" />Go</a></Button>
                     </div>
-                    {isDone(s) && <CheckCircle2 className="h-5 w-5 text-primary" aria-label="Done" />}
-                  </div>
-                  <div>
-                    <p className="font-semibold">{s.contactName}</p>
-                    <p className="flex gap-1 text-sm text-muted-foreground"><MapPin className="mt-0.5 h-4 w-4 shrink-0" />{s.address}</p>
-                  </div>
-                  <div className="grid grid-cols-3 gap-2">
-                    <Button asChild variant="outline" className="h-12"><a href={navigateUrl(s)} target="_blank" rel="noreferrer"><Navigation className="h-4 w-4" />Go</a></Button>
-                    <Button asChild variant="outline" className="h-12" disabled={!s.phoneNumber}><a href={telUrl(s.phoneNumber)}><Phone className="h-4 w-4" />Call</a></Button>
-                    <Button className="h-12" onClick={() => setProofStop(s)}>{isDone(s) ? "Again" : "Done"}</Button>
-                  </div>
-                </CardContent>
-              </Card>
-            </li>
-          ))}
+                    <ul className="divide-y divide-border/60 border-t">
+                      {g.stops.map((s, j) => (
+                        <li key={`${s.orderId}-${s.type}-${j}`} className="space-y-2 py-3 last:pb-0">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0 space-y-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <Badge variant={s.type === "pickup" ? "secondary" : "default"}>{s.type === "pickup" ? "Collect" : "Deliver"}</Badge>
+                                <span className="font-semibold">{s.contactName}</span>
+                              </div>
+                              <TrackingLink orderId={s.orderId} trackingNumber={s.trackingNumber} canOpen={canOpenOrders} />
+                            </div>
+                            {isDone(s) && <CheckCircle2 className="h-5 w-5 shrink-0 text-primary" aria-label="Done" />}
+                          </div>
+                          <div className="grid grid-cols-2 gap-2">
+                            {s.phoneNumber
+                              ? <Button asChild variant="outline" className="h-12"><a href={telUrl(s.phoneNumber)} aria-label={`Call ${s.contactName ?? "contact"}`}><Phone className="h-4 w-4" />Call</a></Button>
+                              : <Button variant="outline" className="h-12" disabled><Phone className="h-4 w-4" />Call</Button>}
+                            <Button className="h-12" onClick={() => setProofStop(s)} aria-label={`${isDone(s) ? "Redo proof for" : "Mark done"} ${s.trackingNumber ?? s.contactName ?? "job"}`}>{isDone(s) ? "Again" : "Done"}</Button>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  </CardContent>
+                </Card>
+              </li>
+            );
+          })}
         </ol>
       </div>
       {user && (
