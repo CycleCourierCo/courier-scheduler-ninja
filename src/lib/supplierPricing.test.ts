@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { columnMapFits, customerPrice, guessColumns, looksTruncated, nearest99p, parseCsv, priceProblem, readPriceList, supplierPricePatch } from "./supplierPricing";
+import { catalogueFirst, columnMapFits, customerPrice, guessColumns, joinPriceFiles, looksTruncated, nearest99p, parseCsv, priceProblem, readPriceList, supplierPricePatch } from "./supplierPricing";
 
 const VAT = { trade_includes_vat: false, srp_includes_vat: true };
 const HEADERS = ["ProductCode", "Name", "CurrencyCode", "BarCode", "SRP", "BoxQuantity", "VATNotes", "QuantityBreak1", "Price1", "QuantityBreak2", "Price2", "QuantityBreak3", "Price3", "QuantityBreak4", "Price4"];
@@ -75,5 +75,40 @@ describe("reading a supplier price list", () => {
     expect(looksTruncated(9000, 19221)).toBe(true);
     expect(looksTruncated(19000, 19221)).toBe(false);
     expect(looksTruncated(10, 0)).toBe(false);
+  });
+});
+
+describe("a supplier who sends the catalogue and our prices as two files", () => {
+  const catalogue = parseCsv([
+    'Code,"Master Product Name","Variant Name",Barcode,RRP,"VAT Status"',
+    '10-CG-RD700,"Maximum Smoothness Gear Cable set","2100mm Rear Max Smoothness Cables 10pcs",5055000000017,399.00,Y',
+    'VT50C,"Valve Tool","Valve Tool",,40.00,Y',
+    'BOOK1,"Repair Manual","Paperback",,20.00,N',
+    'NOPRICE,"Catalogue only","Red",,10.00,Y',
+  ].join("\n"));
+  const prices = parseCsv('Code,RRP,Trade,"Your Price"\nVT50C,40.00,24.99,22.49\n10-CG-RD700,399.00,230.00,230.00\nBOOK1,20.00,12.00,12.00\nGHOST,5.00,2.00,2.00\n');
+
+  it("tells the catalogue from the price file whichever order they are chosen in", () => {
+    const a = { table: prices }, b = { table: catalogue };
+    expect(catalogueFirst(a, b)).toEqual([b, a]);
+    expect(catalogueFirst(b, a)).toEqual([b, a]);
+  });
+  it("matches by part code and leaves out parts missing from either file", () => {
+    const j = joinPriceFiles(catalogue, prices);
+    expect(j).toMatchObject({ matched: 3, noPrice: 1, noCatalogue: 1 });
+    expect(j.table[0]).toEqual(["Code", "Master Product Name", "Variant Name", "Barcode", "RRP", "VAT Status", "RRP (price file)", "Trade", "Your Price"]);
+  });
+  it("uses our own price as trade, joins name and variant, and reads VAT status N as no VAT", () => {
+    const { table } = joinPriceFiles(catalogue, prices);
+    const map = guessColumns(table[0]);
+    expect(map).toEqual({ product_code: "Code", name: "Master Product Name", name_extra: "Variant Name", barcode: "Barcode", srp: "RRP", trade_price: "Your Price", vat_notes: "VAT Status" });
+    const { rows, skipped } = readPriceList(table, map);
+    expect(skipped).toEqual([]);
+    expect(rows[0]).toMatchObject({ product_code: "10-CG-RD700", name: "Maximum Smoothness Gear Cable set — 2100mm Rear Max Smoothness Cables 10pcs", trade_price: 230, srp: 399, vat_exempt: false });
+    expect(rows[1]).toMatchObject({ name: "Valve Tool", trade_price: 22.49 });
+    expect(rows[2].vat_exempt).toBe(true);
+  });
+  it("refuses two files with no codes in common", () => {
+    expect(() => joinPriceFiles(catalogue, parseCsv("Code,Trade\nZZZ,1.00\n"))).toThrow(/No part codes match/);
   });
 });

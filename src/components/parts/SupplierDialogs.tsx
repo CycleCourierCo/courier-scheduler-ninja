@@ -9,7 +9,7 @@ import { Switch } from "@/components/ui/switch";
 import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { PartKind } from "@/lib/partsInventory";
-import { columnMapFits, guessColumns, looksTruncated, parseCsv, PRICE_LIST_FIELDS, readPriceList, type ColumnMap, type PriceListRow, type SkippedRow } from "@/lib/supplierPricing";
+import { catalogueFirst, columnMapFits, guessColumns, joinPriceFiles, looksTruncated, parseCsv, PRICE_LIST_FIELDS, readPriceList, type ColumnMap, type PriceListRow, type SkippedRow } from "@/lib/supplierPricing";
 import { cancelImport, finishImport, saveSupplier, stageImport, type ImportCounts, type PartsSupplier } from "@/services/supplierPriceService";
 
 type Done = { open: boolean; onOpenChange: (o: boolean) => void };
@@ -62,9 +62,10 @@ async function readTable(file: File): Promise<string[][]> {
 }
 
 const NONE = "__none__";
+type Loaded = { name: string; table: string[][] };
 type Step =
   | { at: "pick" }
-  | { at: "columns"; fileName: string; table: string[][]; map: ColumnMap; remembered: boolean }
+  | { at: "columns"; fileName: string; table: string[][]; map: ColumnMap; remembered: boolean; base: Loaded; joined?: { matched: number; noPrice: number; noCatalogue: number } }
   | { at: "sending"; fileName: string; total: number; sent: number }
   | { at: "summary"; fileName: string; importId: string; counts: ImportCounts; rows: number; skipped: SkippedRow[] };
 
@@ -73,6 +74,7 @@ export function UploadPriceListDialog({ supplier, open, onOpenChange, onSaved }:
   const [step, setStep] = useState<Step>({ at: "pick" });
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const extraRef = useRef<HTMLInputElement>(null);
   const stepRef = useRef(step); stepRef.current = step;
   useEffect(() => { if (open) setStep({ at: "pick" }); }, [open]);
 
@@ -82,17 +84,35 @@ export function UploadPriceListDialog({ supplier, open, onOpenChange, onSaved }:
     onOpenChange(false);
   };
 
-  const pick = async (file: File | undefined) => {
-    if (!file || !supplier) return;
-    if (file.size > 30 * 1024 * 1024) return void toast.error("That file is over 30 MB. Ask the supplier for a CSV price list.");
+  const load = async (file: File): Promise<Loaded> => {
+    if (file.size > 100 * 1024 * 1024) throw new Error(`${file.name} is over 100 MB. Ask the supplier for a CSV price list.`);
+    const table = await readTable(file);
+    if (table.length < 2) throw new Error(`${file.name} has no rows to read.`);
+    return { name: file.name, table };
+  };
+  /** One file, or a catalogue plus a separate price file matched by part code. */
+  const show = (first: Loaded, second?: Loaded) => {
+    if (!supplier) return;
+    let fileName = first.name, table = first.table, joined: Extract<Step, { at: "columns" }>["joined"];
+    if (second) {
+      const [catalogue, prices] = catalogueFirst(first, second);
+      const j = joinPriceFiles(catalogue.table, prices.table);
+      fileName = `${catalogue.name} + ${prices.name}`; table = j.table;
+      joined = { matched: j.matched, noPrice: j.noPrice, noCatalogue: j.noCatalogue };
+    }
+    const remembered = columnMapFits(supplier.column_map, table[0]);
+    setStep({ at: "columns", fileName, table, map: remembered ? (supplier.column_map as ColumnMap) : guessColumns(table[0]), remembered, base: first, joined });
+  };
+  const pick = async (files: FileList | null, addTo?: Loaded) => {
+    const list = Array.from(files ?? []);
+    if (!list.length || !supplier) return;
+    if (list.length > (addTo ? 1 : 2)) return void toast.error("Choose one price list, or the catalogue and the price file together.");
     setBusy(true);
     try {
-      const table = await readTable(file);
-      if (table.length < 2) throw new Error("That file has no rows to read.");
-      const remembered = columnMapFits(supplier.column_map, table[0]);
-      setStep({ at: "columns", fileName: file.name, table, map: remembered ? (supplier.column_map as ColumnMap) : guessColumns(table[0]), remembered });
+      const loaded = await Promise.all(list.map(load));
+      if (addTo) show(addTo, loaded[0]); else show(loaded[0], loaded[1]);
     } catch (e) { toast.error((e as Error).message || "That file couldn't be read."); }
-    finally { setBusy(false); if (fileRef.current) fileRef.current.value = ""; }
+    finally { setBusy(false); if (fileRef.current) fileRef.current.value = ""; if (extraRef.current) extraRef.current.value = ""; }
   };
 
   const send = async () => {
@@ -131,9 +151,9 @@ export function UploadPriceListDialog({ supplier, open, onOpenChange, onSaved }:
 
         {step.at === "pick" && (
           <div className="space-y-3">
-            <input ref={fileRef} type="file" accept=".csv,.txt,.xlsx,.xls,text/csv" className="sr-only" id="sup-file" onChange={(e) => pick(e.target.files?.[0])} />
+            <input ref={fileRef} type="file" accept=".csv,.txt,.xlsx,.xls,text/csv" multiple className="sr-only" id="sup-file" onChange={(e) => pick(e.target.files)} />
             <Busy busy={busy} className="w-full" onClick={() => fileRef.current?.click()}><Upload className="mr-2 h-4 w-4" />Choose price list file</Busy>
-            <p className="text-sm text-muted-foreground">CSV or Excel, as the supplier sends it.</p>
+            <p className="text-sm text-muted-foreground">CSV or Excel, as the supplier sends it. If they send a catalogue and a separate file of your prices, choose both together (or add the second on the next step) and they are matched by part code.</p>
           </div>
         )}
 
@@ -141,6 +161,17 @@ export function UploadPriceListDialog({ supplier, open, onOpenChange, onSaved }:
           <div className="space-y-3">
             <p className="text-sm"><span className="font-medium">{step.fileName}</span> — {n(step.table.length - 1)} rows.{" "}
               {step.remembered ? "Using the columns you chose last time." : "Check which column holds what. This is remembered for next time."}</p>
+            {step.joined ? (
+              <p className="rounded-md border border-border p-2 text-sm" role="status">
+                <span className="font-medium">{n(step.joined.matched)} parts matched by part code.</span>{" "}
+                {step.joined.noPrice + step.joined.noCatalogue > 0 && <>Left out: {n(step.joined.noPrice)} in the catalogue with no price, {n(step.joined.noCatalogue)} priced with no catalogue entry.</>}
+              </p>
+            ) : (
+              <div>
+                <input ref={extraRef} type="file" accept=".csv,.txt,.xlsx,.xls,text/csv" className="sr-only" id="sup-file-2" aria-label="Separate price file" onChange={(e) => pick(e.target.files, step.base)} />
+                <Busy busy={busy} variant="outline" size="sm" onClick={() => extraRef.current?.click()}>Add a separate price file</Busy>
+              </div>
+            )}
             <div className="space-y-2">
               {PRICE_LIST_FIELDS.map(({ field, label, required }) => (
                 <div key={field} className="grid grid-cols-1 gap-1 sm:grid-cols-[12rem_1fr] sm:items-center">

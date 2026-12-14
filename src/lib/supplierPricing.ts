@@ -50,11 +50,12 @@ export function customerPrice(p: SupplierPriceFigures, s: SupplierVat, qty = 1):
 
 // ---------- reading a supplier's file ----------
 
-export type PriceListField = "product_code" | "name" | "barcode" | "srp" | "trade_price" | "vat_notes";
+export type PriceListField = "product_code" | "name" | "name_extra" | "barcode" | "srp" | "trade_price" | "vat_notes";
 export type ColumnMap = Partial<Record<PriceListField, string>>;
 export const PRICE_LIST_FIELDS: { field: PriceListField; label: string; required: boolean }[] = [
   { field: "product_code", label: "Part code", required: true },
   { field: "name", label: "Part name", required: true },
+  { field: "name_extra", label: "Size or variant (added to the name)", required: false },
   { field: "trade_price", label: "Trade price (what you pay)", required: true },
   { field: "srp", label: "Retail price", required: false },
   { field: "barcode", label: "Barcode", required: false },
@@ -63,11 +64,12 @@ export const PRICE_LIST_FIELDS: { field: PriceListField; label: string; required
 
 const GUESSES: Record<PriceListField, RegExp[]> = {
   product_code: [/^product ?code$/, /^(part|item|stock) ?(code|number|no|#)$/, /^sku$/, /^code$/],
-  name: [/^name$/, /^description$/, /^product ?(name|description)$/, /^title$/],
+  name: [/^name$/, /^master product name$/, /^description$/, /^product ?(name|description)$/, /^title$/],
+  name_extra: [/^variant( ?name)?$/],
   barcode: [/^bar ?code$/, /^ean$/, /^upc$/, /^gtin$/],
   srp: [/^s?rrp$/, /^srp$/, /^retail( ?price)?$/, /^msrp$/],
-  trade_price: [/^price ?1$/, /^trade( ?price)?$/, /^(net|cost|dealer|your) ?price$/, /^price$/, /^cost$/],
-  vat_notes: [/^vat ?notes?$/, /^vat$/],
+  trade_price: [/^your ?price$/, /^price ?1$/, /^trade( ?price)?$/, /^(net|cost|dealer|your) ?price$/, /^price$/, /^cost$/],
+  vat_notes: [/^vat ?notes?$/, /^vat ?status$/, /^vat$/],
 };
 const normHeader = (h: string) => h.toLowerCase().replace(/[_\-.]+/g, " ").replace(/\s+/g, " ").trim();
 
@@ -90,24 +92,33 @@ export const columnMapFits = (map: ColumnMap | null | undefined, headers: string
 /** Read CSV text into rows of cells: quoted cells, doubled quotes, commas and line breaks inside quotes. */
 export function parseCsv(text: string): string[][] {
   const src = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+  const n = src.length;
   const rows: string[][] = [];
-  let row: string[] = [], cell = "", quoted = false;
-  for (let i = 0; i < src.length; i++) {
-    const c = src[i];
-    if (quoted) {
-      if (c === '"') { if (src[i + 1] === '"') { cell += '"'; i++; } else quoted = false; }
-      else cell += c;
-    } else if (c === '"' && cell === "") quoted = true;
-    else if (c === ",") { row.push(cell); cell = ""; }
-    else if (c === "\n" || c === "\r") {
-      if (c === "\r" && src[i + 1] === "\n") i++;
-      row.push(cell); cell = "";
-      if (row.some((v) => v.trim() !== "")) rows.push(row);
-      row = [];
-    } else cell += c;
+  let row: string[] = [], i = 0;
+  const endRow = () => { if (row.some((v) => v.trim() !== "")) rows.push(row); row = []; };
+  // Works a cell at a time (not a character at a time): catalogue files run to tens of MB.
+  for (;;) {
+    let cell = "";
+    if (src[i] === '"') {
+      i++;
+      for (;;) {
+        const q = src.indexOf('"', i);
+        if (q < 0) { cell += src.slice(i); i = n; break; }
+        cell += src.slice(i, q);
+        if (src[q + 1] === '"') { cell += '"'; i = q + 2; } else { i = q + 1; break; }
+      }
+    }
+    let j = i;
+    while (j < n) { const c = src.charCodeAt(j); if (c === 44 || c === 10 || c === 13) break; j++; }
+    row.push(cell + src.slice(i, j));
+    if (j >= n) { endRow(); break; }
+    i = j + 1;
+    if (src.charCodeAt(j) !== 44) {
+      if (src.charCodeAt(j) === 13 && src.charCodeAt(i) === 10) i++;
+      endRow();
+      if (i >= n) break;
+    }
   }
-  row.push(cell);
-  if (row.some((v) => v.trim() !== "")) rows.push(row);
   return rows;
 }
 
@@ -128,7 +139,7 @@ export interface SkippedRow { line: number; reason: string }
 export function readPriceList(table: string[][], map: ColumnMap): { rows: PriceListRow[]; skipped: SkippedRow[] } {
   const [headers = [], ...body] = table;
   const col = (field: PriceListField) => (map[field] ? headers.indexOf(map[field] as string) : -1);
-  const ix = { code: col("product_code"), name: col("name"), barcode: col("barcode"), srp: col("srp"), trade: col("trade_price"), vat: col("vat_notes") };
+  const ix = { code: col("product_code"), name: col("name"), extra: col("name_extra"), barcode: col("barcode"), srp: col("srp"), trade: col("trade_price"), vat: col("vat_notes") };
   const breakCols = [2, 3, 4].map((n) => ({
     qty: headers.findIndex((h) => normHeader(h).replace(/ /g, "") === `quantitybreak${n}`),
     price: headers.findIndex((h) => normHeader(h).replace(/ /g, "") === `price${n}`),
@@ -137,7 +148,10 @@ export function readPriceList(table: string[][], map: ColumnMap): { rows: PriceL
   const skipped: SkippedRow[] = [];
   body.forEach((cells, i) => {
     const line = i + 2;
-    const code = (cells[ix.code] ?? "").trim(), name = (cells[ix.name] ?? "").trim().replace(/\s+/g, " ");
+    const code = (cells[ix.code] ?? "").trim(), base = (cells[ix.name] ?? "").trim().replace(/\s+/g, " ");
+    const extra = ix.extra >= 0 ? (cells[ix.extra] ?? "").trim().replace(/\s+/g, " ") : "";
+    // "Gear Cable set" + "2100mm Rear" tells sizes apart; a variant already in the name is not repeated.
+    const name = base && extra && !base.toLowerCase().includes(extra.toLowerCase()) ? `${base} — ${extra}` : base || extra;
     if (!code) return void skipped.push({ line, reason: "No part code" });
     if (code.length > 100) return void skipped.push({ line, reason: "Part code too long" });
     if (!name) return void skipped.push({ line, reason: `${code}: no name` });
@@ -150,10 +164,45 @@ export function readPriceList(table: string[][], map: ColumnMap): { rows: PriceL
     byCode.set(code, {
       product_code: code, name: name.slice(0, 500), barcode: ix.barcode >= 0 ? (cells[ix.barcode] ?? "").trim().slice(0, 60) || null : null,
       srp, trade_price: trade, price_breaks: breaks.length ? breaks : null,
-      vat_exempt: ix.vat >= 0 && /no\s*vat|zero|exempt/i.test(cells[ix.vat] ?? ""),
+      vat_exempt: ix.vat >= 0 && /no\s*vat|zero|exempt|^\s*(n|no)\s*$/i.test(cells[ix.vat] ?? ""),
     });
   });
   return { rows: [...byCode.values()], skipped };
+}
+
+export interface JoinedPriceFiles { table: string[][]; matched: number; noPrice: number; noCatalogue: number }
+/** Of two files from one supplier, the catalogue is the one with part names (or, failing that, more columns). */
+export function catalogueFirst<T extends { table: string[][] }>(a: T, b: T): [T, T] {
+  const named = (f: T) => !!guessColumns(f.table[0] ?? []).name;
+  if (named(a) !== named(b)) return named(a) ? [a, b] : [b, a];
+  return (b.table[0]?.length ?? 0) > (a.table[0]?.length ?? 0) ? [b, a] : [a, b];
+}
+/**
+ * Some suppliers send a catalogue (names, barcodes, retail) and a separate file of our own prices.
+ * Join them by part code into one table: the price file's columns are added after the catalogue's.
+ * Parts missing from either file are counted and left out, never priced by guesswork.
+ */
+export function joinPriceFiles(catalogue: string[][], prices: string[][]): JoinedPriceFiles {
+  const [catHead = [], ...catBody] = catalogue, [priceHead = [], ...priceBody] = prices;
+  const catCode = catHead.indexOf(guessColumns(catHead).product_code ?? ""), priceCode = priceHead.indexOf(guessColumns(priceHead).product_code ?? "");
+  if (catCode < 0 || priceCode < 0) throw new Error("Both files need a part code column so they can be matched.");
+  const taken = new Set(catHead.map(normHeader));
+  const extraCols = priceHead.map((h, i) => ({ h, i })).filter((c) => c.i !== priceCode && c.h.trim());
+  const byCode = new Map<string, string[]>();
+  priceBody.forEach((r) => { const code = (r[priceCode] ?? "").trim(); if (code) byCode.set(code, r); });
+  const used = new Set<string>();
+  const body: string[][] = [];
+  let noPrice = 0;
+  catBody.forEach((r) => {
+    const code = (r[catCode] ?? "").trim();
+    const hit = byCode.get(code);
+    if (!code || !hit) { noPrice++; return; }
+    used.add(code);
+    body.push([...catHead.map((_, i) => r[i] ?? ""), ...extraCols.map((c) => hit[c.i] ?? "")]);
+  });
+  if (!body.length) throw new Error("No part codes match between the two files. Check they are from the same supplier.");
+  const header = [...catHead, ...extraCols.map((c) => (taken.has(normHeader(c.h)) ? `${c.h} (price file)` : c.h))];
+  return { table: [header, ...body], matched: used.size, noPrice, noCatalogue: byCode.size - used.size };
 }
 
 /** A new file with under half the parts of the current list is probably the wrong or a cut-off file. */
