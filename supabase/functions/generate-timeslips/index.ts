@@ -5,6 +5,7 @@ import { requireAdminOrCronAuth, createAuthErrorResponse } from '../_shared/auth
 import { trackResend } from "../_shared/integrationLog.ts";
 import { pickTimeslipVehicle } from "../_shared/timeslipVehicle.ts";
 import { loadingHours } from "../_shared/loadingPay.ts";
+import { matchTimeslipDriver } from "../_shared/timeslipDriver.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -31,6 +32,7 @@ interface JobInfo {
 
 interface DriverJobs {
   driverName: string;
+  carrierId?: string | null;
   jobs: JobInfo[];
 }
 
@@ -143,99 +145,67 @@ const handler = async (req: Request): Promise<Response> => {
 
     console.log(`📊 Database query result: ${queryResult.totalCollections} collections, ${queryResult.totalDeliveries} deliveries`);
 
-    // Build a map of all unique driver names with their jobs
-    const driverJobsMap: Map<string, { collections: JobInfo[], deliveries: JobInfo[] }> = new Map();
-
-    // Add collections
-    for (const driverData of queryResult.collections) {
-      if (!driverJobsMap.has(driverData.driverName)) {
-        driverJobsMap.set(driverData.driverName, { collections: [], deliveries: [] });
-      }
-      driverJobsMap.get(driverData.driverName)!.collections = driverData.jobs;
-    }
-
-    // Add deliveries
-    for (const driverData of queryResult.deliveries) {
-      if (!driverJobsMap.has(driverData.driverName)) {
-        driverJobsMap.set(driverData.driverName, { collections: [], deliveries: [] });
-      }
-      driverJobsMap.get(driverData.driverName)!.deliveries = driverData.jobs;
-    }
-
-    console.log(`📋 Unique drivers found: ${driverJobsMap.size}`);
-
-    // Fetch all user_ids that have the 'driver' role (may be a secondary role)
-    const { data: driverRoleRows, error: driverRolesError } = await supabaseClient
-      .from('user_roles')
-      .select('user_id')
-      .eq('role', 'driver');
-    if (driverRolesError) {
-      console.warn(`⚠️ Error loading driver user_roles: ${driverRolesError.message}`);
-    }
-    const driverIds = (driverRoleRows ?? []).map((r: { user_id: string }) => r.user_id);
-    console.log(`👥 Users with driver role: ${driverIds.length}`);
-
     const createdTimeslips = [];
     let matchedDrivers = 0;
     const warnings: string[] = [];
     const depotCoords = "52.4707965,-1.8749747"; // Depot coordinates
 
-    // Process each driver
-    let driverIndex = 0;
-    for (const [driverName, jobs] of driverJobsMap) {
-      driverIndex++;
-      console.log(`\n[Driver ${driverIndex}/${driverJobsMap.size}] Processing: ${driverName}`);
-      console.log(`  └─ ${jobs.collections.length} collections, ${jobs.deliveries.length} deliveries`);
+    // Group the day's jobs by Shipday carrier: the carrier number when the job has one,
+    // the name only for older jobs. Two drivers can share a Shipday name.
+    const carrierGroups: Map<string, { carrierId: string | null; driverName: string; collections: JobInfo[]; deliveries: JobInfo[] }> = new Map();
+    const groupFor = (d: DriverJobs) => {
+      const carrierId = d.carrierId ? String(d.carrierId) : null;
+      const key = carrierId ? `id:${carrierId}` : `name:${d.driverName}`;
+      if (!carrierGroups.has(key)) carrierGroups.set(key, { carrierId, driverName: d.driverName, collections: [], deliveries: [] });
+      return carrierGroups.get(key)!;
+    };
+    for (const d of queryResult.collections) groupFor(d).collections.push(...d.jobs);
+    for (const d of queryResult.deliveries) groupFor(d).deliveries.push(...d.jobs);
+    console.log(`📋 Shipday carriers found: ${carrierGroups.size}`);
 
-      // Look up driver by shipday_driver_name first, then by name
-      let driver = null;
+    // Everyone with the 'driver' role (it may be a secondary role)
+    const { data: driverRoleRows, error: driverRolesError } = await supabaseClient
+      .from('user_roles')
+      .select('user_id')
+      .eq('role', 'driver');
+    if (driverRolesError) throw driverRolesError;
+    const driverIds = (driverRoleRows ?? []).map((r: { user_id: string }) => r.user_id);
+    const { data: driverProfiles, error: profilesError } = driverIds.length
+      ? await supabaseClient.from('profiles').select('*').in('id', driverIds)
+      : { data: [], error: null };
+    if (profilesError) throw profilesError;
+    console.log(`👥 Users with driver role: ${driverProfiles?.length ?? 0}`);
 
-      // Try shipday_driver_name match (restricted to users with the driver role)
-      const { data: driverByShipdayName, error: shipdayNameError } = await supabaseClient
-        .from('profiles')
-        .select('*')
-        .ilike('shipday_driver_name', `%${driverName}%`)
-        .in('id', driverIds)
-        .limit(1);
-
-      if (shipdayNameError) {
-        console.warn(`  ⚠️ Error looking up by shipday_driver_name: ${shipdayNameError.message}`);
-      } else if (driverByShipdayName && driverByShipdayName.length > 0) {
-        driver = driverByShipdayName[0];
-        console.log(`  ✅ Found driver by shipday_driver_name: ${driver.name} (ID: ${driver.id.substring(0, 8)}...)`);
-      }
-
-      // Fallback: try name match (restricted to users with the driver role)
-      if (!driver) {
-        const { data: driverByName, error: nameError } = await supabaseClient
-          .from('profiles')
-          .select('*')
-          .ilike('name', `%${driverName}%`)
-          .in('id', driverIds)
-          .limit(1);
-
-        if (nameError) {
-          console.warn(`  ⚠️ Error looking up by name: ${nameError.message}`);
-        } else if (driverByName && driverByName.length > 0) {
-          driver = driverByName[0];
-          console.log(`  ✅ Found driver by name: ${driver.name} (ID: ${driver.id.substring(0, 8)}...)`);
-        }
-      }
-
-
-      if (!driver) {
-        // A single-driver run ignores everyone else, including unmatched names
+    // One set of jobs per driver account
+    const driverJobsMap: Map<string, { driver: any; driverName: string; collections: JobInfo[]; deliveries: JobInfo[] }> = new Map();
+    for (const group of carrierGroups.values()) {
+      const label = group.carrierId ? `${group.driverName} (carrier ${group.carrierId})` : group.driverName;
+      const match = matchTimeslipDriver(group.carrierId, group.driverName, (driverProfiles ?? []) as any[]);
+      if (!match.driver) {
+        // A single-driver run ignores everyone else, including unmatched carriers
         if (onlyDriverId) continue;
-        const warning = `Driver not found in database: ${driverName}`;
+        const warning = match.reason === 'ambiguous'
+          ? `More than one driver account matches Shipday driver ${label} - no timeslip made. Check the Shipday carrier numbers in User Management`
+          : `Driver not found in database: ${label}`;
         console.warn(`  ⚠️ ${warning}`);
         warnings.push(warning);
         continue;
       }
+      console.log(`  ✅ ${label} matched by ${match.by} (ID: ${match.driver.id.substring(0, 8)}...)`);
+      const entry = driverJobsMap.get(match.driver.id)
+        ?? { driver: match.driver, driverName: group.driverName, collections: [], deliveries: [] };
+      entry.collections.push(...group.collections);
+      entry.deliveries.push(...group.deliveries);
+      driverJobsMap.set(match.driver.id, entry);
+    }
 
+    // Process each driver
+    for (const { driver, driverName, ...jobs } of driverJobsMap.values()) {
       if (onlyDriverId && driver.id !== onlyDriverId) {
         continue;
       }
       matchedDrivers++;
+      console.log(`\nProcessing: ${driverName} - ${jobs.collections.length} collections, ${jobs.deliveries.length} deliveries`);
 
       // Build all stops from collections and deliveries
       const allStops: JobLocation[] = [];
@@ -446,7 +416,7 @@ const handler = async (req: Request): Promise<Response> => {
       console.log(`     - Total Jobs: ${totalJobs}, Total Pay: £${totalPay.toFixed(2)}`);
     }
 
-    const driversCount = onlyDriverId ? matchedDrivers : driverJobsMap.size;
+    const driversCount = onlyDriverId ? matchedDrivers : carrierGroups.size;
     if (onlyDriverId && matchedDrivers === 0) {
       warnings.push('The selected driver had no completed jobs on this date');
     }

@@ -35,9 +35,9 @@ export function SupplierPartSearch({ idPrefix, issueId, value, onChange }: Props
   const saved = useQuery({ queryKey: issueSupplierPartsKey(issueId ? [issueId] : []), queryFn: () => listIssueSupplierParts([issueId as string]), enabled: !!issueId });
   const [text, setText] = useState("");
   const [query, setQuery] = useState("");
-  useEffect(() => { const t = setTimeout(() => setQuery(text.trim()), 300); return () => clearTimeout(t); }, [text]);
+  useEffect(() => { const t = setTimeout(() => setQuery(text.trim()), 450); return () => clearTimeout(t); }, [text]);
   const results = useQuery({
-    queryKey: ["parts-supplier-search", "bike", query], queryFn: () => searchSupplierParts({ query, limit: 8 }),
+    queryKey: ["parts-supplier-search", "bike", query], queryFn: ({ signal }) => searchSupplierParts({ query, limit: 8 }, signal),
     enabled: query.length >= 2, staleTime: 60_000,
   });
 
