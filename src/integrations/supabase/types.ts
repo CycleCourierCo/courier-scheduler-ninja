@@ -6794,32 +6794,47 @@ export type Database = {
       parts_supplier_import_rows: {
         Row: {
           barcode: string | null
+          brand: string | null
+          category: string | null
+          details: Json | null
+          image_url: string | null
           import_id: string
           name: string
           price_breaks: Json | null
           product_code: string
           srp: number | null
+          stock: string | null
           trade_price: number
           vat_exempt: boolean
         }
         ComputedFields: never
         Insert: {
           barcode?: string | null
+          brand?: string | null
+          category?: string | null
+          details?: Json | null
+          image_url?: string | null
           import_id: string
           name: string
           price_breaks?: Json | null
           product_code: string
           srp?: number | null
+          stock?: string | null
           trade_price: number
           vat_exempt?: boolean
         }
         Update: {
           barcode?: string | null
+          brand?: string | null
+          category?: string | null
+          details?: Json | null
+          image_url?: string | null
           import_id?: string
           name?: string
           price_breaks?: Json | null
           product_code?: string
           srp?: number | null
+          stock?: string | null
           trade_price?: number
           vat_exempt?: boolean
         }
@@ -6905,14 +6920,20 @@ export type Database = {
       parts_supplier_prices: {
         Row: {
           barcode: string | null
+          brand: string | null
+          category: string | null
           created_at: string
           delisted_at: string | null
+          details: Json | null
+          details_search: string | null
           id: string
+          image_url: string | null
           name: string
           price_breaks: Json | null
           product_code: string
           search_text: string | null
           srp: number | null
+          stock: string | null
           supplier_id: string
           trade_price: number
           updated_at: string
@@ -6921,14 +6942,20 @@ export type Database = {
         ComputedFields: never
         Insert: {
           barcode?: string | null
+          brand?: string | null
+          category?: string | null
           created_at?: string
           delisted_at?: string | null
+          details?: Json | null
+          details_search?: string | null
           id?: string
+          image_url?: string | null
           name: string
           price_breaks?: Json | null
           product_code: string
           search_text?: never
           srp?: number | null
+          stock?: string | null
           supplier_id: string
           trade_price: number
           updated_at?: string
@@ -6936,14 +6963,20 @@ export type Database = {
         }
         Update: {
           barcode?: string | null
+          brand?: string | null
+          category?: string | null
           created_at?: string
           delisted_at?: string | null
+          details?: Json | null
+          details_search?: string | null
           id?: string
+          image_url?: string | null
           name?: string
           price_breaks?: Json | null
           product_code?: string
           search_text?: never
           srp?: number | null
+          stock?: string | null
           supplier_id?: string
           trade_price?: number
           updated_at?: string
@@ -6967,6 +7000,7 @@ export type Database = {
           created_at: string
           created_by: string | null
           id: string
+          image_base_url: string | null
           kind: string
           last_import_at: string | null
           last_import_file: string | null
@@ -6985,6 +7019,7 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           id?: string
+          image_base_url?: string | null
           kind?: string
           last_import_at?: string | null
           last_import_file?: string | null
@@ -7002,6 +7037,7 @@ export type Database = {
           created_at?: string
           created_by?: string | null
           id?: string
+          image_base_url?: string | null
           kind?: string
           last_import_at?: string | null
           last_import_file?: string | null
@@ -9907,6 +9943,7 @@ export type Database = {
         Args: { p_job: string; p_lines: Json; p_log: string; p_vehicle: string }
         Returns: number
       }
+      _parts_details_search: { Args: { p_details: Json }; Returns: string }
       _parts_move: {
         Args: {
           p_invoice?: string
@@ -10901,13 +10938,18 @@ export type Database = {
         }
         Returns: {
           barcode: string
+          brand: string
+          category: string
           delisted_at: string
+          has_details: boolean
           id: string
+          image_url: string
           name: string
           price_breaks: Json
           product_code: string
           srp: number
           srp_includes_vat: boolean
+          stock: string
           supplier_id: string
           supplier_name: string
           total_count: number

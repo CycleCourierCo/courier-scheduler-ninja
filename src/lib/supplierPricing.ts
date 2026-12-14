@@ -18,6 +18,11 @@ export interface SupplierPart extends SupplierPriceFigures, SupplierVat {
   barcode: string | null;
   price_breaks: { qty: number; price: number }[] | null;
   delisted_at: string | null;
+  image_url?: string | null;
+  brand?: string | null;
+  category?: string | null;
+  stock?: string | null;
+  has_details?: boolean;
 }
 
 const withVat = (amount: number, alreadyIncluded: boolean, exempt: boolean) => (alreadyIncluded || exempt ? amount : amount * (1 + VAT_RATE));
@@ -50,7 +55,7 @@ export function customerPrice(p: SupplierPriceFigures, s: SupplierVat, qty = 1):
 
 // ---------- reading a supplier's file ----------
 
-export type PriceListField = "product_code" | "name" | "name_extra" | "barcode" | "srp" | "trade_price" | "vat_notes";
+export type PriceListField = "product_code" | "name" | "name_extra" | "barcode" | "srp" | "trade_price" | "vat_notes" | "image" | "brand" | "category" | "stock";
 export type ColumnMap = Partial<Record<PriceListField, string>>;
 export const PRICE_LIST_FIELDS: { field: PriceListField; label: string; required: boolean }[] = [
   { field: "product_code", label: "Part code", required: true },
@@ -60,7 +65,13 @@ export const PRICE_LIST_FIELDS: { field: PriceListField; label: string; required
   { field: "srp", label: "Retail price", required: false },
   { field: "barcode", label: "Barcode", required: false },
   { field: "vat_notes", label: "VAT notes", required: false },
+  { field: "image", label: "Picture", required: false },
+  { field: "brand", label: "Brand", required: false },
+  { field: "category", label: "Category", required: false },
+  { field: "stock", label: "Supplier's stock", required: false },
 ];
+/** Shown on the parts list; every other column in the file is kept as a detail and searched as well. */
+const SHOWN_EXTRA_FIELDS: PriceListField[] = ["image", "brand", "category", "stock"];
 
 const GUESSES: Record<PriceListField, RegExp[]> = {
   product_code: [/^product ?code$/, /^(part|item|stock) ?(code|number|no|#)$/, /^sku$/, /^code$/],
@@ -70,6 +81,10 @@ const GUESSES: Record<PriceListField, RegExp[]> = {
   srp: [/^s?rrp$/, /^srp$/, /^retail( ?price)?$/, /^msrp$/],
   trade_price: [/^your ?price$/, /^price ?1$/, /^trade( ?price)?$/, /^(net|cost|dealer|your) ?price$/, /^price$/, /^cost$/],
   vat_notes: [/^vat ?notes?$/, /^vat ?status$/, /^vat$/],
+  image: [/^(image|img|picture|photo) ?thumb(nail)? ?(url)? ?0?1?$/, /^(image|img|picture|photo) ?(url)? ?0?1$/, /^(image|img|picture|photo|thumbnail)( ?url)?$/],
+  brand: [/^manufacturer$/, /^brand$/, /^make$/],
+  category: [/^(product )?category$/, /^(product )?group$/],
+  stock: [/^stock( ?(level|qty|quantity))?$/, /^(qty|quantity) ?(available|in stock)$/, /^availability$/],
 };
 const normHeader = (h: string) => h.toLowerCase().replace(/[_\-.]+/g, " ").replace(/\s+/g, " ").trim();
 
@@ -83,6 +98,14 @@ export function guessColumns(headers: string[]): ColumnMap {
     }
   });
   return map;
+}
+
+/** Columns remembered before pictures, brand, category and stock existed still pick those up from the file. */
+export function withShownExtras(map: ColumnMap, headers: string[]): ColumnMap {
+  const guess = guessColumns(headers), taken = new Set(Object.values(map));
+  const out = { ...map };
+  SHOWN_EXTRA_FIELDS.forEach((f) => { if (!out[f] && guess[f] && !taken.has(guess[f])) out[f] = guess[f]; });
+  return out;
 }
 
 /** A prices-only update reads just these: the saved part keeps its name, barcode and VAT marker. */
@@ -143,14 +166,87 @@ const money = (v: string | undefined): number | null => {
 export interface PriceListRow {
   product_code: string; name: string; barcode: string | null; srp: number | null; trade_price: number;
   price_breaks: { qty: number; price: number }[] | null; vat_exempt: boolean;
+  image_url: string | null; brand: string | null; category: string | null; stock: string | null;
+  /** Every other column of the file, by its heading. */
+  details: Record<string, string> | null;
+}
+
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", pound: "£", trade: "™", reg: "®", copy: "©", deg: "°", times: "×", frac12: "½", ndash: "–", mdash: "—", rsquo: "’", lsquo: "‘", rdquo: "”", ldquo: "“", hellip: "…" };
+/** Supplier descriptions arrive as web page markup, sometimes encoded twice. Keep the words only. */
+export function plainText(value: string): string {
+  let v = value;
+  if (v.includes("&")) {
+    for (let i = 0; i < 3; i++) {
+      const next = v.replace(/&(#x?[0-9a-f]+|[a-z]+[0-9]*);/gi, (m, e: string) => {
+        if (e[0] === "#") { const c = e[1].toLowerCase() === "x" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10); return c > 31 && c < 0x10ffff ? String.fromCodePoint(c) : " "; }
+        return ENTITIES[e.toLowerCase()] ?? m;
+      });
+      if (next === v) break;
+      v = next;
+    }
+  }
+  if (v.includes("<")) v = v.replace(/<(script|style)[\s\S]*?<\/\1>/gi, " ").replace(/<\/?[a-z][^>]*>/gi, " ");
+  return v.replace(/\s+/g, " ").trim();
+}
+
+const IMAGE_FILE = /\.(jpe?g|png|gif|webp)(\?[^\s]*)?$/i;
+/** A picture link the browser can load: a full web address, or a file name joined to the supplier's picture address. */
+export function pictureUrl(value: string | null | undefined, base?: string | null): string | null {
+  const v = String(value ?? "").trim();
+  if (!v || /[\s"<>]/.test(v)) return null;
+  if (/^https?:\/\//i.test(v)) return v.replace(/^http:/i, "https:");
+  if (!base || !/^https:\/\//i.test(base) || !IMAGE_FILE.test(v)) return null;
+  return `${base.trim().replace(/\/+$/, "")}/${v.replace(/^\/+/, "").split("/").map(encodeURIComponent).join("/")}`;
+}
+const isPictureValue = (v: string) => !/\s/.test(v) && (IMAGE_FILE.test(v) || /^https?:\/\/\S+\/(product)?(images?|img|thumbs?|media)\//i.test(v));
+/** The pictures among a part's details, full-size ones in preference to their thumbnails. */
+export function detailPictures(details: Record<string, string> | null | undefined, base?: string | null): string[] {
+  const all = Object.entries(details ?? {}).filter(([, v]) => isPictureValue(v)).map(([k, v]) => ({ thumb: /thumb/i.test(k) || /\/thumbs?\//i.test(v), url: pictureUrl(v, base) })).filter((p) => p.url);
+  const full = all.filter((p) => !p.thumb);
+  return [...new Set((full.length ? full : all).map((p) => p.url as string))];
+}
+/** The details to read (everything that is not a picture). */
+export const detailEntries = (details: Record<string, string> | null | undefined): [string, string][] => Object.entries(details ?? {}).filter(([, v]) => !isPictureValue(v));
+
+/** What the supplier had when the file was made: a count, or yes/no. */
+export function stockLabel(stock: string | null | undefined): { text: string; out: boolean } | null {
+  const v = String(stock ?? "").trim();
+  if (!v) return null;
+  if (/^-?\d+(\.\d+)?\+?$/.test(v)) return parseFloat(v) > 0 ? { text: `${v} at supplier`, out: false } : { text: "Out of stock at supplier", out: true };
+  if (/^(y|yes|true|in stock)$/i.test(v)) return { text: "In stock at supplier", out: false };
+  if (/^(n|no|false|out of stock)$/i.test(v)) return { text: "Out of stock at supplier", out: true };
+  return { text: `Supplier stock: ${v}`, out: false };
+}
+
+const MAX_DETAIL = 5000, MAX_DETAILS = 30000;
+/** Keep a part's details within what one part may hold by shortening the longest ones. */
+function fitDetails(d: Record<string, string>): Record<string, string> | null {
+  const keys = Object.keys(d);
+  if (!keys.length) return null;
+  let size = JSON.stringify(d).length;
+  while (size > MAX_DETAILS) {
+    const longest = keys.reduce((a, b) => (d[b].length > d[a].length ? b : a));
+    if (d[longest].length < 200) break;
+    d[longest] = `${d[longest].slice(0, Math.floor(d[longest].length / 2))}…`;
+    size = JSON.stringify(d).length;
+  }
+  return d;
 }
 export interface SkippedRow { line: number; reason: string }
 
 /** Turn the file's rows into price rows. Anything unreadable is listed, never guessed. A repeated code keeps its last row. A prices-only file needs no names. */
-export function readPriceList(table: string[][], map: ColumnMap, priceOnly = false): { rows: PriceListRow[]; skipped: SkippedRow[] } {
+export function readPriceList(table: string[][], map: ColumnMap, priceOnly = false, pictureBase?: string | null): { rows: PriceListRow[]; skipped: SkippedRow[] } {
   const [headers = [], ...body] = table;
   const col = (field: PriceListField) => (map[field] ? headers.indexOf(map[field] as string) : -1);
-  const ix = { code: col("product_code"), name: col("name"), extra: col("name_extra"), barcode: col("barcode"), srp: col("srp"), trade: col("trade_price"), vat: col("vat_notes") };
+  const ix = { code: col("product_code"), name: col("name"), extra: col("name_extra"), barcode: col("barcode"), srp: col("srp"), trade: col("trade_price"), vat: col("vat_notes"),
+    image: col("image"), brand: col("brand"), category: col("category"), stock: col("stock") };
+  const text = (i: number, max: number) => (i >= 0 ? plainText(cells_(i)).slice(0, max) || null : null);
+  let cells_: (i: number) => string = () => "";
+  // Everything not already shown in its own place is kept as a detail under its own heading.
+  // Price and quantity-break columns are left out: they are stored as prices, and a second copy would go stale.
+  const own = new Set([ix.code, ix.name, ix.extra, ix.barcode, ix.srp, ix.trade]);
+  const detailCols = headers.map((h, i) => ({ h: h.trim(), i }))
+    .filter((c) => c.h && !own.has(c.i) && !/ \(price file\)$/.test(c.h) && !/^(quantitybreak|price)\d$/.test(normHeader(c.h).replace(/ /g, "")));
   const breakCols = [2, 3, 4].map((n) => ({
     qty: headers.findIndex((h) => normHeader(h).replace(/ /g, "") === `quantitybreak${n}`),
     price: headers.findIndex((h) => normHeader(h).replace(/ /g, "") === `price${n}`),
@@ -170,12 +266,25 @@ export function readPriceList(table: string[][], map: ColumnMap, priceOnly = fal
     if (trade == null || Number.isNaN(trade)) return void skipped.push({ line, reason: `${code}: no trade price` });
     const srp = ix.srp >= 0 ? money(cells[ix.srp]) : null;
     if (Number.isNaN(srp)) return void skipped.push({ line, reason: `${code}: retail price is not a number` });
+    cells_ = (c) => cells[c] ?? "";
+    const details: Record<string, string> = {};
+    const long = new Set<string>();
+    detailCols.forEach((c) => {
+      const v = plainText(cells[c.i] ?? "").slice(0, MAX_DETAIL);
+      // suppliers repeat the description as a "TXT" and an "HTML" column: keep it once
+      if (!v || (v.length > 200 && long.has(v))) return;
+      if (v.length > 200) long.add(v);
+      details[c.h.slice(0, 80)] = v;
+    });
     const breaks = breakCols.map((b) => ({ qty: Number(cells[b.qty]), price: money(cells[b.price]) as number }))
       .filter((b) => Number.isFinite(b.qty) && b.qty > 1 && b.price != null && !Number.isNaN(b.price));
     byCode.set(code, {
       product_code: code, name: name.slice(0, 500), barcode: ix.barcode >= 0 ? (cells[ix.barcode] ?? "").trim().slice(0, 60) || null : null,
       srp, trade_price: trade, price_breaks: breaks.length ? breaks : null,
       vat_exempt: ix.vat >= 0 && /no\s*vat|zero|exempt|^\s*(n|no)\s*$/i.test(cells[ix.vat] ?? ""),
+      image_url: ix.image >= 0 ? pictureUrl(cells[ix.image], pictureBase) : null,
+      brand: text(ix.brand, 200), category: text(ix.category, 300)?.replace(/[,\s]+$/, "") || null, stock: text(ix.stock, 40),
+      details: fitDetails(details),
     });
   });
   return { rows: [...byCode.values()], skipped };
