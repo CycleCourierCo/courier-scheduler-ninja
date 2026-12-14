@@ -27,7 +27,7 @@ export function SupplierDialog({ kind, supplier, open, onOpenChange, onSaved }: 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!f.name.trim()) return void toast.error("Enter the supplier's name");
-    const pictures = f.pictures.trim();
+    const pictures = f.pictures.trim().replace(/^http:\/\//i, "https://");
     if (pictures && (!/^https:\/\/\S+$/i.test(pictures) || pictures.length > 300)) return void toast.error("The picture web address must start with https://");
     setSaving(true);
     try {
