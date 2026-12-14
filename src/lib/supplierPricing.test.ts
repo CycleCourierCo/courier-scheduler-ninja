@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { catalogueFirst, columnMapFits, customerPrice, guessColumns, isPriceOnlyFile, joinPriceFiles, priceListFields, priceOnlyMap, looksTruncated, nearest99p, parseCsv, priceProblem, readPriceList, supplierPricePatch } from "./supplierPricing";
+import { catalogueFirst, columnMapFits, customerPrice, guessColumns, isPriceOnlyFile, joinPriceFiles, priceListFields, priceOnlyMap, looksTruncated, nearest99p, parseCsv, priceProblem, readPriceList, supplierPricePatch, detailEntries, detailPictures, pictureUrl, plainText, stockLabel, withShownExtras } from "./supplierPricing";
 
 const VAT = { trade_includes_vat: false, srp_includes_vat: true };
 const HEADERS = ["ProductCode", "Name", "CurrencyCode", "BarCode", "SRP", "BoxQuantity", "VATNotes", "QuantityBreak1", "Price1", "QuantityBreak2", "Price2", "QuantityBreak3", "Price3", "QuantityBreak4", "Price4"];
@@ -135,5 +135,56 @@ describe("prices-only file (codes and prices, no part names)", () => {
   });
   it("still refuses a nameless row in a full price list", () => {
     expect(readPriceList(file, guessColumns(file[0])).rows).toEqual([]);
+  });
+});
+
+describe("every column of a supplier file is kept", () => {
+  const file = parseCsv([
+    'Code,"Master Product Name","Variant Name","TXT Product Description","HTML Product Description",ImageThumbURL01,ImageURL01,Manufacturer,Category,Barcode,Colour,"Size 1",RRP,Trade,Stock,"Country of Origin"',
+    `T1,"Race Tube","700x25 Presta","${"<p>Light &amp;amp; tough butyl tube.</p><ul><li>60mm valve</li></ul>".repeat(5)}","${"<p>Light &amp;amp; tough butyl tube.</p><ul><li>60mm valve</li></ul>".repeat(5)}",https://pics.example/thumbs/t1.jpg,https://pics.example/t1.jpg,Continental,"Tyres, Tubes, ",4019238000000," Black ",700c,6.99,3.20,49,DE`,
+    'T2,"Plain Part","One size",,,,,Acme,,,,,5.00,2.00,0,',
+  ].join("\n"));
+  const map = guessColumns(file[0]);
+  const { rows } = readPriceList(file, map);
+
+  it("picks out the picture, brand, category and stock columns", () => {
+    expect(map).toMatchObject({ image: "ImageThumbURL01", brand: "Manufacturer", category: "Category", stock: "Stock" });
+    expect(rows[0]).toMatchObject({ image_url: "https://pics.example/thumbs/t1.jpg", brand: "Continental", category: "Tyres, Tubes", stock: "49" });
+  });
+  it("keeps the other columns under their own headings, as plain words, with a repeated description kept once", () => {
+    const d = rows[0].details as Record<string, string>;
+    expect(Object.keys(d)).toEqual(["TXT Product Description", "ImageThumbURL01", "ImageURL01", "Manufacturer", "Category", "Colour", "Size 1", "Stock", "Country of Origin"]);
+    expect(d["TXT Product Description"].startsWith("Light & tough butyl tube. 60mm valve")).toBe(true);
+    expect(d.Colour).toBe("Black");
+    expect(d).not.toHaveProperty("Trade");
+    expect(d).not.toHaveProperty("RRP");
+  });
+  it("leaves empty cells out rather than saving blanks", () => {
+    expect(rows[1]).toMatchObject({ image_url: null, category: null, details: { Manufacturer: "Acme", Stock: "0" } });
+  });
+  it("shows the full-size pictures and lists the rest as details", () => {
+    expect(detailPictures(rows[0].details)).toEqual(["https://pics.example/t1.jpg"]);
+    expect(detailEntries(rows[0].details).map(([k]) => k)).not.toContain("ImageURL01");
+  });
+  it("turns a picture file name into a link only when the supplier's picture address is known", () => {
+    expect(pictureUrl("3011_fc_1.jpg")).toBeNull();
+    expect(pictureUrl("3011 fc.jpg", "https://img.example/products/")).toBeNull();
+    expect(pictureUrl("3011_fc_1.jpg", "https://img.example/products/")).toBe("https://img.example/products/3011_fc_1.jpg");
+    expect(pictureUrl("http://img.example/a.jpg")).toBe("https://img.example/a.jpg");
+    expect(pictureUrl("javascript:alert(1)", "https://img.example")).toBeNull();
+  });
+  it("adds the new columns to a column choice remembered before they existed", () => {
+    const old = { product_code: "Code", name: "Master Product Name", trade_price: "Trade", srp: "RRP" };
+    expect(withShownExtras(old, file[0])).toEqual({ ...old, image: "ImageThumbURL01", brand: "Manufacturer", category: "Category", stock: "Stock" });
+  });
+  it("undoes markup that was encoded twice", () => {
+    expect(plainText("&amp;lt;li&amp;gt;Lightweight&amp;lt;/li&amp;gt;&amp;lt;li&amp;gt;Stiff&amp;lt;/li&amp;gt;")).toBe("Lightweight Stiff");
+  });
+  it("words supplier stock as a count or yes/no", () => {
+    expect(stockLabel("49")).toEqual({ text: "49 at supplier", out: false });
+    expect(stockLabel("0")).toEqual({ text: "Out of stock at supplier", out: true });
+    expect(stockLabel("Y")).toEqual({ text: "In stock at supplier", out: false });
+    expect(stockLabel("N")).toEqual({ text: "Out of stock at supplier", out: true });
+    expect(stockLabel("")).toBeNull();
   });
 });

@@ -16,9 +16,10 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { useAuth } from "@/contexts/AuthContext";
 import { getRoles } from "@/lib/roles";
 import { canManageParts, gbp } from "@/lib/partsInventory";
-import { customerPrice, PRICE_PROBLEM_TEXT, priceProblem, tradeIncVat } from "@/lib/supplierPricing";
+import { customerPrice, PRICE_PROBLEM_TEXT, priceProblem, stockLabel, tradeIncVat, type SupplierPart } from "@/lib/supplierPricing";
 import { archiveSupplier, listImports, listSuppliers, searchSupplierParts, suppliersKey, type PartsSupplier } from "@/services/supplierPriceService";
 import { SupplierDialog, UploadPriceListDialog } from "@/components/parts/SupplierDialogs";
+import { PartPicture, SupplierPartDetailsDialog } from "@/components/parts/SupplierPartDetails";
 
 const KIND = "bike" as const;
 const PAGE = 50;
@@ -57,6 +58,7 @@ export default function SupplierPriceLists() {
 
   const [dialog, setDialog] = useState<{ type: "supplier" | "upload" | "remove"; supplier: PartsSupplier | null } | null>(null);
   const [removing, setRemoving] = useState(false);
+  const [viewing, setViewing] = useState<SupplierPart | null>(null);
   const refresh = () => { qc.invalidateQueries({ queryKey: suppliersKey(KIND) }); qc.invalidateQueries({ queryKey: ["parts-supplier-list"] }); qc.invalidateQueries({ queryKey: ["parts-supplier-search"] }); qc.invalidateQueries({ queryKey: ["supplier-imports"] }); };
   const remove = async () => {
     if (!dialog?.supplier) return;
@@ -73,7 +75,7 @@ export default function SupplierPriceLists() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-xl font-bold">Supplier price lists</h1>
-            <p className="text-sm text-muted-foreground">Parts you don't stock. Find one on a bike issue and the customer price is set halfway between your trade price and the retail price.</p>
+            <p className="text-sm text-muted-foreground">Parts you don't stock. Find one on a bike issue and the customer price is set halfway between your trade price and the retail price. Press a part's name to see its pictures and everything the supplier's file says about it.</p>
           </div>
           {canManage && <Button onClick={() => setDialog({ type: "supplier", supplier: null })}><Plus className="mr-1 h-4 w-4" />Add supplier</Button>}
         </div>
@@ -107,7 +109,7 @@ export default function SupplierPriceLists() {
               </Card>
 
               <div className="flex flex-wrap items-center gap-2">
-                <Input className="max-w-xs" type="search" placeholder="Search by name, code or barcode" aria-label="Search supplier parts" value={text} onChange={(e) => setText(e.target.value)} />
+                <Input className="max-w-sm" type="search" placeholder="Search name, code, brand, description…" aria-label="Search supplier parts" value={text} onChange={(e) => setText(e.target.value)} />
                 <Button variant={delisted ? "default" : "outline"} aria-pressed={delisted} onClick={() => setParam({ old: delisted ? null : "1", p: null })}>Include no longer listed</Button>
                 {partsQ.data && <p className="text-sm text-muted-foreground" role="status">{total.toLocaleString("en-GB")} parts</p>}
               </div>
@@ -125,13 +127,19 @@ export default function SupplierPriceLists() {
                           {(partsQ.data?.rows.length ?? 0) === 0 ? (
                             <TableEmptyRow colSpan={4}>{!supplier.last_import_at ? "No price list uploaded for this supplier yet." : search ? `No parts match "${search}".` : "This price list is empty."}</TableEmptyRow>
                           ) : partsQ.data!.rows.map((p) => {
-                            const price = customerPrice(p, p), problem = priceProblem(p, p);
+                            const price = customerPrice(p, p), problem = priceProblem(p, p), stock = stockLabel(p.stock);
                             return (
                               <TableRow key={p.id}>
                                 <TableCell>
-                                  <span className="block font-medium break-words">{p.name}</span>
-                                  <span className="block text-xs text-muted-foreground">{[p.product_code, p.barcode, p.vat_exempt && "No VAT", p.price_breaks?.length && `${p.price_breaks[0].qty}+ at ${gbp(p.price_breaks[0].price)}`].filter(Boolean).join(" · ")}</span>
-                                  {p.delisted_at && <Badge variant="secondary" className="mt-1">No longer listed</Badge>}
+                                  <div className="flex items-start gap-3">
+                                    <PartPicture url={p.image_url} alt="" className="h-12 w-12" />
+                                    <div className="min-w-0">
+                                      <button type="button" className="block text-left font-medium break-words hover:underline focus-visible:underline focus-visible:outline-none" onClick={() => setViewing(p)}>{p.name}</button>
+                                      <span className="block text-xs text-muted-foreground">{[p.product_code, p.brand, p.category, p.barcode, p.vat_exempt && "No VAT", p.price_breaks?.length && `${p.price_breaks[0].qty}+ at ${gbp(p.price_breaks[0].price)}`, stock && !stock.out && stock.text].filter(Boolean).join(" · ")}</span>
+                                      {p.delisted_at && <Badge variant="secondary" className="mt-1 mr-1">No longer listed</Badge>}
+                                      {stock?.out && <Badge variant="outline" className="mt-1">{stock.text}</Badge>}
+                                    </div>
+                                  </div>
                                 </TableCell>
                                 <TableCell data-label="Trade" className="text-right tabular-nums">{gbp(p.trade_price)}
                                   {!p.vat_exempt && !p.trade_includes_vat && <span className="block text-xs text-muted-foreground">{gbp(tradeIncVat(p, p))} with VAT</span>}</TableCell>
@@ -179,6 +187,7 @@ export default function SupplierPriceLists() {
       <SupplierDialog kind={KIND} supplier={dialog?.type === "supplier" ? dialog.supplier : null} open={dialog?.type === "supplier"} onOpenChange={(o) => !o && setDialog(null)}
         onSaved={(s) => { refresh(); setParam({ s: s.id, p: null }); }} />
       <UploadPriceListDialog supplier={dialog?.type === "upload" ? dialog.supplier : null} open={dialog?.type === "upload"} onOpenChange={(o) => !o && setDialog(null)} onSaved={refresh} />
+      <SupplierPartDetailsDialog part={viewing} pictureBase={suppliers.find((s) => s.id === viewing?.supplier_id)?.image_base_url} onOpenChange={(o) => !o && setViewing(null)} />
       <AlertDialog open={dialog?.type === "remove"} onOpenChange={(o) => !o && setDialog(null)}>
         <AlertDialogContent>
           <AlertDialogHeader><AlertDialogTitle>Remove {dialog?.supplier?.name}?</AlertDialogTitle>

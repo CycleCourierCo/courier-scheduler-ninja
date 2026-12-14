@@ -198,6 +198,10 @@ export function pictureUrl(value: string | null | undefined, base?: string | nul
   if (!base || !/^https:\/\//i.test(base) || !IMAGE_FILE.test(v)) return null;
   return `${base.trim().replace(/\/+$/, "")}/${v.replace(/^\/+/, "").split("/").map(encodeURIComponent).join("/")}`;
 }
+/** The same picture at the "www." address, for hosts that only serve pictures there. */
+export function wwwVariant(url: string): string | null {
+  try { const u = new URL(url); if (u.hostname.startsWith("www.")) return null; u.hostname = `www.${u.hostname}`; u.protocol = "https:"; return u.toString(); } catch { return null; }
+}
 const isPictureValue = (v: string) => !/\s/.test(v) && (IMAGE_FILE.test(v) || /^https?:\/\/\S+\/(product)?(images?|img|thumbs?|media)\//i.test(v));
 /** The pictures among a part's details, full-size ones in preference to their thumbnails. */
 export function detailPictures(details: Record<string, string> | null | undefined, base?: string | null): string[] {
@@ -240,8 +244,6 @@ export function readPriceList(table: string[][], map: ColumnMap, priceOnly = fal
   const col = (field: PriceListField) => (map[field] ? headers.indexOf(map[field] as string) : -1);
   const ix = { code: col("product_code"), name: col("name"), extra: col("name_extra"), barcode: col("barcode"), srp: col("srp"), trade: col("trade_price"), vat: col("vat_notes"),
     image: col("image"), brand: col("brand"), category: col("category"), stock: col("stock") };
-  const text = (i: number, max: number) => (i >= 0 ? plainText(cells_(i)).slice(0, max) || null : null);
-  let cells_: (i: number) => string = () => "";
   // Everything not already shown in its own place is kept as a detail under its own heading.
   // Price and quantity-break columns are left out: they are stored as prices, and a second copy would go stale.
   const own = new Set([ix.code, ix.name, ix.extra, ix.barcode, ix.srp, ix.trade]);
@@ -266,14 +268,14 @@ export function readPriceList(table: string[][], map: ColumnMap, priceOnly = fal
     if (trade == null || Number.isNaN(trade)) return void skipped.push({ line, reason: `${code}: no trade price` });
     const srp = ix.srp >= 0 ? money(cells[ix.srp]) : null;
     if (Number.isNaN(srp)) return void skipped.push({ line, reason: `${code}: retail price is not a number` });
-    cells_ = (c) => cells[c] ?? "";
+    const text = (c: number, max: number) => (c >= 0 ? plainText(cells[c] ?? "").slice(0, max) || null : null);
     const details: Record<string, string> = {};
     const long = new Set<string>();
     detailCols.forEach((c) => {
       const v = plainText(cells[c.i] ?? "").slice(0, MAX_DETAIL);
       // suppliers repeat the description as a "TXT" and an "HTML" column: keep it once
-      if (!v || (v.length > 200 && long.has(v))) return;
-      if (v.length > 200) long.add(v);
+      if (!v || (v.length > 80 && long.has(v))) return;
+      if (v.length > 80) long.add(v);
       details[c.h.slice(0, 80)] = v;
     });
     const breaks = breakCols.map((b) => ({ qty: Number(cells[b.qty]), price: money(cells[b.price]) as number }))

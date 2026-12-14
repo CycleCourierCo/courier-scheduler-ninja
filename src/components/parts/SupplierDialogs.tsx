@@ -9,7 +9,7 @@ import { Switch } from "@/components/ui/switch";
 import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { PartKind } from "@/lib/partsInventory";
-import { catalogueFirst, columnMapFits, guessColumns, isPriceOnlyFile, joinPriceFiles, looksTruncated, parseCsv, priceListFields, priceOnlyMap, readPriceList, type ColumnMap, type PriceListRow, type SkippedRow } from "@/lib/supplierPricing";
+import { catalogueFirst, columnMapFits, guessColumns, isPriceOnlyFile, joinPriceFiles, looksTruncated, parseCsv, priceListFields, priceOnlyMap, readPriceList, withShownExtras, type ColumnMap, type PriceListRow, type SkippedRow } from "@/lib/supplierPricing";
 import { cancelImport, finishImport, saveSupplier, stageImport, type ImportCounts, type PartsSupplier } from "@/services/supplierPriceService";
 
 type Done = { open: boolean; onOpenChange: (o: boolean) => void };
@@ -19,17 +19,19 @@ const Busy = ({ busy, children, ...p }: { busy: boolean; children: React.ReactNo
 
 /** Add a supplier, or change its name, account number and how its prices treat VAT. */
 export function SupplierDialog({ kind, supplier, open, onOpenChange, onSaved }: Done & { kind: PartKind; supplier: PartsSupplier | null; onSaved: (s: PartsSupplier) => void }) {
-  const [f, setF] = useState({ name: "", account: "", tradeVat: false, srpVat: true });
+  const [f, setF] = useState({ name: "", account: "", tradeVat: false, srpVat: true, pictures: "" });
   const [saving, setSaving] = useState(false);
   useEffect(() => {
-    if (open) setF({ name: supplier?.name ?? "", account: supplier?.account_code ?? "", tradeVat: supplier?.trade_includes_vat ?? false, srpVat: supplier?.srp_includes_vat ?? true });
+    if (open) setF({ name: supplier?.name ?? "", account: supplier?.account_code ?? "", tradeVat: supplier?.trade_includes_vat ?? false, srpVat: supplier?.srp_includes_vat ?? true, pictures: supplier?.image_base_url ?? "" });
   }, [open, supplier]);
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!f.name.trim()) return void toast.error("Enter the supplier's name");
+    const pictures = f.pictures.trim();
+    if (pictures && (!/^https:\/\/\S+$/i.test(pictures) || pictures.length > 300)) return void toast.error("The picture web address must start with https://");
     setSaving(true);
     try {
-      const s = await saveSupplier(kind, supplier?.id ?? null, { name: f.name.trim(), account_code: f.account.trim() || null, trade_includes_vat: f.tradeVat, srp_includes_vat: f.srpVat });
+      const s = await saveSupplier(kind, supplier?.id ?? null, { name: f.name.trim(), account_code: f.account.trim() || null, trade_includes_vat: f.tradeVat, srp_includes_vat: f.srpVat, image_base_url: pictures || null });
       toast.success(supplier ? "Supplier updated" : `${s.name} added — now upload their price list`);
       onSaved(s); onOpenChange(false);
     } catch (err) { toast.error((err as Error).message); } finally { setSaving(false); }
@@ -44,6 +46,9 @@ export function SupplierDialog({ kind, supplier, open, onOpenChange, onSaved }: 
           <div className="space-y-1"><Label htmlFor="sup-acc">Your account number with them (optional)</Label><Input id="sup-acc" value={f.account} maxLength={60} placeholder="e.g. BR89" onChange={(e) => setF({ ...f, account: e.target.value })} /></div>
           <div className="flex items-center justify-between gap-3"><Label htmlFor="sup-tv">Trade prices in the file already include VAT</Label><Switch id="sup-tv" checked={f.tradeVat} onCheckedChange={(v) => setF({ ...f, tradeVat: v })} /></div>
           <div className="flex items-center justify-between gap-3"><Label htmlFor="sup-sv">Retail prices in the file include VAT</Label><Switch id="sup-sv" checked={f.srpVat} onCheckedChange={(v) => setF({ ...f, srpVat: v })} /></div>
+          <div className="space-y-1"><Label htmlFor="sup-pics">Web address of their pictures (optional)</Label>
+            <Input id="sup-pics" type="url" inputMode="url" value={f.pictures} maxLength={300} placeholder="https://…" aria-describedby="sup-pics-help" onChange={(e) => setF({ ...f, pictures: e.target.value })} />
+            <p id="sup-pics-help" className="text-xs text-muted-foreground">Only needed when their file lists picture file names (like 3011_fc_1.jpg) instead of full links. Ask the supplier where the pictures are kept, then upload the file again.</p></div>
           <DialogFooter><Button type="button" variant="outline" disabled={saving} onClick={() => onOpenChange(false)}>Cancel</Button><Busy type="submit" busy={saving}>{supplier ? "Save supplier" : "Add supplier"}</Busy></DialogFooter>
         </form>
       </DialogContent>
@@ -58,7 +63,11 @@ async function readTable(file: File): Promise<string[][]> {
     const rows = XLSX.utils.sheet_to_json<string[]>(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: false, defval: "" });
     return rows.map((r) => r.map((c) => String(c ?? ""))).filter((r) => r.some((c) => c.trim() !== ""));
   }
-  return parseCsv(await file.text());
+  // Supplier exports are often Windows-encoded: read as UTF-8, and fall back so ™ and £ are not garbled.
+  const bytes = await file.arrayBuffer();
+  let text: string;
+  try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch { text = new TextDecoder("windows-1252").decode(bytes); }
+  return parseCsv(text);
 }
 
 const NONE = "__none__";
@@ -104,7 +113,7 @@ export function UploadPriceListDialog({ supplier, open, onOpenChange, onSaved }:
     const priceOnly = !second && !!supplier.last_import_at && isPriceOnlyFile(table[0]);
     const saved = priceOnly ? supplier.price_column_map : supplier.column_map;
     const remembered = columnMapFits(saved, table[0], priceOnly);
-    const map = remembered ? (saved as ColumnMap) : guessColumns(table[0]);
+    const map = remembered ? (priceOnly ? (saved as ColumnMap) : withShownExtras(saved as ColumnMap, table[0])) : guessColumns(table[0]);
     setStep({ at: "columns", fileName, table, map: priceOnly ? priceOnlyMap(map) : map, remembered, priceOnly, base: first, joined });
   };
   const pick = async (files: FileList | null, addTo?: Loaded) => {
@@ -124,7 +133,7 @@ export function UploadPriceListDialog({ supplier, open, onOpenChange, onSaved }:
     const missing = priceListFields(step.priceOnly).filter((x) => x.required && !step.map[x.field]);
     if (missing.length) return void toast.error(`Choose the column for: ${missing.map((m) => m.label).join(", ")}`);
     const priceOnly = step.priceOnly;
-    const { rows, skipped } = readPriceList(step.table, step.map, priceOnly);
+    const { rows, skipped } = readPriceList(step.table, step.map, priceOnly, supplier.image_base_url);
     if (!rows.length) return void toast.error("No parts could be read with those columns. Check the trade price column.");
     const fileName = step.fileName;
     setStep({ at: "sending", fileName, total: rows.length, sent: 0 });
@@ -150,6 +159,13 @@ export function UploadPriceListDialog({ supplier, open, onOpenChange, onSaved }:
   };
 
   const n = (v: number) => v.toLocaleString("en-GB");
+  /** The picture column holds file names and the supplier has no picture address to join them to. */
+  const namesOnly = (s: Extract<Step, { at: "columns" }>) => {
+    const i = s.map.image ? s.table[0].indexOf(s.map.image) : -1;
+    if (i < 0 || supplier?.image_base_url) return false;
+    const sample = s.table.slice(1, 200).map((r) => (r[i] ?? "").trim()).find(Boolean);
+    return !!sample && !/^https?:\/\//i.test(sample);
+  };
   return (
     <Dialog open={open} onOpenChange={(o) => !o && close()}>
       <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
@@ -199,6 +215,10 @@ export function UploadPriceListDialog({ supplier, open, onOpenChange, onSaved }:
                 </div>
               ))}
             </div>
+            {!step.priceOnly && <p className="text-xs text-muted-foreground">Every other column in the file is saved with the part as well, and can be searched.</p>}
+            {namesOnly(step) && (
+              <p className="rounded-md border border-border p-2 text-sm" role="status">This file lists picture file names, not full links, so pictures won't show yet. Add the supplier's picture web address under Edit supplier, then upload again.</p>
+            )}
             <DialogFooter><Button variant="outline" onClick={() => setStep({ at: "pick" })}>Choose another file</Button><Button onClick={send}>Check file</Button></DialogFooter>
           </div>
         )}
