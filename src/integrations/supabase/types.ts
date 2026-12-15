@@ -713,6 +713,70 @@ export type Database = {
           },
         ]
       }
+      bike_damage_marks: {
+        Row: {
+          bike_index: number
+          context: string
+          created_at: string
+          created_by: string
+          from_holder_id: string | null
+          from_holder_name: string | null
+          id: string
+          marks: NonNullable<Json>
+          notified_at: string | null
+          order_id: string
+          to_holder_id: string | null
+          to_holder_name: string | null
+          van_load_item_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          bike_index?: number
+          context: string
+          created_at?: string
+          created_by: string
+          from_holder_id?: string | null
+          from_holder_name?: string | null
+          id?: string
+          marks?: NonNullable<Json>
+          notified_at?: string | null
+          order_id: string
+          to_holder_id?: string | null
+          to_holder_name?: string | null
+          van_load_item_id?: string | null
+        }
+        Update: {
+          bike_index?: number
+          context?: string
+          created_at?: string
+          created_by?: string
+          from_holder_id?: string | null
+          from_holder_name?: string | null
+          id?: string
+          marks?: NonNullable<Json>
+          notified_at?: string | null
+          order_id?: string
+          to_holder_id?: string | null
+          to_holder_name?: string | null
+          van_load_item_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "bike_damage_marks_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "bike_damage_marks_van_load_item_id_fkey"
+            columns: ["van_load_item_id"]
+            isOneToOne: false
+            referencedRelation: "van_load_items"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       bike_type_spaces: {
         Row: {
           bike_type: string
@@ -4095,6 +4159,55 @@ export type Database = {
           },
         ]
       }
+      handover_checks: {
+        Row: {
+          bike_index: number
+          checked_at: string
+          driver_id: string
+          id: string
+          items: NonNullable<Json>
+          order_id: string
+          stage: string
+          van_load_item_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          bike_index?: number
+          checked_at?: string
+          driver_id: string
+          id?: string
+          items?: NonNullable<Json>
+          order_id: string
+          stage: string
+          van_load_item_id?: string | null
+        }
+        Update: {
+          bike_index?: number
+          checked_at?: string
+          driver_id?: string
+          id?: string
+          items?: NonNullable<Json>
+          order_id?: string
+          stage?: string
+          van_load_item_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "handover_checks_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "handover_checks_van_load_item_id_fkey"
+            columns: ["van_load_item_id"]
+            isOneToOne: false
+            referencedRelation: "van_load_items"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       holidays: {
         Row: {
           created_at: string
@@ -5096,6 +5209,7 @@ export type Database = {
           lat: number | null
           lon: number | null
           order_id: string
+          result: string
           role: string | null
           user_id: string
         }
@@ -5108,6 +5222,7 @@ export type Database = {
           lat?: number | null
           lon?: number | null
           order_id: string
+          result?: string
           role?: string | null
           user_id: string
         }
@@ -5119,6 +5234,7 @@ export type Database = {
           lat?: number | null
           lon?: number | null
           order_id?: string
+          result?: string
           role?: string | null
           user_id?: string
         }
@@ -7272,6 +7388,7 @@ export type Database = {
           table_preferences: Json | null
           task_notifications_seen_at: string | null
           updated_at: string
+          uses_inhouse_app: boolean
           uses_own_van: boolean | null
           van_allowance: number | null
           website: string | null
@@ -7330,6 +7447,7 @@ export type Database = {
           table_preferences?: Json | null
           task_notifications_seen_at?: string | null
           updated_at?: string
+          uses_inhouse_app?: boolean
           uses_own_van?: boolean | null
           van_allowance?: number | null
           website?: string | null
@@ -7387,6 +7505,7 @@ export type Database = {
           table_preferences?: Json | null
           task_notifications_seen_at?: string | null
           updated_at?: string
+          uses_inhouse_app?: boolean
           uses_own_van?: boolean | null
           van_allowance?: number | null
           website?: string | null
@@ -7991,9 +8110,11 @@ export type Database = {
           created_at: string
           driver_id: string | null
           id: string
+          loader_check_requested_at: string | null
           registration: string | null
           route_date: string
           saved_route_id: string
+          shift_started_at: string | null
           started_at: string | null
           updated_at: string
           vehicle_id: string | null
@@ -8004,9 +8125,11 @@ export type Database = {
           created_at?: string
           driver_id?: string | null
           id?: string
+          loader_check_requested_at?: string | null
           registration?: string | null
           route_date: string
           saved_route_id: string
+          shift_started_at?: string | null
           started_at?: string | null
           updated_at?: string
           vehicle_id?: string | null
@@ -8016,9 +8139,11 @@ export type Database = {
           created_at?: string
           driver_id?: string | null
           id?: string
+          loader_check_requested_at?: string | null
           registration?: string | null
           route_date?: string
           saved_route_id?: string
+          shift_started_at?: string | null
           started_at?: string | null
           updated_at?: string
           vehicle_id?: string | null
@@ -8137,6 +8262,7 @@ export type Database = {
           name: string
           postcode: string | null
           updated_at: string
+          yard_radius_m: number
         }
         ComputedFields: never
         Insert: {
@@ -8152,6 +8278,7 @@ export type Database = {
           name: string
           postcode?: string | null
           updated_at?: string
+          yard_radius_m?: number
         }
         Update: {
           address?: string | null
@@ -8166,6 +8293,7 @@ export type Database = {
           name?: string
           postcode?: string | null
           updated_at?: string
+          yard_radius_m?: number
         }
         Relationships: []
       }
@@ -8881,6 +9009,165 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
+      }
+      van_load_items: {
+        Row: {
+          bay_label: string | null
+          bike_index: number
+          bike_type: string | null
+          created_at: string
+          driver_checked_at: string | null
+          driver_checked_by: string | null
+          driver_checked_via: string | null
+          from_holder_id: string | null
+          from_holder_name: string | null
+          id: string
+          is_ebike: boolean
+          loader_checked_at: string | null
+          loader_checked_by: string | null
+          loader_checked_via: string | null
+          order_id: string
+          planned_at: string | null
+          route_date: string
+          saved_route_assignment_id: string
+          slot_codes: string[]
+          source: string
+          spaces: number
+          stop_number: number | null
+          unallocated: boolean
+          unloaded_at: string | null
+          updated_at: string
+          vehicle_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          bay_label?: string | null
+          bike_index?: number
+          bike_type?: string | null
+          created_at?: string
+          driver_checked_at?: string | null
+          driver_checked_by?: string | null
+          driver_checked_via?: string | null
+          from_holder_id?: string | null
+          from_holder_name?: string | null
+          id?: string
+          is_ebike?: boolean
+          loader_checked_at?: string | null
+          loader_checked_by?: string | null
+          loader_checked_via?: string | null
+          order_id: string
+          planned_at?: string | null
+          route_date: string
+          saved_route_assignment_id: string
+          slot_codes?: string[]
+          source?: string
+          spaces?: number
+          stop_number?: number | null
+          unallocated?: boolean
+          unloaded_at?: string | null
+          updated_at?: string
+          vehicle_id?: string | null
+        }
+        Update: {
+          bay_label?: string | null
+          bike_index?: number
+          bike_type?: string | null
+          created_at?: string
+          driver_checked_at?: string | null
+          driver_checked_by?: string | null
+          driver_checked_via?: string | null
+          from_holder_id?: string | null
+          from_holder_name?: string | null
+          id?: string
+          is_ebike?: boolean
+          loader_checked_at?: string | null
+          loader_checked_by?: string | null
+          loader_checked_via?: string | null
+          order_id?: string
+          planned_at?: string | null
+          route_date?: string
+          saved_route_assignment_id?: string
+          slot_codes?: string[]
+          source?: string
+          spaces?: number
+          stop_number?: number | null
+          unallocated?: boolean
+          unloaded_at?: string | null
+          updated_at?: string
+          vehicle_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "van_load_items_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "van_load_items_saved_route_assignment_id_fkey"
+            columns: ["saved_route_assignment_id"]
+            isOneToOne: false
+            referencedRelation: "saved_route_assignments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "van_load_items_vehicle_id_fkey"
+            columns: ["vehicle_id"]
+            isOneToOne: false
+            referencedRelation: "vehicles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      van_load_signoffs: {
+        Row: {
+          bike_count: number
+          id: string
+          loader_id: string
+          loader_name: string | null
+          route_date: string
+          saved_route_assignment_id: string
+          signed_at: string
+          vehicle_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          bike_count: number
+          id?: string
+          loader_id: string
+          loader_name?: string | null
+          route_date: string
+          saved_route_assignment_id: string
+          signed_at?: string
+          vehicle_id?: string | null
+        }
+        Update: {
+          bike_count?: number
+          id?: string
+          loader_id?: string
+          loader_name?: string | null
+          route_date?: string
+          saved_route_assignment_id?: string
+          signed_at?: string
+          vehicle_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "van_load_signoffs_saved_route_assignment_id_fkey"
+            columns: ["saved_route_assignment_id"]
+            isOneToOne: true
+            referencedRelation: "saved_route_assignments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "van_load_signoffs_vehicle_id_fkey"
+            columns: ["vehicle_id"]
+            isOneToOne: false
+            referencedRelation: "vehicles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       van_unavailability: {
         Row: {
@@ -9996,6 +10283,7 @@ export type Database = {
         Returns: Json
       }
       _can_mark_loading_attendance: { Args: { _uid: string }; Returns: boolean }
+      _driver_loads_order: { Args: { _order: string }; Returns: boolean }
       _forecast_area: { Args: { p_addr: Json }; Returns: string }
       _free_bay_slots: {
         Args: { p_locs: Json; p_order_id: string }
@@ -10193,6 +10481,13 @@ export type Database = {
         Returns: unknown
       }
       _st_within: { Args: { geom1: unknown; geom2: unknown }; Returns: boolean }
+      _van_load_json: { Args: { p_assignment: string }; Returns: Json }
+      _van_load_sync: { Args: { p_assignment: string }; Returns: undefined }
+      _van_signoff_json: { Args: { p_assignment: string }; Returns: Json }
+      _yard_check: {
+        Args: { p_accuracy: number; p_lat: number; p_lon: number }
+        Returns: Json
+      }
       accept_inspection_upsell: { Args: { p_token: string }; Returns: Json }
       addauth: { Args: { "": string }; Returns: boolean }
       addgeometrycolumn:
@@ -10429,8 +10724,34 @@ export type Database = {
         Args: { _name: string }
         Returns: boolean
       }
-      driver_start_route: { Args: { p_assignment_id: string }; Returns: string }
+      driver_load_tick: {
+        Args: { p_checks?: Json; p_item: string; p_via: string }
+        Returns: boolean
+      }
+      driver_request_loader_check: {
+        Args: { p_assignment: string }
+        Returns: string
+      }
+      driver_start_route: {
+        Args: {
+          p_accuracy?: number
+          p_assignment_id: string
+          p_lat?: number
+          p_lon?: number
+        }
+        Returns: string
+      }
+      driver_start_shift: {
+        Args: {
+          p_accuracy?: number
+          p_assignment: string
+          p_lat: number
+          p_lon: number
+        }
+        Returns: Json
+      }
       driver_today_stops: { Args: { p_date: string }; Returns: Json }
+      driver_yard_day: { Args: { p_date: string }; Returns: Json }
       dropgeometrycolumn:
         | {
             Args: {
@@ -10666,6 +10987,7 @@ export type Database = {
           table_preferences: Json | null
           task_notifications_seen_at: string | null
           updated_at: string
+          uses_inhouse_app: boolean
           uses_own_van: boolean | null
           van_allowance: number | null
           website: string | null
@@ -10916,6 +11238,13 @@ export type Database = {
         Args: { p_order_ids: string[] }
         Returns: string[]
       }
+      loader_check_item: {
+        Args: { p_item: string; p_via: string }
+        Returns: boolean
+      }
+      loader_sign_off: { Args: { p_assignment: string }; Returns: string }
+      loader_van_check: { Args: { p_assignment: string }; Returns: Json }
+      loader_vans: { Args: { p_date: string }; Returns: Json }
       loading_attendance_for_date: {
         Args: { p_date: string }
         Returns: {
@@ -11910,6 +12239,7 @@ export type Database = {
           table_preferences: Json | null
           task_notifications_seen_at: string | null
           updated_at: string
+          uses_inhouse_app: boolean
           uses_own_van: boolean | null
           van_allowance: number | null
           website: string | null
@@ -11931,6 +12261,15 @@ export type Database = {
           table_name: string
         }
         Returns: string
+      }
+      van_handover_damage: {
+        Args: { p_item: string; p_marks: Json }
+        Returns: string
+      }
+      van_item_history: { Args: { p_item: string }; Returns: Json }
+      van_load_set_slots: {
+        Args: { p_assignment: string; p_only_unplanned?: boolean; p_plan: Json }
+        Returns: boolean
       }
       verify_api_key: { Args: { api_key: string }; Returns: string }
       verify_foam_photo_access: {
