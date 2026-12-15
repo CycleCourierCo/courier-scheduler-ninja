@@ -46,7 +46,7 @@ Can go live while Shipday still runs the stops.
 
 1. Confirm paid: call the payment contact (the call is logged), send a WhatsApp YES/NO and save the reply, or "confirmed by phone". Collection, or handover on a pay-on-delivery job, stays locked until confirmed.
 2. eBay: the code in large digits, and an "I've given the code" tick before Start collection.
-3. Collection: the six photos, damage marks or "No damage to note", accessories checklist with the brief's wording (Pedals bagged, Accessories bag attached, Wheels/thru-axles fitted, Lights/computer removed), signature and name, then scan into the rack space.
+3. Collection: the six photos, damage marks or "No damage to note", accessories checklist, signature and name, then scan into the rack space.
 4. Delivery: scan first, the payment check when needed, e-bike items ticked one by one, six photos, "same condition as at collection", signature and name.
 5. Wrong bike: a wrong label blocks the handover, shows what was scanned beside what the stop needs, and is logged as a near-miss.
 6. Part-exchange: one stop, deliver the first bike, then collect the second with the "valued at £X, subject to condition" warning.
@@ -64,7 +64,8 @@ Failed or refused stops, end-of-shift summary, the driver's van walk-round and f
 
 ## To settle before the phase that needs it
 
-- Phase 3: the WhatsApp YES/NO message has to be created and approved in SendZen before it can send. Until it is approved, the driver confirms by phone only.
+- Phase 3: the accessories wording (the brief suggests "Pedals bagged · Accessories bag attached · Wheels/thru-axles fitted · Lights/computer removed").
+- Phase 3: the WhatsApp YES/NO message has to be created and approved in SendZen before it can send.
 
 ## How each phase is checked
 
