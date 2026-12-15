@@ -10870,6 +10870,7 @@ export type Database = {
         Returns: string
       }
       dismiss_misallocated: { Args: { p_order_id: string }; Returns: undefined }
+      driver_app_rollout: { Args: Record<PropertyKey, never>; Returns: Json }
       driver_can_prove_order: {
         Args: { _captured: string; _order_id: string }
         Returns: boolean
@@ -11627,6 +11628,10 @@ export type Database = {
       postgis_wagyu_version: {
         Args: Record<PropertyKey, never>
         Returns: string
+      }
+      public_set_stop_notes: {
+        Args: { p_notes: string; p_order_id: string; p_side: string }
+        Returns: Json
       }
       recompute_inspection_stage: {
         Args: { p_inspection_id: string }
