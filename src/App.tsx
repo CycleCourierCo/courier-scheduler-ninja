@@ -28,7 +28,6 @@ import ReportLostItem from "./pages/ReportLostItem";
 const EtaPage = lazy(() => import("./pages/EtaPage"));
 const DriverAppRollout = lazy(() => import("./pages/DriverAppRollout"));
 import NotFound from "./pages/NotFound";
-import TmpFailCheck from "./pages/TmpFailCheck";
 
 // Lazy: staff/admin pages, loaded only when someone opens them.
 const Dashboard = lazy(() => import("./pages/Dashboard"));
@@ -513,7 +512,6 @@ function App() {
               <Route path="/privacy" element={<PrivacyPolicyPage />} />
               <Route path="/terms" element={<TermsPage />} />
               <Route path="/api-docs" element={<ApiDocumentationPage />} />
-              <Route path="/tmp-fail-check" element={<TmpFailCheck />} />
               <Route path="*" element={<NotFound />} />
             </Routes>
             </Suspense>

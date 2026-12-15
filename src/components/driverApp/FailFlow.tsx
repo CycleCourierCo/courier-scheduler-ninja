@@ -37,6 +37,7 @@ const Section = ({ title, status, done, children }: { title: string; status?: st
 const Tile = ({ value, label }: { value: string; label: string }) => (
   <div className="rounded-xl bg-muted px-2 py-3 text-center"><p className="font-mono text-xl font-extrabold">{value}</p><p className="text-sm text-muted-foreground">{label}</p></div>
 );
+const metres = (d: number) => (d < 1000 ? `${Math.round(d)} m` : `${(d / 1000).toFixed(1)} km`);
 const hm = (iso: string | null | undefined) => (iso ? format(new Date(iso), "HH:mm") : "—");
 
 export function FailFlow({ stop, number, total, step, draft, rules, rulesError, onRetryRules, pos, posError, saving, onStep, onChange, onContact, onDeliverInstead, onConfirm, onClose }: {
@@ -206,10 +207,10 @@ export function FailFlow({ stop, number, total, step, draft, rules, rulesError, 
             )}
 
             <Section title="2 · Location (automatic)"
-              status={!draft?.position ? (posError === "denied" ? "Location is off" : "Finding you…") : distance == null ? "Position saved" : isFar(distance) ? `${Math.round(distance)} m away` : "At the address"}
+              status={!draft?.position ? (posError === "denied" ? "Location is off" : "Finding you…") : distance == null ? "Position saved" : isFar(distance) ? `${metres(distance)} away` : "At the address"}
               done={!!draft?.position && !isFar(distance)}>
               <div className="grid grid-cols-3 gap-2">
-                <Tile value={distance != null ? `${Math.round(distance)} m` : "—"} label="from address" />
+                <Tile value={distance != null ? metres(distance) : "—"} label="from address" />
                 <Tile value={draft?.position?.accuracy != null ? `±${Math.round(draft.position.accuracy)} m` : "—"} label="accuracy" />
                 <Tile value={hm(draft?.arrivedAt)} label="arrived" />
               </div>
@@ -296,7 +297,7 @@ export function FailFlow({ stop, number, total, step, draft, rules, rulesError, 
                 <dl className="min-w-0 flex-1 divide-y divide-border text-base">
                   {([
                     ["Reason", rule.label.split(" (")[0]],
-                    ["Location", distance != null ? `${Math.round(distance)} m${draft?.position?.accuracy != null ? ` · ±${Math.round(draft.position.accuracy)} m` : ""}` : draft?.position ? "Position saved" : "Not recorded"],
+                    ["Location", distance != null ? `${metres(distance)}${draft?.position?.accuracy != null ? ` · ±${Math.round(draft.position.accuracy)} m` : ""}` : draft?.position ? "Position saved" : "Not recorded"],
                     ["Contact", [`${attempts.filter((a) => a.channel === "call").length} call${attempts.filter((a) => a.channel === "call").length === 1 ? "" : "s"}`, attempts.some((a) => a.channel === "whatsapp") ? `${attempts.filter((a) => a.channel === "whatsapp").length} WhatsApp` : null].filter(Boolean).join(" · ")],
                     ["Waited", waitLabel(waitS)],
                   ] as Array<[string, string]>).map(([k, v]) => (
