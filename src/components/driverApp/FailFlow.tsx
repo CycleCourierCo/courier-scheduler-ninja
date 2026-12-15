@@ -65,7 +65,7 @@ export function FailFlow({ stop, number, total, step, draft, rules, rulesError, 
 
   // The wait starts when the phone first saw itself at the address; failing that, when these screens were opened.
   useEffect(() => {
-    if (draft && !draft.arrivedAt) onChange(() => ({ arrivedAt: new Date().toISOString() }));
+    if (draft && !draft.arrivedAt) onChange(() => ({ arrivedAt: new Date().toISOString(), arrivalVia: "report" as const, arrivalPos: pos ? { lat: pos.lat, lng: pos.lng } : null }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft?.key, draft?.arrivedAt]);
 

@@ -54,12 +54,25 @@ export async function sendFailedVisit(d: FailDraft): Promise<string> {
   return String(data.status ?? "");
 }
 
-/** Logs calls and WhatsApps started from the app straight away (best effort), whether or not the stop fails. */
-export async function logContacts(d: Pick<FailDraft, "orderId" | "leg">, attempts: Attempt[]): Promise<boolean> {
+/** Logs calls and WhatsApps started from the app straight away (best effort), whether or not the stop fails. With no job, a call to the office is kept against the route. */
+export async function logContacts(d: { orderId?: string | null; leg?: FailDraft["leg"] | null } | null, attempts: Attempt[]): Promise<boolean> {
   if (!attempts.length) return true;
-  const { data, error } = await supabase.functions.invoke("leg-event", { body: { event: "contact", order_id: d.orderId, leg: d.leg, attempts: attempts.map(wire) } });
+  const { data, error } = await supabase.functions.invoke("leg-event", { body: { event: "contact", order_id: d?.orderId ?? null, leg: d?.leg ?? null, attempts: attempts.map(wire) } });
   return !error && data?.ok === true;
 }
+
+/** sent: the office has it (or will never take it, so stop trying). retry: no answer, try again later. */
+async function note(body: Record<string, unknown>): Promise<"sent" | "retry"> {
+  const { data, error } = await supabase.functions.invoke("leg-event", { body });
+  if (!error && data?.ok === true) return "sent";
+  return error && (await refusal(error)) ? "sent" : "retry";
+}
+/** When the driver got to the stop, saved once per stop per day. */
+export const sendArrival = (d: Pick<FailDraft, "orderId" | "leg" | "arrivedAt" | "arrivalVia" | "arrivalPos">) =>
+  note({ event: "arrived", order_id: d.orderId, leg: d.leg, at: d.arrivedAt, via: d.arrivalVia ?? "gps", position: d.arrivalPos ? { lat: d.arrivalPos.lat, lng: d.arrivalPos.lng } : null });
+/** The driver chose to do this stop before the one that was next. */
+export const sendOutOfOrder = (d: Pick<FailDraft, "orderId" | "leg">, o: { at: string; stop: number; next: number }) =>
+  note({ event: "out_of_order", order_id: d.orderId, leg: d.leg, at: o.at, stop_number: o.stop, next_number: o.next });
 
 // ---- Staff side ----
 

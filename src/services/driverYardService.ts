@@ -50,6 +50,16 @@ export const tickLoaded = (item: string, via: "scan" | "manual", checks?: EbikeC
   rpc<boolean>("driver_load_tick", { p_item: item, p_via: via, p_checks: checks ?? null });
 export const setSlots = (assignment: string, plan: Array<{ id: string; slots: string[] }>, onlyUnplanned = false) =>
   rpc<boolean>("van_load_set_slots", { p_assignment: assignment, p_plan: plan, p_only_unplanned: onlyUnplanned });
+/** Tells the office a bike on the loading list can't be found; the bike stays unticked. */
+export async function reportMissing(item: string): Promise<string> {
+  const at = await rpc<string>("driver_load_missing", { p_item: item });
+  // The email goes in the background; the report itself is already saved.
+  supabase.functions.invoke("handover-damage-alert", { body: { missing_item_id: item } }).catch(() => {});
+  return at;
+}
+/** Saves a label scanned while loading that isn't on this van. Best effort: the red card is shown either way. */
+export const logOffVanScan = (assignment: string, ref: string) =>
+  rpc<string>("van_log_off_van_scan", { p_assignment: assignment, p_ref: ref }).catch(() => "error");
 export const requestLoaderCheck = (assignment: string) => rpc<string>("driver_request_loader_check", { p_assignment: assignment });
 export const startRoute = (assignment: string, pos: Position | null) =>
   rpc<string>("driver_start_route", { p_assignment_id: assignment, p_lat: pos?.lat ?? null, p_lon: pos?.lng ?? null, p_accuracy: pos?.accuracy ?? null });

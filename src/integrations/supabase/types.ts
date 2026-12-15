@@ -1242,9 +1242,10 @@ export type Database = {
           driver_name: string | null
           duration_s: number | null
           id: string
-          leg_type: string
-          order_id: string
+          leg_type: string | null
+          order_id: string | null
           result: string | null
+          saved_route_assignment_id: string | null
           started_at: string
           to_role: string
         }
@@ -1256,9 +1257,10 @@ export type Database = {
           driver_name?: string | null
           duration_s?: number | null
           id: string
-          leg_type: string
-          order_id: string
+          leg_type?: string | null
+          order_id?: string | null
           result?: string | null
+          saved_route_assignment_id?: string | null
           started_at: string
           to_role: string
         }
@@ -1269,9 +1271,10 @@ export type Database = {
           driver_name?: string | null
           duration_s?: number | null
           id?: string
-          leg_type?: string
-          order_id?: string
+          leg_type?: string | null
+          order_id?: string | null
           result?: string | null
+          saved_route_assignment_id?: string | null
           started_at?: string
           to_role?: string
         }
@@ -1281,6 +1284,13 @@ export type Database = {
             columns: ["order_id"]
             isOneToOne: false
             referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "contact_attempts_saved_route_assignment_id_fkey"
+            columns: ["saved_route_assignment_id"]
+            isOneToOne: false
+            referencedRelation: "saved_route_assignments"
             referencedColumns: ["id"]
           },
         ]
@@ -5564,6 +5574,7 @@ export type Database = {
           created_at: string
           customer_channels: string[]
           customer_notified_at: string | null
+          distance_m: number | null
           driver_id: string | null
           driver_name: string | null
           eta_token: string | null
@@ -5584,6 +5595,7 @@ export type Database = {
           created_at?: string
           customer_channels?: string[]
           customer_notified_at?: string | null
+          distance_m?: number | null
           driver_id?: string | null
           driver_name?: string | null
           eta_token?: string | null
@@ -5603,6 +5615,7 @@ export type Database = {
           created_at?: string
           customer_channels?: string[]
           customer_notified_at?: string | null
+          distance_m?: number | null
           driver_id?: string | null
           driver_name?: string | null
           eta_token?: string | null
@@ -9374,6 +9387,9 @@ export type Database = {
           loader_checked_at: string | null
           loader_checked_by: string | null
           loader_checked_via: string | null
+          missing_notified_at: string | null
+          missing_reported_at: string | null
+          missing_reported_by: string | null
           order_id: string
           planned_at: string | null
           route_date: string
@@ -9403,6 +9419,9 @@ export type Database = {
           loader_checked_at?: string | null
           loader_checked_by?: string | null
           loader_checked_via?: string | null
+          missing_notified_at?: string | null
+          missing_reported_at?: string | null
+          missing_reported_by?: string | null
           order_id: string
           planned_at?: string | null
           route_date: string
@@ -9431,6 +9450,9 @@ export type Database = {
           loader_checked_at?: string | null
           loader_checked_by?: string | null
           loader_checked_via?: string | null
+          missing_notified_at?: string | null
+          missing_reported_at?: string | null
+          missing_reported_by?: string | null
           order_id?: string
           planned_at?: string | null
           route_date?: string
@@ -10666,6 +10688,7 @@ export type Database = {
         }
         Returns: string
       }
+      _is_auto_order_comment: { Args: { p_comment: string }; Returns: boolean }
       _is_workshop_staff: { Args: { _uid: string }; Returns: boolean }
       _label_staff_role: { Args: { _uid: string }; Returns: string }
       _normalise_postcode: { Args: { p: string }; Returns: string }
@@ -11102,6 +11125,7 @@ export type Database = {
         Args: { _name: string }
         Returns: boolean
       }
+      driver_load_missing: { Args: { p_item: string }; Returns: string }
       driver_load_tick: {
         Args: { p_checks?: Json; p_item: string; p_via: string }
         Returns: boolean
@@ -12665,6 +12689,10 @@ export type Database = {
       van_load_set_slots: {
         Args: { p_assignment: string; p_only_unplanned?: boolean; p_plan: Json }
         Returns: boolean
+      }
+      van_log_off_van_scan: {
+        Args: { p_assignment: string; p_ref: string }
+        Returns: string
       }
       verify_api_key: { Args: { api_key: string }; Returns: string }
       verify_foam_photo_access: {

@@ -23,7 +23,7 @@ export function stopTags(s: DriverStop): StopTag[] {
     ? { key: "type", label: "Collect", tone: "dark" } : { key: "type", label: "Deliver", tone: "ok" }];
   if (s.swap) tags.push({ key: "swap", label: "Part-ex swap", tone: "ok" });
   if (s.ebike) tags.push({ key: "ebike", label: "E-bike", tone: "ebike" });
-  if (s.needsPayment) tags.push({ key: "paid", label: "Check paid before collecting", tone: "warn" });
+  if (s.needsPayment) tags.push({ key: "paid", label: s.type === "pickup" ? "Check paid before collecting" : "Check paid before handing over", tone: "warn" });
   if (s.ebay) tags.push({ key: "ebay", label: "eBay code", tone: "warn" });
   if (s.guaranteed) tags.push({ key: "guaranteed", label: "Guaranteed date", tone: "plain" });
   return tags;
@@ -41,6 +41,17 @@ export const groupFinished = (g: StopGroup, proofSaved?: (s: DriverStop) => bool
 /** Position of the next stop to do: the first one, in route order, with anything left. -1 when the day is finished. */
 export const nextGroupIndex = (groups: StopGroup[], proofSaved?: (s: DriverStop) => boolean) =>
   groups.findIndex((g) => !groupFinished(g, proofSaved));
+
+/**
+ * Doing this stop would skip the next one on the route: the stop being started and the one that should be next.
+ * Null when it is the next stop (or the day is finished), so nothing is asked.
+ */
+export function outOfOrder(groups: Array<StopGroup & { number: number }>, nextIndex: number, group: StopGroup & { number: number }): { stop: number; next: number; nextName: string } | null {
+  const next = groups[nextIndex];
+  if (!next || next.number === group.number) return null;
+  const first = next.stops[0];
+  return { stop: group.number, next: next.number, nextName: first?.contactName || partyAtStop(first)?.name || "the next customer" };
+}
 
 export function routeProgress(groups: StopGroup[], proofSaved?: (s: DriverStop) => boolean) {
   return { done: groups.filter((g) => groupFinished(g, proofSaved)).length, total: groups.length };

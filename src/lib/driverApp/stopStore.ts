@@ -4,15 +4,15 @@ import type { StopCapture } from "./atStop";
 import type { FailDraft } from "./failedVisit";
 import { savedDayKey, usableSavedDay, type SavedDay } from "./day";
 
-const DB = "ccc-driver-app", STORE = "stop-captures", FAILS = "failed-visits", DAYS = "saved-days";
+const DB = "ccc-driver-app", STORE = "stop-captures", FAILS = "failed-visits", DAYS = "saved-days", YARD = "yard-damage";
 let opening: Promise<IDBDatabase> | null = null;
 
 function open(): Promise<IDBDatabase> {
   opening ??= new Promise<IDBDatabase>((resolve, reject) => {
     if (typeof indexedDB === "undefined") { reject(new Error("This phone can't keep stops offline")); return; }
-    const req = indexedDB.open(DB, 3);
+    const req = indexedDB.open(DB, 4);
     req.onupgradeneeded = () => {
-      for (const name of [STORE, FAILS, DAYS]) if (!req.result.objectStoreNames.contains(name)) req.result.createObjectStore(name, { keyPath: "key" });
+      for (const name of [STORE, FAILS, DAYS, YARD]) if (!req.result.objectStoreNames.contains(name)) req.result.createObjectStore(name, { keyPath: "key" });
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error ?? new Error("Couldn't open the phone's storage"));
@@ -53,6 +53,24 @@ export async function readSavedDay<T>(driverId: string, date: string, kind: stri
 export const saveDay = <T,>(driverId: string, date: string, kind: string, data: T) =>
   run("readwrite", (s) => s.put({ key: savedDayKey(driverId, kind), driverId, date, kind, savedAt: new Date().toISOString(), data } satisfies SavedDay<T>), DAYS).then(() => undefined);
 export const clearSavedDays = () => run("readwrite", (s) => s.clear(), DAYS).then(() => undefined);
+
+/** A damage report started in the yard (marks, notes and photos), kept until it has been sent. */
+export interface YardDamageDraft {
+  key: string; driverId: string; itemId: string; via: "scan" | "manual"; updatedAt: string;
+  marks: Array<{ x: number; y: number; note: string; closeUp: Blob | null; wholeBike: Blob | null }>;
+}
+const YARD_DRAFT_MAX_AGE_MS = 36 * 3600_000;
+export const yardDamageKey = (driverId: string, itemId: string) => `${driverId}:${itemId}`;
+/** This driver's unsent damage reports; ones from earlier days are deleted, not returned. */
+export async function listYardDamage(driverId: string): Promise<YardDamageDraft[]> {
+  const all = await run<YardDamageDraft[]>("readonly", (s) => s.getAll(), YARD);
+  const stale = all.filter((d) => Date.now() - Date.parse(d.updatedAt) > YARD_DRAFT_MAX_AGE_MS);
+  for (const d of stale) await run("readwrite", (s) => s.delete(d.key), YARD).catch(() => undefined);
+  return all.filter((d) => d.driverId === driverId && !stale.includes(d));
+}
+export const putYardDamage = (d: YardDamageDraft) => run("readwrite", (s) => s.put(d), YARD).then(() => undefined);
+export const deleteYardDamage = (key: string) => run("readwrite", (s) => s.delete(key), YARD).then(() => undefined);
+export const clearYardDamage = () => run("readwrite", (s) => s.clear(), YARD).then(() => undefined);
 
 const FETCH_LIMIT_MS = 8000;
 /** Fetches fresh; with no signal, or when the fetch fails or takes too long, falls back to this driver's saved copy for today, marked with when it was saved. */

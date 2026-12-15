@@ -10,6 +10,7 @@ import type { DriverStop } from "./stops";
 
 export interface FailPhoto { id: string; blob: Blob; at: string; lat: number | null; lng: number | null; accuracy: number | null }
 export interface FailAttempt extends Attempt { sent?: boolean }
+export type ArrivalVia = "gps" | "start" | "report";
 export interface FailPosition { lat: number; lng: number; accuracy: number | null; at: string }
 
 /** Everything recorded for one visit that couldn't be done, kept on the phone until the office has it. */
@@ -27,8 +28,12 @@ export interface FailDraft {
   /** The phone's position when the photo was taken (or the latest one, until there is a photo). */
   position: FailPosition | null;
   farReason: string;
-  /** When the phone first saw itself at the address, or when the driver opened the failed-visit screens. */
+  /** When the phone first saw itself at the address, or when the driver started the job or opened the failed-visit screens. */
   arrivedAt: string | null;
+  /** How the arrival time was taken, where the phone was, and whether the office has it yet. */
+  arrivalVia?: ArrivalVia; arrivalPos?: { lat: number; lng: number } | null; arrivalSent?: boolean;
+  /** The driver chose to do this stop before the one that was next. */
+  outOfOrder?: { at: string; stop: number; next: number; sent?: boolean } | null;
   attempts: FailAttempt[];
   cardLeft: boolean; neighbourTried: boolean; note: string;
   capturedAt: string | null;

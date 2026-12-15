@@ -9,6 +9,8 @@ export interface LoadItem extends RackItem {
   driver_checked_at: string | null; driver_checked_via: "scan" | "manual" | null;
   loader_checked_at: string | null; loader_checked_via: "scan" | "manual" | null;
   ebike_checks: Record<string, boolean> | null; new_damage: number;
+  /** The driver told the office they can't find this bike in the yard. */
+  missing_reported_at?: string | null;
   /** Set once the bike has been delivered off the van. */
   unloaded_at?: string | null;
 }
@@ -29,6 +31,24 @@ export function tickBlocked(item: Pick<LoadItem, "is_ebike">, checks: EbikeCheck
   if (day.signedOff) return "This van has already been signed off";
   if (item.is_ebike && !ebikeReady(checks)) return "Tick the charger, keys, battery and display first";
   return null;
+}
+
+/** "Can't find it" is offered for a bike that isn't ticked, hasn't been reported already, and only before sign-off. */
+export const canReportMissing = (item: Pick<LoadItem, "driver_checked_at" | "missing_reported_at">, day: { shiftStarted: boolean; signedOff: boolean }) =>
+  day.shiftStarted && !day.signedOff && !item.driver_checked_at && !item.missing_reported_at;
+
+/** E-bike ticks kept through a reload: only for bikes still on the list and not yet loaded. */
+export function keepChecks(saved: unknown, items: Array<Pick<LoadItem, "id" | "is_ebike" | "driver_checked_at">>): Record<string, EbikeChecks> {
+  if (!saved || typeof saved !== "object" || Array.isArray(saved)) return {};
+  const open = new Set(items.filter((i) => i.is_ebike && !i.driver_checked_at).map((i) => i.id));
+  const out: Record<string, EbikeChecks> = {};
+  for (const [id, v] of Object.entries(saved as Record<string, unknown>)) {
+    if (!open.has(id) || !v || typeof v !== "object") continue;
+    const kept: EbikeChecks = {};
+    for (const c of EBIKE_CHECKS) if ((v as Record<string, unknown>)[c.key] === true) kept[c.key] = true;
+    if (Object.keys(kept).length) out[id] = kept;
+  }
+  return out;
 }
 
 export function loadProgress(items: LoadItem[]) {

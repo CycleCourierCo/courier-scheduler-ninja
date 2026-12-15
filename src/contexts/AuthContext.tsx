@@ -1,6 +1,6 @@
 import * as Sentry from "@sentry/react";
 import { clearDriverProfile, saveDriverProfile, savedDriverProfile } from "@/lib/driverApp/day";
-import { clearSavedDays } from "@/lib/driverApp/stopStore";
+import { clearSavedDays, clearYardDamage } from "@/lib/driverApp/stopStore";
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -249,6 +249,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // A shared phone must not keep the last driver's route.
       clearDriverProfile();
       void clearSavedDays().catch(() => undefined);
+      void clearYardDamage().catch(() => undefined);
       
       navigate("/auth");
       toast.success("Signed out successfully");

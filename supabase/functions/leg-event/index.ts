@@ -4,7 +4,9 @@
 // - scan: records a label scanned at a stop, so a wrong bike is logged even if the stop is never finished.
 // - failed: reports a collection or delivery that couldn't be done (as Shipday's ORDER_FAILED) once the evidence its reason needs
 //   (_shared/failedVisit.ts, failed_visit_rules) is there; the booking is put back by fail_leg, the customer and the office are told.
-// - contact: records a call or WhatsApp the driver started from the app.
+// - contact: records a call or WhatsApp the driver started from the app (to the office with no job open: against the route).
+// - arrived: saves when the driver got to a stop, once per stop per day, with the distance from the address worked out here.
+// - out_of_order: the driver chose to do a later stop first; noted on the booking and the office is emailed once per route.
 // Only the driver assigned to that day's started route may call it.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { z } from "npm:zod@3.23.8";
@@ -51,7 +53,15 @@ const Attempt = z.object({
   started_at: z.string().datetime(), duration_s: z.number().int().min(0).max(7200).nullable(), result: z.enum(["no_answer", "answered", "sent"]).nullable(),
 });
 const Body = z.discriminatedUnion("event", [
-  z.object({ event: z.literal("contact"), order_id: z.string().uuid(), leg: Leg, attempts: z.array(Attempt).min(1).max(30) }),
+  z.object({ event: z.literal("contact"), order_id: z.string().uuid().nullish(), leg: Leg.nullish(), attempts: z.array(Attempt).min(1).max(30) }),
+  z.object({
+    event: z.literal("arrived"), order_id: z.string().uuid(), leg: Leg, at: z.string().datetime(), via: z.enum(["gps", "start", "report"]),
+    position: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }).nullable(),
+  }),
+  z.object({
+    event: z.literal("out_of_order"), order_id: z.string().uuid(), leg: Leg, at: z.string().datetime(),
+    stop_number: z.number().int().min(1).max(200), next_number: z.number().int().min(1).max(200),
+  }),
   z.object({
     event: z.literal("failed"), order_id: z.string().uuid(), leg: Leg, visit_id: z.string().uuid(), captured_at: z.string().datetime(),
     reason_code: z.string().trim().min(1).max(40), reason_note: z.string().trim().max(500).nullish(),
@@ -79,6 +89,8 @@ type CompletedBody = Extract<z.infer<typeof Body>, { event: "completed" }>;
 type ScanBody = Extract<z.infer<typeof Body>, { event: "scan" }>;
 type FailedBody = Extract<z.infer<typeof Body>, { event: "failed" }>;
 type ContactBody = Extract<z.infer<typeof Body>, { event: "contact" }>;
+type ArrivedBody = Extract<z.infer<typeof Body>, { event: "arrived" }>;
+type OutOfOrderBody = Extract<z.infer<typeof Body>, { event: "out_of_order" }>;
 const OFFICE = "info@cyclecourierco.com";
 const londonDay = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: "Europe/London" });
 const refuse = (message: string, status = 409) => json({ ok: false, error: message }, status);
@@ -108,18 +120,83 @@ async function recordScans(db: any, uid: string, b: ScanBody) {
   return json({ ok: true });
 }
 
-const attemptRows = (attempts: z.infer<typeof Attempt>[], orderId: string, leg: LegType, uid: string, name: string | null) => attempts.map((t) => ({
-  id: t.id, order_id: orderId, leg_type: leg, driver_id: uid, driver_name: name, channel: t.channel, to_role: t.to_role,
+const attemptRows = (attempts: z.infer<typeof Attempt>[], orderId: string | null, leg: LegType | null, uid: string, name: string | null, assignment: string | null = null) => attempts.map((t) => ({
+  id: t.id, order_id: orderId, leg_type: leg, saved_route_assignment_id: assignment, driver_id: uid, driver_name: name, channel: t.channel, to_role: t.to_role,
   started_at: t.started_at, duration_s: t.duration_s, result: t.result,
 }));
 
 /** Calls and WhatsApps started from the app are logged on their own, whether or not the stop fails. */
 async function recordContacts(db: any, uid: string, prof: any, b: ContactBody) {
   const route = await startedRoute(db, uid, londonToday());
-  if (!route?.has(b.order_id, b.leg)) return refuse("That job isn't on your route today", 403);
-  const { error } = await db.from("contact_attempts").upsert(attemptRows(b.attempts, b.order_id, b.leg, uid, prof.name ?? null), { onConflict: "id" });
+  if (!route) return refuse("You have no started route today", 403);
+  // With no job open only a call to the office is kept, against the route.
+  const onJob = !!b.order_id && !!b.leg;
+  if (onJob ? !route.has(b.order_id!, b.leg!) : b.attempts.some((t) => t.to_role !== "office")) return refuse("That job isn't on your route today", 403);
+  const rows = attemptRows(b.attempts, onJob ? b.order_id! : null, onJob ? b.leg! : null, uid, prof.name ?? null, route.a.id);
+  const { error } = await db.from("contact_attempts").upsert(rows, { onConflict: "id" });
   if (error) throw error;
   return json({ ok: true });
+}
+
+/** A time sent by the phone is only believed within a day of now. */
+const believable = (at: string) => { const age = Date.now() - Date.parse(at); return age > -10 * 60_000 && age < 48 * 3600_000; };
+
+/** When the driver got to a stop. Once per stop per day; the distance is worked out here from the route's own map position. */
+async function recordArrival(db: any, uid: string, prof: any, b: ArrivedBody) {
+  if (!believable(b.at)) return json({ ok: true, status: "too_old" });
+  const date = londonDay(new Date(b.at));
+  const route = await startedRoute(db, uid, date);
+  if (!route?.has(b.order_id, b.leg)) return refuse("That job isn't on your route", 403);
+  const job = route.jobs.find((s) => s?.orderId === b.order_id && s?.type === b.leg);
+  const distance = distanceFromStop(b.position, { lat: job?.lat, lon: job?.lon });
+  const { error } = await db.from("leg_events").insert({
+    order_id: b.order_id, leg_type: b.leg, event: "arrived", route_date: date, saved_route_assignment_id: route.a.id,
+    driver_id: uid, driver_name: prof.name ?? null, vehicle_id: route.a.vehicle_id ?? null, captured_at: b.at,
+    distance_m: distance == null ? null : Math.min(Math.round(distance), 2_000_000),
+    note: b.via === "gps" ? null : b.via === "start" ? "Time the driver started the job" : "Time the driver opened the failed-visit screens",
+  });
+  if (error && error.code !== "23505") throw error;
+  return json({ ok: true, status: error ? "already" : "saved" });
+}
+
+/** The driver chose to do a later stop first: noted on the booking, and the office is emailed the first time on that route. */
+async function recordOutOfOrder(db: any, uid: string, prof: any, b: OutOfOrderBody) {
+  if (!believable(b.at)) return json({ ok: true, status: "too_old" });
+  const date = londonDay(new Date(b.at));
+  const route = await startedRoute(db, uid, date);
+  if (!route?.has(b.order_id, b.leg)) return refuse("That job isn't on your route", 403);
+  const note = `Stop ${b.stop_number} started while stop ${b.next_number} was next`;
+  const { count } = await db.from("leg_events").select("id", { count: "exact", head: true }).eq("event", "out_of_order").eq("saved_route_assignment_id", route.a.id);
+  const { error } = await db.from("leg_events").insert({
+    order_id: b.order_id, leg_type: b.leg, event: "out_of_order", route_date: date, saved_route_assignment_id: route.a.id,
+    driver_id: uid, driver_name: prof.name ?? null, vehicle_id: route.a.vehicle_id ?? null, captured_at: b.at, note,
+  });
+  if (error) {
+    if (error.code === "23505") return json({ ok: true, status: "already" });
+    throw error;
+  }
+  const who = String(prof.name ?? "").trim() || "Driver";
+  const { data: order } = await db.from("orders").select("tracking_number").eq("id", b.order_id).maybeSingle();
+  const { error: noteError } = await db.from("order_comments").insert({
+    order_id: b.order_id, admin_id: uid, admin_name: who,
+    comment: `Driver app: ${who} did this ${b.leg === "pickup" ? "collection" : "delivery"} out of route order at ${londonHm(Date.parse(b.at))} (stop ${b.stop_number} while stop ${b.next_number} was next).`,
+  });
+  if (noteError) console.error("out-of-order note failed");
+  const key = Deno.env.get("RESEND_API_KEY");
+  if (!count && key) {
+    EdgeRuntime.waitUntil((async () => {
+      const html = emailShell(`<p><strong>${esc(who)}</strong> is doing stops out of the planned order.</p>
+<p>First one: stop ${b.stop_number} (${esc(order?.tracking_number ?? "")}) at ${londonHm(Date.parse(b.at))}, while stop ${b.next_number} was next.</p>
+<p>Timeslots sent to customers may no longer hold. Any further out-of-order stops today are noted on each booking without another email.</p>
+<p><a href="${APP_URL}/orders/${b.order_id}">Open the booking</a></p>`);
+      const r = await new Resend(key).emails.send({
+        from: "CCC - Cycle Courier Co. <Ccc@notification.cyclecourierco.com>", reply_to: "Info@cyclecourierco.com",
+        to: [OFFICE], subject: `Stops done out of order: ${who}`, html,
+      });
+      if (r.error) console.error("out-of-order email failed");
+    })());
+  }
+  return json({ ok: true, status: "saved" });
 }
 
 /** True when every path is a file in the bucket. Paths are grouped by folder so each folder is listed once. */
@@ -551,6 +628,8 @@ Deno.serve(async (req) => {
     if (parsed.data.event === "scan") return await recordScans(db, uid, parsed.data);
     if (parsed.data.event === "failed") return await fail(db, uid, prof, parsed.data);
     if (parsed.data.event === "contact") return await recordContacts(db, uid, prof, parsed.data);
+    if (parsed.data.event === "arrived") return await recordArrival(db, uid, prof, parsed.data);
+    if (parsed.data.event === "out_of_order") return await recordOutOfOrder(db, uid, prof, parsed.data);
     const { data: a } = await db.from("saved_route_assignments").select("id, saved_route_id, vehicle_id, registration, started_at")
       .eq("driver_id", uid).eq("route_date", today).order("updated_at", { ascending: false }).limit(1).maybeSingle();
     if (!a) return json({ error: "You have no route today" }, 403);
