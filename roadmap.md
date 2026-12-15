@@ -164,8 +164,9 @@
 - [x] Buyer can't choose delivery dates while their repair invoice is unpaid (page message + refused at save; staff exempt); date email for inspected bikes waits for the workshop. Save trial (rolled back), 9 rule tests, page check and build pass. Alun Taylor's existing dates kept at the owner's choice.
 
 ## Bicycle Inspections rebuild (plan approved 15 Dec)
+- [ ] Stage 1 — signed-in screen check on real bikes (no staff session here; owner to check).
 - [x] Stage 1 — new list for staff: needs-attention strip, five stage cards, List/Board/Schedule, quick views, filter chips, search across statuses, tick-box bar (assign, labels, export), phone queue with bottom bar and filter sheet. Sample-data screen check on desktop and phone, 12 rule tests.
-- [ ] Stage 1 — assign-mechanic database change (assigned_mechanic_* columns, inspection_mechanics, assign_inspection_mechanic, guard trigger): not applied, the database was in scheduled maintenance until 15:00 on 15 Dec. Re-run the migration, then check Assign / My bench / mechanics on shift.
+- [x] Stage 1 — assign mechanic: saved field, staff-only mechanic list with who is clocked in, customers refused (trial as admin and customer, rolled back).
 - [ ] Stage 1 — "Save view" in the phone filter sheet not built (only the three fixed quick views).
 - [ ] Stage 2 — one page per bike + phone quick-actions sheet; next-step buttons then act directly instead of opening the record. Waits on the owner checking stage 1.
 - [ ] Stage 3 — message customer dialog.
