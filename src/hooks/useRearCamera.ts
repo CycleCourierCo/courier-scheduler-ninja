@@ -4,6 +4,7 @@ import { openRearCamera, saveCameraId, savedCameraId, type CameraInfo } from "@/
 export type RearCamera = {
   ready: boolean; canZoom: boolean; zoomed: boolean; toggleZoom: () => void;
   canSwitch: boolean; switchCamera: () => void; canTapFocus: boolean; focusAt: (x: number, y: number) => void;
+  canTorch: boolean; torchOn: boolean; toggleTorch: () => void;
 };
 
 /** Runs the rear camera in `video` while `on`: main lens, autofocus, tap to focus, 2× zoom, lens switch. */
@@ -15,6 +16,8 @@ export function useRearCamera(on: boolean, video: RefObject<HTMLVideoElement>, o
   const [zoom, setZoom] = useState<{ min: number; max: number } | null>(null);
   const [zoomed, setZoomed] = useState(false);
   const [canTapFocus, setCanTapFocus] = useState(false);
+  const [canTorch, setCanTorch] = useState(false);
+  const [torchOn, setTorchOn] = useState(false);
   const track = useRef<MediaStreamTrack | null>(null);
   const current = useRef<string | null>(null);
   const fail = useRef(opts.onFail); fail.current = opts.onFail;
@@ -34,7 +37,7 @@ export function useRearCamera(on: boolean, video: RefObject<HTMLVideoElement>, o
   useEffect(() => {
     if (!on) return;
     let stream: MediaStream | null = null; let stopped = false;
-    setReady(false); setZoomed(false);
+    setReady(false); setZoomed(false); setTorchOn(false);
     (async () => {
       try {
         const cam = await openRearCamera({ deviceId, hd: opts.hd, portrait });
@@ -44,6 +47,7 @@ export function useRearCamera(on: boolean, video: RefObject<HTMLVideoElement>, o
         setCameras(cam.cameras);
         setZoom(cam.caps.zoom && cam.caps.zoom.max >= 2 ? { min: cam.caps.zoom.min ?? 1, max: cam.caps.zoom.max } : null);
         setCanTapFocus(!!cam.caps.focusMode?.includes?.("single-shot") || !!cam.caps.focusMode?.includes?.("manual"));
+        setCanTorch(!!(cam.caps as any).torch);
         video.current.srcObject = stream; await video.current.play();
         if (!stopped) setReady(true);
       } catch { if (!stopped) fail.current?.(); }
@@ -59,6 +63,11 @@ export function useRearCamera(on: boolean, video: RefObject<HTMLVideoElement>, o
     setZoomed((z) => { apply({ zoom: z ? Math.max(zoom.min, 1) : Math.min(zoom.max, 2) }); return !z; });
   }, [zoom]);
 
+  const toggleTorch = useCallback(() => {
+    if (!canTorch) return;
+    setTorchOn((on) => { apply({ torch: !on }); return !on; });
+  }, [canTorch]);
+
   const switchCamera = useCallback(() => {
     if (cameras.length < 2) return;
     const i = cameras.findIndex((c) => c.deviceId === current.current);
@@ -73,5 +82,5 @@ export function useRearCamera(on: boolean, video: RefObject<HTMLVideoElement>, o
     window.setTimeout(() => { if (track.current === t) apply({ focusMode: "continuous" }); }, 2500);
   }, [canTapFocus]);
 
-  return { ready, canZoom: !!zoom, zoomed, toggleZoom, canSwitch: cameras.length > 1, switchCamera, canTapFocus, focusAt };
+  return { ready, canZoom: !!zoom, zoomed, toggleZoom, canSwitch: cameras.length > 1, switchCamera, canTapFocus, focusAt, canTorch, torchOn, toggleTorch };
 }

@@ -103,6 +103,8 @@ export const APP_ROUTES: AppRoute[] = [
     defaultRoles: ["loader", "driver", "mechanic", "route_planner", "cs_agent"] },
   { key: "driver-today", path: "/driver/today", label: "Today's Route", section: "Fleet", icon: MapPin,
     defaultRoles: ["driver"] },
+  { key: "loader-van-check", path: "/loader/van-check", label: "Van Check", section: "Fleet", icon: ClipboardCheck,
+    defaultRoles: ["loader"] },
   { key: "my-holidays", path: "/my-holidays", label: "My Availability", section: "Fleet", icon: CalendarOff,
     defaultRoles: ["driver"] },
   { key: "fuel-finder", path: "/fuel-finder", label: "Fuel Finder", section: "Fleet", icon: Fuel,

@@ -176,3 +176,11 @@
 - [ ] Stages 2–4 — signed-in screen check on real bikes (no staff session here; owner to check).
 - [x] Billing and customer view (15 Dec) — Ready to invoice status in the Billing stage; invoice list (/bicycle-inspections/invoices) with totals and an Invoiced tab; one invoice page per bike (lines without/with VAT, receiver-billed work, create / no invoice needed, payment status); customers' view rebuilt (needs-your-answer banner, step filters, bike page with Approve / Decline). Sample-data screen check on desktop and phone, 9 new rule tests.
 - [ ] Billing and customer view — signed-in check on real bikes and a real invoice (no staff or customer session here; owner to check).
+
+## In-house driver app (plan approved 15 Dec; replaces the Shipday driver app in four phases)
+- [x] Phase 1, in the yard — per-driver switch (admin only, on the user's Edit popup), start shift only inside the Birmingham Depot yard, loading list with label scan / tick by hand, e-bike items, rack spaces A–C × 4 (suggested, movable), damage on receipt with outline marks and photos, loader's Van Check page with van plan and sign-off, route start locked until sign-off. Database trial (rolled back) passed for driver, loader and a refused customer; 24 rule tests.
+- [ ] Phase 1 — signed-in check by one real driver and one real loader (no staff session here; owner to check). Nobody is switched to the new app yet.
+- [ ] Phase 1 — not built: marking loading attendance from Start shift (the on-time mark decides Loading pay, so it stays the loader's own action); bikes collected the same day are left off the yard list; no untick once a bike is ticked.
+- [ ] Phase 2, on the road — stop list, route map, job page, on-the-way message with live link; shared status rule (leg events) used by Shipday and the app.
+- [ ] Phase 3, at the stop — driver-marked paid check, eBay code, collection and delivery capture, wrong-bike guard, part-exchange stop, pay-on-delivery tick and phone on the booking form.
+- [ ] Phase 4 — customer tracking page and driver-by-driver cutover (separate the two drivers sharing carrier number 404754 first).

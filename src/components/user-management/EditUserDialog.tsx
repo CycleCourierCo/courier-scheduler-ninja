@@ -14,6 +14,35 @@ import { listVehicles, type Vehicle } from "@/services/vehicleService";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { ExternalLink } from "lucide-react";
+import { useAuth } from "@/contexts/AuthContext";
+import { hasRole } from "@/lib/roles";
+
+/** Admin-only switch that moves one driver onto the in-house driver app. Saves straight away. */
+function InhouseAppSwitch({ user }: { user: UserProfile }) {
+  const { userProfile } = useAuth();
+  const [on, setOn] = useState(!!user.uses_inhouse_app);
+  const [saving, setSaving] = useState(false);
+  useEffect(() => { setOn(!!user.uses_inhouse_app); }, [user.id, user.uses_inhouse_app]);
+  if (!hasRole(userProfile, "admin")) return null;
+  const save = async (next: boolean) => {
+    setSaving(true);
+    const { data, error } = await (supabase as any).from("profiles").update({ uses_inhouse_app: next }).eq("id", user.id).select("uses_inhouse_app").maybeSingle();
+    setSaving(false);
+    if (error || data?.uses_inhouse_app !== next) { toast.error("Couldn't change the driver app setting. Try again."); return; }
+    setOn(next);
+    user.uses_inhouse_app = next;
+    toast.success(next ? "This driver now uses the new driver app" : "This driver is back on Shipday only");
+  };
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-md border p-3 min-w-0 sm:col-span-2">
+      <div className="min-w-0">
+        <Label htmlFor="edit-inhouse-app" className="cursor-pointer">Uses the new driver app</Label>
+        <p className="text-sm text-muted-foreground">Start shift in the yard, loading list and loader sign-off before stops unlock. Saves straight away.</p>
+      </div>
+      <Switch id="edit-inhouse-app" checked={on} disabled={saving} onCheckedChange={save} />
+    </div>
+  );
+}
 
 interface EditUserDialogProps {
   user: UserProfile | null;
@@ -560,6 +589,7 @@ export const EditUserDialog: React.FC<EditUserDialogProps> = ({
                     onCheckedChange={(checked) => setFormData({ ...formData, is_active: checked })}
                   />
                 </div>
+                <InhouseAppSwitch user={user} />
               </div>
             </TabsContent>
           )}

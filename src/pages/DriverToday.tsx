@@ -15,6 +15,8 @@ import { getRoles, hasRole } from "@/lib/roles";
 import { useRoutePermissions } from "@/hooks/useRoutePermissions";
 import { flushProofs, queuedCount, queuedStopKeys, startShiftTracking, stopShiftTracking } from "@/lib/driverApp/native";
 import { ProofDialog } from "@/components/driver/ProofDialog";
+import YardFlow, { yardDayKey } from "./driver/YardFlow";
+import { getYardDay } from "@/services/driverYardService";
 
 const SHIFT_KEY = "driver-on-shift-date";
 
@@ -69,6 +71,17 @@ export default function DriverToday() {
       const { data, error } = await supabase.rpc("driver_today_stops" as any, { p_date: today });
       if (error) throw error;
       return data as DriverDay;
+    },
+  });
+  // Drivers switched to the in-house app do the yard stage (start shift, loading, loader check) before their stops unlock.
+  const inhouse = !!userProfile?.uses_inhouse_app;
+  const yard = useQuery({
+    queryKey: yardDayKey(today, user?.id),
+    enabled: !!user && inhouse,
+    queryFn: () => getYardDay(today),
+    refetchInterval: (q) => {
+      const d = q.state.data;
+      return !d?.assignment_id || d.started_at ? false : d.shift_started_at ? 5_000 : 30_000;
     },
   });
   const assigned = !!route.data?.assignment_id;
@@ -127,6 +140,33 @@ export default function DriverToday() {
   }
 
   const isDone = (s: DriverStop) => done.data?.has(`${s.orderId}:${s.type}`) || queuedIds.has(`${s.orderId}:${s.type}`);
+
+  const inYardStage = inhouse && !(yard.data && (!yard.data.enabled || !yard.data.assignment_id || yard.data.started_at));
+  if (inYardStage) {
+    return (
+      <Layout>
+        <div className="driver-app min-h-screen">
+          <div className="container mx-auto max-w-xl px-3 py-4">
+            {yard.isLoading && (
+              <div className="space-y-3" aria-busy="true" aria-label="Loading your day">
+                {[0, 1, 2].map((i) => <div key={i} className="h-28 animate-pulse rounded-xl bg-muted" />)}
+              </div>
+            )}
+            {yard.isError && (
+              <div className="rounded-xl border bg-card p-4" role="alert">
+                <p className="text-base font-semibold">Couldn't load your day. Check your signal.</p>
+                <Button className="mt-3 h-12" onClick={() => yard.refetch()}>Retry</Button>
+              </div>
+            )}
+            {yard.data && (
+              <YardFlow query={yard} onShiftStarted={() => toggleShift(true)}
+                onRouteStarted={() => { setTab("stops"); route.refetch(); yard.refetch(); }} />
+            )}
+          </div>
+        </div>
+      </Layout>
+    );
+  }
 
   return (
     <Layout>

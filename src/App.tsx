@@ -105,6 +105,7 @@ const DriversRota = lazy(() => import("./pages/DriversRota"));
 const EmailCentre = lazy(() => import("./pages/EmailCentre"));
 const WhatsAppCentre = lazy(() => import("./pages/WhatsAppCentre"));
 const DriverToday = lazy(() => import("./pages/DriverToday"));
+const LoaderVanCheck = lazy(() => import("./pages/LoaderVanCheck"));
 const DriverHolidayRequests = lazy(() => import("./pages/DriverHolidayRequests"));
 
 const queryClient = new QueryClient({
@@ -264,6 +265,11 @@ function App() {
               <Route path="/driver/today" element={
                 <ProtectedRoute>
                   <DriverToday />
+                </ProtectedRoute>
+              } />
+              <Route path="/loader/van-check" element={
+                <ProtectedRoute>
+                  <LoaderVanCheck />
                 </ProtectedRoute>
               } />
               <Route path="/my-holidays" element={

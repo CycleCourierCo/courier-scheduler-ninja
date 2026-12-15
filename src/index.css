@@ -79,6 +79,42 @@
     --sidebar-border: 60 11% 85%;
     --sidebar-ring: 169 15% 35%;
     --shadow-card: 0 1px 0 hsl(var(--border));
+
+    /* Driver app (design pack): used only inside .driver-app */
+    --driver-warn: 33 85% 90%;
+    --driver-warn-foreground: 29 100% 27%;
+    --driver-ebike: 254 35% 35%;
+    --driver-ebike-tint: 254 40% 93%;
+  }
+
+  /* In-house driver app screens: the design pack's own look, in light and dark mode alike (used in daylight). */
+  .driver-app {
+    --background: 41 42% 93%;
+    --foreground: 136 15% 14%;
+    --card: 43 100% 99%;
+    --card-foreground: 136 15% 14%;
+    --popover: 43 100% 99%;
+    --popover-foreground: 136 15% 14%;
+    --primary: 132 19% 30%;
+    --primary-foreground: 43 100% 99%;
+    --secondary: 132 20% 90%;
+    --secondary-foreground: 136 15% 14%;
+    --muted: 41 30% 89%;
+    --muted-foreground: 136 8% 32%;
+    --accent: 132 20% 90%;
+    --accent-foreground: 136 15% 14%;
+    --destructive: 5 66% 36%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 41 32% 85%;
+    --input: 41 32% 80%;
+    --ring: 132 19% 30%;
+    --driver-warn: 33 85% 90%;
+    --driver-warn-foreground: 29 100% 27%;
+    --driver-ebike: 254 35% 35%;
+    --driver-ebike-tint: 254 40% 93%;
+    font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+    background-color: hsl(var(--background));
+    color: hsl(var(--foreground));
   }
 
   .dark {

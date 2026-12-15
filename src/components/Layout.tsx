@@ -18,7 +18,7 @@ import { PendingAbsenceBadge } from "./user-management/PendingAbsenceBadge";
 import { LowStockBadge } from "./parts/LowStockBadge";
 const FLOOR_SCREEN_PATHS = [
   "/loading", "/box-my-bike", "/build-my-bike", "/storage-bays", "/warehouse-stock",
-  "/mechanic-clock", "/bicycle-inspections", "/driver-timeslips", "/timeslips", "/fuel-finder", "/driver/today", "/scan",
+  "/mechanic-clock", "/bicycle-inspections", "/driver-timeslips", "/timeslips", "/fuel-finder", "/driver/today", "/scan", "/loader",
 ];
 
 interface LayoutProps {
@@ -55,6 +55,7 @@ const ADMIN_MENU_SECTIONS: AdminMenuSection[] = [
       { to: "/demand-forecast", label: "Demand Forecast", icon: LineChart },
       { to: "/loading", label: "Loading & Storage", icon: Package },
       { to: "/scan", label: "Scan Label", icon: ScanLine },
+      { to: "/loader/van-check", label: "Van Check", icon: ClipboardCheck },
       { to: "/warehouse-stock", label: "Warehouse Stock", icon: Warehouse },
       { to: "/storage-bays", label: "Storage Bays", icon: Warehouse },
       { to: "/trunk-runs", label: "Trunk Runs", icon: Truck },

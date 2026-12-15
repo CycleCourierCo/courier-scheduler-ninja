@@ -58,6 +58,8 @@ export interface UserProfile {
   uses_own_van: boolean | null;
   van_allowance: number | null;
   is_active: boolean | null;
+  /** Driver is switched to the in-house driver app (admin only). */
+  uses_inhouse_app?: boolean | null;
   available_hours: number | null;
   shipday_driver_id: string | null;
   shipday_driver_name: string | null;
