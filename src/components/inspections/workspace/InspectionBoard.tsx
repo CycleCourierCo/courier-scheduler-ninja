@@ -80,8 +80,9 @@ export function InspectionBoard({ buckets, info, columnTime, onOpen, onStart }: 
     const { bike, from } = (e.active.data.current ?? {}) as { bike: any; from: StatusKey };
     if (!to || !bike || to === from) return;
     const move = boardMove(from, to);
+    const reason = "reason" in move ? move.reason : "";
     if (move.ok) onStart(bike);
-    else if (move.reason) toast.info(move.reason, { action: { label: "Open bike", onClick: () => onOpen(bike) } });
+    else if (reason) toast.info(reason, { action: { label: "Open bike", onClick: () => onOpen(bike) } });
   };
   return (
     <div className="space-y-2">

@@ -14,6 +14,8 @@ interface Props {
   variant?: "avatar" | "full";
   trigger?: React.ReactNode;
   bikeLabel: string;
+  /** Shown instead of the list when mechanics could not be loaded. */
+  unavailable?: string | null;
   onPick: (mechanicId: string | null) => void;
 }
 
@@ -25,7 +27,7 @@ export function MechanicAvatar({ name, className }: { name: string | null | unde
   );
 }
 
-export function MechanicPicker({ mechanics, currentId, currentName, busy, variant = "full", trigger, bikeLabel, onPick }: Props) {
+export function MechanicPicker({ mechanics, currentId, currentName, busy, variant = "full", trigger, bikeLabel, unavailable, onPick }: Props) {
   const [open, setOpen] = useState(false);
   const assigned = !!currentId;
   return (
@@ -52,7 +54,7 @@ export function MechanicPicker({ mechanics, currentId, currentName, busy, varian
         )}
       </PopoverTrigger>
       <PopoverContent align="start" className="w-56 p-1" onClick={(e) => e.stopPropagation()}>
-        {mechanics.length === 0 && <p className="px-3 py-2 text-sm text-muted-foreground">No mechanics to choose from.</p>}
+        {mechanics.length === 0 && <p className="px-3 py-2 text-sm text-muted-foreground">{unavailable || "No mechanics to choose from."}</p>}
         {mechanics.map((m) => (
           <button
             key={m.id}

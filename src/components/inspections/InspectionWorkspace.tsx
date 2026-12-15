@@ -121,6 +121,7 @@ export default function InspectionWorkspace(props: Props) {
 
   const staff = useQuery({ queryKey: ["inspection-mechanics"], queryFn: listWorkshopMechanics, staleTime: 60_000 });
   const mechanics = staff.data?.mechanics ?? [];
+  const mechanicsUnavailable = staff.isError ? "Mechanics didn't load. Try again in a moment." : null;
 
   const assign = useMutation({
     mutationFn: ({ bikes, mechanicId }: { bikes: any[]; mechanicId: string | null }) => assignMechanic(bikes, mechanicId),
@@ -414,7 +415,7 @@ export default function InspectionWorkspace(props: Props) {
                         </span>
                         {i.unread > 0 && <Badge className="mt-1">New reply</Badge>}
                       </button>
-                      <MechanicPicker variant="avatar" mechanics={mechanics} currentId={i.mechanicId} currentName={i.mechanicName} bikeLabel={bikeName(bike)}
+                      <MechanicPicker unavailable={mechanicsUnavailable} variant="avatar" mechanics={mechanics} currentId={i.mechanicId} currentName={i.mechanicName} bikeLabel={bikeName(bike)}
                         busy={assign.isPending && assign.variables?.bikes[0]?.id === bike.id} onPick={(id) => assign.mutate({ bikes: [bike], mechanicId: id })} />
                     </li>
                   );
@@ -575,7 +576,7 @@ export default function InspectionWorkspace(props: Props) {
                       </TableCell>
                       {showTime && <TableCell className="whitespace-nowrap tabular-nums">{i.time ?? "—"}</TableCell>}
                       <TableCell onClick={(e) => e.stopPropagation()}>
-                        <MechanicPicker mechanics={mechanics} currentId={i.mechanicId} currentName={i.mechanicName} bikeLabel={bikeName(bike)}
+                        <MechanicPicker unavailable={mechanicsUnavailable} mechanics={mechanics} currentId={i.mechanicId} currentName={i.mechanicName} bikeLabel={bikeName(bike)}
                           busy={assign.isPending && assign.variables?.bikes.length === 1 && assign.variables.bikes[0].id === bike.id}
                           onPick={(id) => assign.mutate({ bikes: [bike], mechanicId: id })} />
                       </TableCell>
@@ -592,7 +593,7 @@ export default function InspectionWorkspace(props: Props) {
       {selected.size > 0 && view === "list" && (
         <div role="region" aria-label="Bulk actions" className="fixed inset-x-4 bottom-4 z-30 mx-auto flex max-w-5xl flex-wrap items-center gap-2 rounded-xl bg-foreground px-4 py-2 text-background shadow-lg">
           <p className="mr-2 text-sm font-semibold">{selectedBikes.length} bike{selectedBikes.length === 1 ? "" : "s"} selected</p>
-          <MechanicPicker mechanics={mechanics} bikeLabel="the selected bikes" onPick={(id) => assign.mutate({ bikes: selectedBikes, mechanicId: id })}
+          <MechanicPicker unavailable={mechanicsUnavailable} mechanics={mechanics} bikeLabel="the selected bikes" onPick={(id) => assign.mutate({ bikes: selectedBikes, mechanicId: id })}
             trigger={<Button variant="secondary" className="min-h-11" disabled={assign.isPending}>{assign.isPending && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}Assign mechanic</Button>} />
           <Button variant="secondary" className="min-h-11" disabled={bulkBusy === "labels"} onClick={printLabels}>
             {bulkBusy === "labels" && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}Print labels
