@@ -30,6 +30,7 @@ declare module 'react-leaflet' {
     children?: ReactNode;
     key?: any;
     icon?: L.Icon | L.DivIcon;
+    eventHandlers?: L.LeafletEventHandlerFnMap;
   }
 
   export interface GeoJSONProps {

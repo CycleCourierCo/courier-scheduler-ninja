@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { format } from "date-fns";
@@ -16,7 +16,8 @@ import { useRoutePermissions } from "@/hooks/useRoutePermissions";
 import { flushProofs, queuedCount, queuedStopKeys, startShiftTracking, stopShiftTracking } from "@/lib/driverApp/native";
 import { ProofDialog } from "@/components/driver/ProofDialog";
 import YardFlow, { yardDayKey } from "./driver/YardFlow";
-import RoadFlow from "./driver/RoadFlow";
+// Loaded only for drivers on the road: it brings the map with it.
+const RoadFlow = lazy(() => import("./driver/RoadFlow"));
 import { getYardDay } from "@/services/driverYardService";
 
 const SHIFT_KEY = "driver-on-shift-date";
@@ -176,9 +177,11 @@ export default function DriverToday() {
     return (
       <Layout>
         <div className="driver-app min-h-screen">
+          <Suspense fallback={<div className="mx-auto max-w-xl space-y-3 px-3 py-4" aria-busy="true" aria-label="Loading your stops">{[0, 1, 2].map((i) => <div key={i} className="h-28 animate-pulse rounded-xl bg-muted" />)}</div>}>
           <RoadFlow routeName={route.data.route_name} registration={route.data.registration} stops={route.data.stops}
             load={yard.data?.load ?? []} proofSaved={(s) => !!isDone(s)} pending={pending} onShift={onShift}
             onToggleShift={() => toggleShift(!onShift)} onProof={setProofStop} onRefresh={() => route.refetch()} />
+          </Suspense>
         </div>
         {user && (
           <ProofDialog stop={proofStop} driverId={user.id} open={!!proofStop} onOpenChange={(o) => !o && setProofStop(null)}

@@ -23,7 +23,7 @@ function JobRow({ stop, done, onOpen }: { stop: DriverStop; done: boolean; onOpe
       <span className="block text-base text-muted-foreground">
         {[placeLine(stop), bikeLine(stop), stop.slots?.length ? `space ${stop.slots.join(" + ")}` : null].filter(Boolean).join(" · ")}
       </span>
-      <span className="mt-1 block font-mono text-base">
+      <span className="mt-1 block text-base tabular-nums">
         {slot && <span className="font-extrabold">{slot}</span>}
         {slot && stop.estimatedTime && " · "}
         {stop.estimatedTime && <>ETA <span className="font-bold">{stop.estimatedTime}</span></>}

@@ -191,7 +191,7 @@
     @apply flex h-9 w-9 items-center justify-center rounded-full border-[3px] border-card bg-foreground font-mono text-sm font-extrabold text-background shadow-md;
   }
   .driver-pin-next { @apply h-11 w-11 bg-primary text-base text-primary-foreground; }
-  .driver-pin-done { @apply bg-muted-foreground opacity-70; }
+  .driver-pin-done { @apply bg-muted text-muted-foreground; }
   .driver-pin-ebike { @apply bg-driver-ebike; }
   .driver-me-dot {
     @apply h-5 w-5 rounded-full border-[3px] border-card bg-driver-me;
