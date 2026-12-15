@@ -5346,6 +5346,76 @@ export type Database = {
         }
         Relationships: []
       }
+      leg_events: {
+        Row: {
+          created_at: string
+          customer_channels: string[]
+          customer_notified_at: string | null
+          driver_id: string | null
+          driver_name: string | null
+          eta_token: string | null
+          event: string
+          id: string
+          leg_type: string
+          note: string | null
+          order_id: string
+          reason: string | null
+          route_date: string
+          saved_route_assignment_id: string | null
+          vehicle_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          customer_channels?: string[]
+          customer_notified_at?: string | null
+          driver_id?: string | null
+          driver_name?: string | null
+          eta_token?: string | null
+          event: string
+          id?: string
+          leg_type: string
+          note?: string | null
+          order_id: string
+          reason?: string | null
+          route_date: string
+          saved_route_assignment_id?: string | null
+          vehicle_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          customer_channels?: string[]
+          customer_notified_at?: string | null
+          driver_id?: string | null
+          driver_name?: string | null
+          eta_token?: string | null
+          event?: string
+          id?: string
+          leg_type?: string
+          note?: string | null
+          order_id?: string
+          reason?: string | null
+          route_date?: string
+          saved_route_assignment_id?: string | null
+          vehicle_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "leg_events_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "leg_events_saved_route_assignment_id_fkey"
+            columns: ["saved_route_assignment_id"]
+            isOneToOne: false
+            referencedRelation: "saved_route_assignments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       lost_found_items: {
         Row: {
           collection_van_checked: boolean
@@ -10284,6 +10354,15 @@ export type Database = {
       }
       _can_mark_loading_attendance: { Args: { _uid: string }; Returns: boolean }
       _driver_loads_order: { Args: { _order: string }; Returns: boolean }
+      _driver_stop_details: {
+        Args: {
+          p_assignment: string
+          p_date: string
+          p_order_id: string
+          p_type: string
+        }
+        Returns: Json
+      }
       _forecast_area: { Args: { p_addr: Json }; Returns: string }
       _free_bay_slots: {
         Args: { p_locs: Json; p_order_id: string }
