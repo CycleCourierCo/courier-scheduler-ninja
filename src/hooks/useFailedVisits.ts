@@ -43,7 +43,8 @@ export function useFailedVisits(driverId: string | undefined, onSent: () => void
       for (const d of queued) {
         try {
           const status = await sendFailedVisit(d);
-          remove(d.key);
+          // Kept as "sent", without its photos, so the stop stays failed on this phone until the route is read again.
+          if (status === "failed" || status === "already") save({ ...d, state: "sent", photos: [] }); else remove(d.key);
           delivered = true;
           toast[status === "failed" || status === "already" ? "success" : "error"](failSentMessage(status));
         } catch (e) {
@@ -74,7 +75,7 @@ export function useFailedVisits(driverId: string | undefined, onSent: () => void
       .then((all) => {
         if (!live) return;
         // Half-finished reports from earlier days are of no use: only confirmed ones wait to be sent.
-        const stale = (d: FailDraft) => d.state === "draft" && Date.now() - Date.parse(d.updatedAt) > 36 * 3600_000;
+        const stale = (d: FailDraft) => d.state !== "queued" && Date.now() - Date.parse(d.updatedAt) > 36 * 3600_000;
         all.filter(stale).forEach((d) => deleteFailDraft(d.key).catch(() => {}));
         set(Object.fromEntries(all.filter((d) => !stale(d)).map((d) => [d.key, d])));
         void flush();
@@ -106,7 +107,7 @@ export function useFailedVisits(driverId: string | undefined, onSent: () => void
     if (!driverId || !stop.orderId) return;
     const key = failKey(driverId, stop);
     const cur = ref.current[key] ?? newFailDraft(driverId, stop, crypto.randomUUID(), new Date().toISOString());
-    if (cur.state === "queued") return; // confirmed: nothing more to change
+    if (cur.state !== "draft") return; // confirmed: nothing more to change
     save({ ...cur, ...change(cur) });
   }, [driverId, save]);
   /** A call or WhatsApp started from the app is logged on its own. */
@@ -124,7 +125,7 @@ export function useFailedVisits(driverId: string | undefined, onSent: () => void
   const finish = useCallback(async (stop: DriverStop) => {
     if (!driverId) return;
     const cur = ref.current[failKey(driverId, stop)];
-    if (!cur?.reasonCode) return;
+    if (!cur?.reasonCode || cur.state !== "draft") return;
     save({ ...cur, state: "queued", refused: null, capturedAt: cur.capturedAt ?? new Date().toISOString() });
     await flush();
     if (ref.current[cur.key]?.state === "queued") toast.message(failSentMessage(null));

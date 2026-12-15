@@ -44,7 +44,7 @@ export default function RoadFlow({ driverId, routeName, registration, stops: raw
   // A failed visit confirmed on the phone counts straight away, even before it has reached the office.
   const stops = useMemo(() => normaliseStops(rawStops).map((s) => {
     const f = fails.get(s);
-    return f?.state === "queued" && !s.failedAt ? { ...s, failedAt: f.capturedAt } : s;
+    return f && f.state !== "draft" && !s.failedAt ? { ...s, failedAt: f.capturedAt } : s;
   }), [rawStops, fails.get]);
   const groups: NumberedGroup[] = useMemo(() => groupStops(stops).map((g, i) => ({ ...g, number: i + 1 })), [stops]);
   // A stop finished on the phone counts as done straight away, even before it has reached the office.

@@ -17,8 +17,11 @@ export interface FailDraft {
   key: string; driverId: string; orderId: string; leg: FailLeg; trackingNumber: string | null;
   /** Chosen once, so sending again never saves anything twice. */
   visitId: string;
-  /** draft: still being filled in (or only calls logged). queued: confirmed by the driver, waiting to reach the office. */
-  state: "draft" | "queued";
+  /**
+   * draft: still being filled in (or only calls logged). queued: confirmed by the driver, waiting to reach the office.
+   * sent: the office has it; kept (without its photos) so the stop stays "failed" on this phone even if the route can't be re-read.
+   */
+  state: "draft" | "queued" | "sent";
   reasonCode: string | null; reasonNote: string;
   photos: FailPhoto[];
   /** The phone's position when the photo was taken (or the latest one, until there is a photo). */

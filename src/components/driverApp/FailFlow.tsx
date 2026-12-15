@@ -70,7 +70,7 @@ export function FailFlow({ stop, number, total, step, draft, rules, rulesError, 
 
   // Until there is a photo the saved position follows the phone; the photo then fixes it.
   useEffect(() => {
-    if (!pos || !draft || draft.state === "queued") return;
+    if (!pos || !draft || draft.state !== "draft") return;
     const stale = !draft.position || (draft.photos.length === 0 && Date.now() - Date.parse(draft.position.at) > 10_000);
     if (stale) onChange(() => ({ position: { lat: pos.lat, lng: pos.lng, accuracy: pos.accuracy ?? null, at: new Date().toISOString() } }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
