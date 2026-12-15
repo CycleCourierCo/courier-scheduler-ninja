@@ -1,0 +1,1 @@
+ALTER FUNCTION public.driver_app_rollout() SECURITY INVOKER;
