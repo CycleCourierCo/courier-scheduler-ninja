@@ -1,4 +1,6 @@
 import * as Sentry from "@sentry/react";
+import { clearDriverProfile, saveDriverProfile, savedDriverProfile } from "@/lib/driverApp/day";
+import { clearSavedDays } from "@/lib/driverApp/stopStore";
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -47,8 +49,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const roles = (rolesData || []).map((r: any) => r.role);
       const merged = { ...data, roles: roles.length ? roles : (data?.role ? [data.role] : []) };
       setUserProfile(merged);
+      saveDriverProfile(merged);
       return merged;
     } catch (error) {
+      // No signal: a driver on the in-house app keeps the few fields their screens need, so the app still opens.
+      const saved = typeof navigator !== "undefined" && !navigator.onLine ? savedDriverProfile(userId) : null;
+      if (saved) { setUserProfile(saved); return saved; }
       return null;
     }
   };
@@ -240,6 +246,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       
       // Clear React Query cache to prevent data leakage between users
       queryClient.clear();
+      // A shared phone must not keep the last driver's route.
+      clearDriverProfile();
+      void clearSavedDays().catch(() => undefined);
       
       navigate("/auth");
       toast.success("Signed out successfully");

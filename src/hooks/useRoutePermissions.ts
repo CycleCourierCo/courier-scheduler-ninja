@@ -12,11 +12,23 @@ export interface RoutePermissionRow {
 
 export const routePermissionsQueryKey = ["role-route-permissions"];
 
+const SAVED_KEY = "ccc-route-permissions";
+const savedRows = (): RoutePermissionRow[] | null => {
+  try { return JSON.parse(localStorage.getItem(SAVED_KEY) ?? "null"); } catch { return null; }
+};
+
 export const fetchRoutePermissions = async (): Promise<RoutePermissionRow[]> => {
+  // No signal (a driver reopening the app on the road): use the last list seen instead of waiting on a request that
+  // cannot arrive. This only decides which pages open; the database still checks every read and save.
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    const saved = savedRows();
+    if (saved) return saved;
+  }
   const { data, error } = await supabase
     .from("role_route_permissions")
     .select("role, route_key, allowed");
   if (error) throw error;
+  try { localStorage.setItem(SAVED_KEY, JSON.stringify(data ?? [])); } catch { /* storage full or off */ }
   return (data ?? []) as RoutePermissionRow[];
 };
 

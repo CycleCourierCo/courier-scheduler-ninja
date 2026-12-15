@@ -16,6 +16,29 @@ export default defineConfig(async ({ mode }) => ({
     mode === 'development' &&
     componentTagger(),
     mode === 'production' && (await import("vite-plugin-remove-console")).default(),
+    // Driver screens only (/driver/): lets a driver reopen the app with no signal. Registered solely by
+    // src/lib/driverApp/offlineShell.ts; office and customer pages are outside its scope and always load fresh.
+    mode === 'production' && (await import("vite-plugin-pwa")).VitePWA({
+      registerType: "autoUpdate",
+      injectRegister: null,
+      manifest: false,
+      filename: "sw.js",
+      scope: "/driver/",
+      devOptions: { enabled: false },
+      workbox: {
+        globPatterns: ["assets/**/*.{js,css,woff2}", "leaflet/*.png"],
+        maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
+        navigateFallback: null,
+        cleanupOutdatedCaches: true,
+        clientsClaim: true,
+        skipWaiting: true,
+        runtimeCaching: [{
+          urlPattern: ({ request, url }) => request.mode === "navigate" && !url.pathname.startsWith("/~oauth"),
+          handler: "NetworkFirst",
+          options: { cacheName: "driver-pages", networkTimeoutSeconds: 5, matchOptions: { ignoreSearch: true } },
+        }],
+      },
+    }),
   ].filter(Boolean),
   resolve: {
     alias: {

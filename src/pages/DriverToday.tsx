@@ -19,6 +19,10 @@ import YardFlow, { yardDayKey } from "./driver/YardFlow";
 // Loaded only for drivers on the road: it brings the map with it.
 const RoadFlow = lazy(() => import("./driver/RoadFlow"));
 import { getYardDay } from "@/services/driverYardService";
+import { driverScreen, savedDayLine } from "@/lib/driverApp/day";
+import { withSavedDay } from "@/lib/driverApp/stopStore";
+import { setUpOfflineShell } from "@/lib/driverApp/offlineShell";
+import { DEPOT_RECEIVER } from "@/constants/depot";
 
 const SHIFT_KEY = "driver-on-shift-date";
 
@@ -31,6 +35,8 @@ interface LoadingItem {
 interface DriverDay {
   assignment_id?: string; route_name?: string; registration?: string | null;
   started_at?: string | null; stop_count?: number; stops?: unknown; loading?: LoadingItem[];
+  /** Set when this is the copy saved on the phone, shown because there is no signal. */
+  savedAt?: string;
 }
 
 /** Tracking number that opens the booking in a new tab for staff who may open bookings; plain text for everyone else. */
@@ -66,25 +72,34 @@ export default function DriverToday() {
 
   const [tab, setTab] = useState<"loading" | "stops">("loading");
   const [starting, setStarting] = useState(false);
+  const [sharingPaused, setSharingPaused] = useState(false);
+  const inhouse = !!userProfile?.uses_inhouse_app;
   const route = useQuery({
     queryKey: ["driver-today", today, user?.id],
     enabled: !!user,
+    // Runs with no signal too: a switched-on driver then gets the copy saved on this phone.
+    networkMode: "always",
     queryFn: async () => {
-      const { data, error } = await supabase.rpc("driver_today_stops" as any, { p_date: today });
-      if (error) throw error;
-      return data as DriverDay;
+      const fresh = async () => {
+        const { data, error } = await supabase.rpc("driver_today_stops" as any, { p_date: today });
+        if (error) throw error;
+        return data as DriverDay;
+      };
+      return inhouse ? withSavedDay<DriverDay>(user!.id, today, "route", fresh) : fresh();
     },
     // Switched-on drivers see finished stops and office changes without reloading.
-    refetchInterval: (q) => (userProfile?.uses_inhouse_app && q.state.data?.started_at ? 60_000 : false),
+    refetchInterval: (q) => (inhouse && q.state.data?.started_at ? 60_000 : false),
   });
   // Drivers switched to the in-house app do the yard stage (start shift, loading, loader check) before their stops unlock.
-  const inhouse = !!userProfile?.uses_inhouse_app;
   const yard = useQuery({
     queryKey: yardDayKey(today, user?.id),
     enabled: !!user && inhouse,
-    queryFn: () => getYardDay(today),
+    networkMode: "always",
+    queryFn: () => withSavedDay(user!.id, today, "yard", () => getYardDay(today)),
     refetchInterval: (q) => {
       const d = q.state.data;
+      // No route yet: keep checking, so the yard screens appear as soon as the office assigns a van.
+      if (d?.enabled && !d.assignment_id) return 30_000;
       return !d?.assignment_id || d.started_at ? false : d.shift_started_at ? 5_000 : 30_000;
     },
   });
@@ -135,7 +150,8 @@ export default function DriverToday() {
   async function toggleShift(start: boolean) {
     if (!user) return;
     if (start) {
-      await startShiftTracking(user.id, (m) => toast.error(m));
+      setSharingPaused(false);
+      await startShiftTracking(user.id, (m) => { setSharingPaused(true); toast.error(m); }, () => setSharingPaused(false));
       localStorage.setItem(SHIFT_KEY, today); setOnShift(true);
     } else {
       await stopShiftTracking(); localStorage.removeItem(SHIFT_KEY); setOnShift(false);
@@ -145,7 +161,44 @@ export default function DriverToday() {
 
   const isDone = (s: DriverStop) => done.data?.has(`${s.orderId}:${s.type}`) || queuedIds.has(`${s.orderId}:${s.type}`);
 
-  const inYardStage = inhouse && !(yard.data && (!yard.data.enabled || !yard.data.assignment_id || yard.data.started_at));
+  useEffect(() => {
+    if (!inhouse) return;
+    void setUpOfflineShell();
+    // Back in signal: refresh the route and send anything waiting.
+    const back = () => { route.refetch(); yard.refetch(); };
+    window.addEventListener("online", back);
+    return () => window.removeEventListener("online", back);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inhouse]);
+
+  const screen = driverScreen(inhouse, yard.data, !!route.data?.started_at);
+  const savedAt = route.data?.savedAt ?? yard.data?.savedAt;
+  const savedLine = savedAt ? <p role="status" className="rounded-xl bg-muted p-3 text-base font-semibold">{savedDayLine(savedAt)}</p> : null;
+
+  if (screen === "no-route") {
+    return (
+      <Layout>
+        <div className="driver-app min-h-screen">
+          <div className="container mx-auto max-w-xl space-y-3 px-3 py-4">
+            {savedLine}
+            <div className="rounded-2xl border bg-card p-5">
+              <p className="text-sm font-bold uppercase tracking-wider text-muted-foreground">{format(new Date(), "EEEE d MMMM")}</p>
+              <h1 className="mt-1 text-3xl font-extrabold">No route for you today</h1>
+              <p className="mt-2 text-base text-muted-foreground">The office hasn't given you a van and route yet. This screen checks again by itself and opens your day as soon as they do.</p>
+              <div className="mt-4 grid gap-2">
+                <a href={telUrl(DEPOT_RECEIVER.phone)} className="flex h-14 items-center justify-center gap-2 rounded-xl bg-primary text-lg font-extrabold text-primary-foreground"><Phone className="h-5 w-5" aria-hidden />Call the office</a>
+                <Button variant="outline" className="h-14 text-lg font-extrabold" disabled={yard.isFetching} onClick={() => { yard.refetch(); route.refetch(); }}>
+                  {yard.isFetching ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden /> : null}Check again
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </Layout>
+    );
+  }
+
+  const inYardStage = screen === "loading" || screen === "yard";
   if (inYardStage) {
     return (
       <Layout>
@@ -162,6 +215,7 @@ export default function DriverToday() {
                 <Button className="mt-3 h-12" onClick={() => yard.refetch()}>Retry</Button>
               </div>
             )}
+            {yard.data && savedLine}
             {yard.data && (
               <YardFlow query={yard} onShiftStarted={() => toggleShift(true)}
                 onRouteStarted={() => { setTab("stops"); route.refetch(); yard.refetch(); }} />
@@ -173,15 +227,15 @@ export default function DriverToday() {
   }
 
   // On the road: drivers switched to the in-house app get the stop list, map and job pages.
-  if (inhouse && started && route.data) {
+  if (screen === "road" && route.data) {
     return (
       <Layout>
         <div className="driver-app min-h-screen">
           <Suspense fallback={<div className="mx-auto max-w-xl space-y-3 px-3 py-4" aria-busy="true" aria-label="Loading your stops">{[0, 1, 2].map((i) => <div key={i} className="h-28 animate-pulse rounded-xl bg-muted" />)}</div>}>
           {user && (
             <RoadFlow driverId={user.id} routeName={route.data.route_name} registration={route.data.registration} stops={route.data.stops}
-              load={yard.data?.load ?? []} pending={pending} onShift={onShift}
-              onToggleShift={() => toggleShift(!onShift)} onRefresh={() => { route.refetch(); yard.refetch(); }} />
+              load={yard.data?.load ?? []} pending={pending} onShift={onShift} sharingPaused={sharingPaused} savedAt={savedAt}
+              onToggleShift={() => toggleShift(!onShift)} onRestartSharing={() => toggleShift(true)} onRefresh={() => { route.refetch(); yard.refetch(); }} />
           )}
           </Suspense>
         </div>

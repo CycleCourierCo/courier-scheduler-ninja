@@ -8,6 +8,14 @@ const RULES_KEY = "ccc-fail-rules";
 
 /** The reasons and the evidence each needs. The last list seen is kept on the phone for when there is no signal. */
 export async function listFailRules(): Promise<FailRule[]> {
+  const keptRules = (): FailRule[] | null => {
+    try {
+      const kept = JSON.parse(localStorage.getItem(RULES_KEY) ?? "null");
+      return Array.isArray(kept) && kept.length ? kept as FailRule[] : null;
+    } catch { return null; }
+  };
+  // No signal: use the list kept on the phone straight away.
+  if (typeof navigator !== "undefined" && navigator.onLine === false) { const kept = keptRules(); if (kept) return kept; }
   const { data, error } = await (supabase as any).from("failed_visit_rules")
     .select("reason_code, leg_type, label, photo, photo_label, gps, min_calls, calls_to, min_wait_s, customer_message, sort_order")
     .eq("active", true).order("sort_order");
@@ -15,10 +23,8 @@ export async function listFailRules(): Promise<FailRule[]> {
     try { localStorage.setItem(RULES_KEY, JSON.stringify(data)); } catch { /* storage full or off */ }
     return data as FailRule[];
   }
-  try {
-    const kept = JSON.parse(localStorage.getItem(RULES_KEY) ?? "null");
-    if (Array.isArray(kept) && kept.length) return kept as FailRule[];
-  } catch { /* nothing kept */ }
+  const kept = keptRules();
+  if (kept) return kept;
   throw new Error("The list of reasons didn't load");
 }
 

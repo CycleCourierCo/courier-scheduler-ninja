@@ -176,28 +176,53 @@ async function sendPosition(driverId: string, lat: number, lng: number, accuracy
   await supabase.from("driver_positions" as any).insert({ driver_id: driverId, lat, lng, accuracy });
 }
 
-export async function startShiftTracking(driverId: string, onError: (msg: string) => void) {
+// In a browser the screen is kept awake while on shift, and sharing restarts whenever the driver comes back to the app:
+// a browser stops reading the position once the screen is off. The installed app keeps going in the background instead.
+let wake: { release(): Promise<void> } | null = null;
+let resume: (() => void) | null = null;
+
+async function keepAwake() {
+  if (isNative() || !("wakeLock" in navigator) || document.visibilityState !== "visible") return;
+  try { wake = await (navigator as any).wakeLock.request("screen"); } catch { /* battery saver or unsupported: the shift still runs */ }
+}
+
+export async function startShiftTracking(driverId: string, onError: (msg: string) => void, onSharing?: () => void) {
   lastSent = null;
   if (isNative()) {
     watcherId = await BackgroundGeolocation.addWatcher(
       { backgroundTitle: "Sharing your location", backgroundMessage: "Cycle Courier Co. is sharing your location while you're on shift.", requestPermissions: true, stale: false, distanceFilter: 25 },
       (loc, err) => {
         if (err) { onError(err.code === "NOT_AUTHORIZED" ? "Location access is turned off for this app." : "Couldn't read your location."); return; }
-        if (loc) void sendPosition(driverId, loc.latitude, loc.longitude, loc.accuracy);
+        if (loc) { onSharing?.(); void sendPosition(driverId, loc.latitude, loc.longitude, loc.accuracy); }
       },
     );
   } else if ("geolocation" in navigator) {
-    webWatch = navigator.geolocation.watchPosition(
-      (p) => void sendPosition(driverId, p.coords.latitude, p.coords.longitude, p.coords.accuracy),
-      () => onError("Location access was blocked."),
-      { enableHighAccuracy: true, maximumAge: 30_000 },
-    );
+    const watch = () => {
+      if (webWatch != null) navigator.geolocation.clearWatch(webWatch);
+      webWatch = navigator.geolocation.watchPosition(
+        (p) => { onSharing?.(); void sendPosition(driverId, p.coords.latitude, p.coords.longitude, p.coords.accuracy); },
+        () => onError("Location access was blocked."),
+        { enableHighAccuracy: true, maximumAge: 30_000 },
+      );
+    };
+    watch();
+    void keepAwake();
+    if (resume) document.removeEventListener("visibilitychange", resume);
+    resume = () => {
+      if (document.visibilityState !== "visible") return;
+      lastSent = null; // send the first position straight away after coming back
+      watch();
+      void keepAwake();
+    };
+    document.addEventListener("visibilitychange", resume);
   } else onError("This device can't share location.");
 }
 
 export async function stopShiftTracking() {
   if (watcherId) { await BackgroundGeolocation.removeWatcher({ id: watcherId }).catch(() => {}); watcherId = null; }
   if (webWatch != null) { navigator.geolocation.clearWatch(webWatch); webWatch = null; }
+  if (resume) { document.removeEventListener("visibilitychange", resume); resume = null; }
+  if (wake) { await wake.release().catch(() => {}); wake = null; }
 }
 
 export function currentPosition(): Promise<{ lat: number; lng: number } | null> {

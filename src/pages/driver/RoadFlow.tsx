@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { List, Map as MapIcon, MessageCircle, Package, Phone, Radio } from "lucide-react";
 import { groupStops, normaliseStops, telUrl, type DriverStop } from "@/lib/driverApp/stops";
 import { bikeLine, canMarkOnTheWay, nextGroupIndex, onTheWayMessage, routeProgress, stopFailed, stopFinished, whatsappUrl } from "@/lib/driverApp/road";
+import { endShiftQuestion, savedDayLine } from "@/lib/driverApp/day";
 import { distanceFromStop, FAR_METRES } from "@/lib/driverApp/failedVisit";
 import { useFailedVisits } from "@/hooks/useFailedVisits";
 import { listFailRules } from "@/services/failedVisitService";
@@ -29,9 +30,9 @@ type View = "stops" | "map" | "van" | "office";
 const VIEWS: Array<[View, string, typeof List]> = [["stops", "Stops", List], ["map", "Map", MapIcon], ["van", "Van load", Package], ["office", "Office", MessageCircle]];
 const jobKey = (s: DriverStop) => `${s.orderId}:${s.type}`;
 
-export default function RoadFlow({ driverId, routeName, registration, stops: rawStops, load, pending, onShift, onToggleShift, onRefresh }: {
+export default function RoadFlow({ driverId, routeName, registration, stops: rawStops, load, pending, onShift, sharingPaused, savedAt, onToggleShift, onRestartSharing, onRefresh }: {
   driverId: string; routeName?: string; registration?: string | null; stops: unknown; load: LoadItem[];
-  pending: number; onShift: boolean; onToggleShift: () => void; onRefresh: () => void;
+  pending: number; onShift: boolean; sharingPaused?: boolean; savedAt?: string; onToggleShift: () => void; onRestartSharing: () => void; onRefresh: () => void;
 }) {
   const [params, setParams] = useSearchParams();
   const view = (VIEWS.find(([v]) => v === params.get("view"))?.[0] ?? "stops") as View;
@@ -58,6 +59,7 @@ export default function RoadFlow({ driverId, routeName, registration, stops: raw
   const step = openStop ? params.get("step") : null;
   const [scanInto, setScanInto] = useState("");
   const [saving, setSaving] = useState(false);
+  const [askEnd, setAskEnd] = useState(false);
   const capture = openStop ? captures.get(openStop) : undefined;
   const openDone = openStop ? stopFinished(openStop, proofSaved) : false;
   const partner = openStop && openGroup ? swapPartnerAt(openStop, openGroup) : undefined;
@@ -69,7 +71,7 @@ export default function RoadFlow({ driverId, routeName, registration, stops: raw
   const failStep = (step?.startsWith("fail-") ? step.slice(5) : null) as FailStep | null;
   const failing = !!failStep && !!openStop && !openDone && capture?.state !== "queued";
   const failDraft = openStop ? fails.get(openStop) : undefined;
-  const rules = useQuery({ queryKey: ["failed-visit-rules"], queryFn: listFailRules, staleTime: 30 * 60_000, enabled: !!openStop });
+  const rules = useQuery({ queryKey: ["failed-visit-rules"], queryFn: listFailRules, staleTime: 30 * 60_000, networkMode: "always", enabled: !!openStop });
   // The phone's position is watched on the map and while a job is open, so arriving at the address starts the wait.
   const { pos, error: posError } = useYardPosition(view === "map" || (!!openStop && !openDone));
   useEffect(() => {
@@ -82,6 +84,7 @@ export default function RoadFlow({ driverId, routeName, registration, stops: raw
     fails.update(stop, (d) => (reason && !d.reasonCode ? { reasonCode: reason } : {}));
     set({ step: "fail-reason" });
   };
+  const endQuestion = endShiftQuestion(progress.total - progress.done);
   const failedDeliveries = stops.filter((s) => s.type === "delivery" && stopFailed(s));
 
   // Navigate opens the maps app straight away; telling the customer happens behind it, once per job.
@@ -111,6 +114,13 @@ export default function RoadFlow({ driverId, routeName, registration, stops: raw
         </div>
       </header>
 
+      {savedAt && <p role="status" className="mt-3 rounded-xl bg-muted p-3 text-base font-semibold">{savedDayLine(savedAt)}</p>}
+      {onShift && sharingPaused && view !== "office" && (
+        <p role="alert" className="mt-3 flex items-center justify-between gap-3 rounded-xl border-2 border-destructive bg-card p-3 text-base font-semibold">
+          <span>Location paused. Customers can't see you on their live link.</span>
+          <button type="button" onClick={() => set({ view: "office", job: null })} className="min-h-11 shrink-0 font-bold underline">Fix</button>
+        </p>
+      )}
       {waiting > 0 && (
         <p className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-muted p-3 text-base">
           <span>{waiting} finished stop{waiting > 1 ? "s" : ""} saved on your phone. {waiting > 1 ? "They'll" : "It'll"} send when you have signal.</span>
@@ -155,12 +165,28 @@ export default function RoadFlow({ driverId, routeName, registration, stops: raw
             </div>
             <div className="rounded-2xl border bg-card p-4">
               <p className="flex items-center gap-2 text-base font-semibold">
-                <Radio className={`h-5 w-5 ${onShift ? "animate-pulse text-primary" : "text-muted-foreground"}`} aria-hidden />
-                {onShift ? "Sharing your location with the office and with customers you're heading to." : "Location sharing is off. Customers can't see you on their live link."}
+                <Radio className={`h-5 w-5 shrink-0 ${onShift && !sharingPaused ? "animate-pulse text-primary" : "text-muted-foreground"}`} aria-hidden />
+                {!onShift ? "Location sharing is off. Customers can't see you on their live link."
+                  : sharingPaused ? "Location paused. Your phone has stopped giving your position: check location is switched on for this site, then turn sharing back on."
+                  : "Sharing your location with the office and with customers you're heading to."}
               </p>
-              <button type="button" onClick={onToggleShift} className={`mt-3 h-14 w-full rounded-xl text-lg font-extrabold ${onShift ? "bg-destructive text-destructive-foreground" : "bg-primary text-primary-foreground"}`}>
-                {onShift ? "End shift" : "Share my location"}
-              </button>
+              {onShift && !sharingPaused && <p className="mt-2 text-base text-muted-foreground">Keep this page open with the screen on. Sharing stops while the phone is locked and starts again when you come back.</p>}
+              {onShift && sharingPaused && (
+                <button type="button" onClick={onRestartSharing} className="mt-3 h-14 w-full rounded-xl bg-primary text-lg font-extrabold text-primary-foreground">Turn sharing back on</button>
+              )}
+              {askEnd && endQuestion ? (
+                <div className="mt-3 rounded-xl border-2 border-destructive p-3" role="alertdialog" aria-label="End shift">
+                  <p className="text-lg font-extrabold">{endQuestion}</p>
+                  <div className="mt-3 grid grid-cols-2 gap-2">
+                    <button type="button" onClick={() => setAskEnd(false)} className="h-14 rounded-xl bg-secondary text-lg font-extrabold">Keep sharing</button>
+                    <button type="button" onClick={() => { setAskEnd(false); onToggleShift(); }} className="h-14 rounded-xl bg-destructive text-lg font-extrabold text-destructive-foreground">End shift</button>
+                  </div>
+                </div>
+              ) : (
+                <button type="button" onClick={() => (onShift && endQuestion ? setAskEnd(true) : onToggleShift())} className={`mt-3 h-14 w-full rounded-xl text-lg font-extrabold ${onShift ? "bg-destructive text-destructive-foreground" : "bg-primary text-primary-foreground"}`}>
+                  {onShift ? "End shift" : "Share my location"}
+                </button>
+              )}
             </div>
           </section>
         )}
