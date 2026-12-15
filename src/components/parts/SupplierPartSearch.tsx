@@ -26,10 +26,12 @@ interface Props {
   /** undefined = not touched on this form, null = cleared. */
   value: SupplierChoice | null | undefined;
   onChange: (choice: SupplierChoice | null) => void;
+  /** The form asks separately whether the part is in stock, so the wording doesn't say "order". */
+  neutral?: boolean;
 }
 
 /** Find a part in the supplier price lists (parts we don't stock). Shows nothing until a price list has been uploaded. */
-export function SupplierPartSearch({ idPrefix, issueId, value, onChange }: Props) {
+export function SupplierPartSearch({ idPrefix, issueId, value, onChange, neutral }: Props) {
   const suppliers = useQuery({ queryKey: suppliersKey("bike"), queryFn: () => listSuppliers("bike"), staleTime: 5 * 60_000 });
   const stock = useQuery({ queryKey: partsKey("bike"), queryFn: () => listParts("bike"), staleTime: 60_000 });
   const saved = useQuery({ queryKey: issueSupplierPartsKey(issueId ? [issueId] : []), queryFn: () => listIssueSupplierParts([issueId as string]), enabled: !!issueId });
@@ -54,7 +56,7 @@ export function SupplierPartSearch({ idPrefix, issueId, value, onChange }: Props
       {chosen ? (
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_6rem_auto] sm:items-end">
           <div className="min-w-0 text-sm">
-            <p className="text-xs text-muted-foreground">Order from supplier</p>
+            <p className="text-xs text-muted-foreground">{neutral ? "Part from the price lists" : "Order from supplier"}</p>
             <p className="font-medium break-words">{chosen.name}</p>
             <p className="text-xs text-muted-foreground">
               {chosen.code} · {chosen.supplierName}
@@ -71,7 +73,7 @@ export function SupplierPartSearch({ idPrefix, issueId, value, onChange }: Props
         </div>
       ) : (
         <div className="space-y-1">
-          <Label htmlFor={`${idPrefix}-sup`} className="text-xs">Order from supplier (not in stock)</Label>
+          <Label htmlFor={`${idPrefix}-sup`} className="text-xs">{neutral ? "Find the part" : "Order from supplier (not in stock)"}</Label>
           <div className="relative">
             <Input id={`${idPrefix}-sup`} className="text-sm" type="search" autoComplete="off" placeholder="Search name, code, brand, description…"
               value={text} onChange={(e) => setText(e.target.value)} aria-describedby={`${idPrefix}-sup-status`} />
@@ -97,7 +99,7 @@ export function SupplierPartSearch({ idPrefix, issueId, value, onChange }: Props
                       <span className="block text-xs text-muted-foreground">
                         {p.product_code} · {p.supplier_name}{p.brand ? ` · ${p.brand}` : ""} · {price != null ? <span className="font-semibold text-foreground">{gbp(price)}</span> : PRICE_PROBLEM_TEXT[problem!]}
                         {stockLabel(p.stock) && <> · {stockLabel(p.stock)!.text}</>}
-                        {inStock(p.product_code) && <span className="font-semibold text-status-done"> · You have this in stock — use stock above</span>}
+                        {inStock(p.product_code) && <span className="font-semibold text-status-done"> · {neutral ? "You have this in stock" : "You have this in stock — use stock above"}</span>}
                       </span>
                       </span>
                     </button>
@@ -113,9 +115,9 @@ export function SupplierPartSearch({ idPrefix, issueId, value, onChange }: Props
 }
 
 /** One line on an issue card saying which supplier part it uses. Issues of one bike share a single lookup. */
-export function IssueSupplierNote({ issueId, issueIds }: { issueId: string; issueIds: string[] }) {
+export function IssueSupplierNote({ issueId, issueIds, inStock }: { issueId: string; issueIds: string[]; inStock?: boolean }) {
   const q = useQuery({ queryKey: issueSupplierPartsKey(issueIds), queryFn: () => listIssueSupplierParts(issueIds), staleTime: 5 * 60_000, enabled: issueIds.length > 0 });
   const row = q.data?.find((r) => r.issue_id === issueId);
   if (!row) return null;
-  return <p>Order from {row.supplier_name}: {row.qty > 1 ? `${row.qty} × ` : ""}{row.product_code} · trade {gbp(row.trade_price)} each</p>;
+  return <p>{inStock ? "Supplier" : "Order from"} {row.supplier_name}: {row.qty > 1 ? `${row.qty} × ` : ""}{row.product_code} · trade {gbp(row.trade_price)} each</p>;
 }

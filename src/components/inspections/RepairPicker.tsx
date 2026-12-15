@@ -28,6 +28,8 @@ interface Props {
   disabled?: boolean;
   placeholder?: string;
   buttonClassName?: string;
+  /** Labour prices are for admins only; everyone else sees the time alone. */
+  hidePrice?: boolean;
 }
 
 const truthy = (v: string | null | undefined) => {
@@ -36,7 +38,7 @@ const truthy = (v: string | null | undefined) => {
   return s === "yes" || s === "true" || s === "y" || s === "1";
 };
 
-export function RepairPicker({ bikeType, value, onSelect, disabled, placeholder, buttonClassName }: Props) {
+export function RepairPicker({ bikeType, value, onSelect, disabled, placeholder, buttonClassName, hidePrice }: Props) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [debounced, setDebounced] = useState("");
@@ -196,7 +198,7 @@ export function RepairPicker({ bikeType, value, onSelect, disabled, placeholder,
                       </div>
                     </div>
                     <div className="text-right shrink-0">
-                      <p className="text-xs font-semibold">{formatGBP(price)}</p>
+                      {!hidePrice && <p className="text-xs font-semibold">{formatGBP(price)}</p>}
                       <p className="text-[10px] text-muted-foreground">{r.labour_minutes} min</p>
                     </div>
                   </div>

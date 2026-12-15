@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   EMPTY_ISSUE, INSPECTION_SECTIONS, checklistProgress, directStep, emptyChecklist, firstUnfinishedStep, fromDraft,
-  identityAnswered, issueTotals, issuesSummary, passTheRest, sectionsFor, stageStep, toDraft,
+  identityAnswered, issuePriceLabel, issueTotals, needsParts, noPartsPatch, issuesSummary, passTheRest, sectionsFor, stageStep, toDraft,
 } from "./inspectionChecklist";
 
 const wheels = INSPECTION_SECTIONS.find((s) => s.id === "wheels")!;
@@ -36,10 +36,27 @@ describe("inspection checklist", () => {
     expect(identityAnswered({ result: "mismatch", brand: "Trek", model: "Touring", frameSize: "M", notes: "" }, booked)).toBe(true);
   });
 
+  it("no parts needed sets parts to £0 and clears the part", () => {
+    const withPart = { ...EMPTY_ISSUE, partName: "Chain", partNumber: "CN-1", partsInStock: true, partsCost: "24.99", inventoryItemId: "x" };
+    expect(needsParts(withPart)).toBe(true);
+    const cleared = { ...withPart, ...noPartsPatch(withPart) };
+    expect(cleared).toMatchObject({ partsCost: "0", partName: "", partNumber: "", partsInStock: false, inventoryItemId: null });
+    expect(needsParts(cleared)).toBe(false);
+  });
+
+  it("only admins see labour in an issue's price", () => {
+    const issue = { partsCost: "24.99", labourCost: "30", estimatedCost: "" };
+    expect(issuePriceLabel(issue, true)).toBe("£54.99");
+    expect(issuePriceLabel(issue, false)).toBe("Parts £24.99");
+    expect(issuePriceLabel({ partsCost: "0", labourCost: "30", estimatedCost: "" }, false)).toBeNull();
+  });
+
   it("customer pays parts plus labour", () => {
     expect(issueTotals({ partsCost: "0", labourCost: "25", estimatedCost: "" }).total).toBe(25);
     expect(issueTotals({ partsCost: "30", labourCost: "20", estimatedCost: "99" }).total).toBe(50);
     expect(issueTotals({ partsCost: "", labourCost: "", estimatedCost: "" }).total).toBeNull();
+    expect(issueTotals({ partsCost: "0", labourCost: "", estimatedCost: "" }).total).toBeNull();
+    expect(issueTotals({ partsCost: "0", labourCost: "", estimatedCost: "" }).parts).toBe(0);
     const state = emptyChecklist({ bikeType: "Road" });
     state.issues = { wheel_true: [{ ...EMPTY_ISSUE, description: "Minor buckle", labourCost: "25" }, { ...EMPTY_ISSUE, description: "  " }] };
     expect(issuesSummary(state)).toEqual({ count: 1, total: 25 });

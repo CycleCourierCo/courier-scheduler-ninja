@@ -47,6 +47,23 @@ export const supplierPartPatch = (c: SupplierChoice | null): Partial<IssueEntry>
       ...supplierPricePatch(c) }
   : { supplierPart: null };
 
+/** True when the issue names a part, links one or carries a parts price. */
+export const needsParts = (i: IssueEntry) =>
+  !!(i.inventoryItemId || i.partsInStock || i.supplierPart || i.partName.trim() || i.partSpec.trim() || i.partNumber.trim() || Number(i.partsCost) > 0);
+
+/** "No parts needed" clears every part detail and prices the parts at £0. */
+export const noPartsPatch = (i: IssueEntry): Partial<IssueEntry> => ({
+  partName: "", partSpec: "", partNumber: "", partsInStock: false, inventoryItemId: null, inventoryQty: 1,
+  supplierPart: i.supplierPart ? null : i.supplierPart, partsCost: "0",
+});
+
+/** Only admins see labour prices on the issue form; everyone else sees the parts price alone. */
+export const issuePriceLabel = (issue: Pick<IssueEntry, "partsCost" | "labourCost" | "estimatedCost">, showLabour: boolean) => {
+  const t = issueTotals(issue);
+  if (showLabour) return t.total == null ? "To price" : `£${t.total.toFixed(2)}`;
+  return t.parts ? `Parts £${t.parts.toFixed(2)}` : null;
+};
+
 // PDI-style inspection sheet — grouped sections, each item rated pass/advisory/fail
 export type ItemResult = 'pass' | 'advisory' | 'fail';
 
@@ -225,11 +242,12 @@ const money = (v: string | undefined) => {
   return Number.isFinite(n) && n >= 0 ? n : null;
 };
 
-/** Parts + labour is what the customer pays; a single price is used only when neither is filled in. */
+/** Parts + labour is what the customer pays; a single price is used only when neither is filled in.
+ *  Parts at £0 with no labour is "no parts needed", not a price: the issue still waits to be priced. */
 export function issueTotals(issue: Pick<IssueEntry, "partsCost" | "labourCost" | "estimatedCost">) {
   const parts = money(issue.partsCost);
   const labour = money(issue.labourCost);
-  const total = parts != null || labour != null ? (parts ?? 0) + (labour ?? 0) : money(issue.estimatedCost);
+  const total = (parts != null && parts > 0) || labour != null ? (parts ?? 0) + (labour ?? 0) : money(issue.estimatedCost);
   return { parts, labour, total };
 }
 

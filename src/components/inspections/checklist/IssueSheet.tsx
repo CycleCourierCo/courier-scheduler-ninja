@@ -5,20 +5,19 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { RepairPicker } from "@/components/inspections/RepairPicker";
 import { BikeCategoryPicker } from "@/components/inspections/BikeCategoryPicker";
 import { StockPartPicker } from "@/components/parts/StockPartPicker";
 import { SupplierPartSearch } from "@/components/parts/SupplierPartSearch";
-import { EMPTY_ISSUE, issueTotals, stockPartPatch, supplierPartPatch, type IssueEntry } from "@/lib/inspectionChecklist";
+import { EMPTY_ISSUE, issueTotals, needsParts, noPartsPatch, stockPartPatch, supplierPartPatch, type IssueEntry } from "@/lib/inspectionChecklist";
 import { MAX_ISSUE_PHOTOS, issuePhotoError } from "@/lib/issuePhotos";
 import { formatRepairMinutes } from "@/lib/repairTime";
 
 export type Severity = "advisory" | "fail";
-type PartsMode = "none" | "stock" | "order";
-
-const partsModeOf = (i: IssueEntry): PartsMode =>
-  i.inventoryItemId || i.partsInStock ? "stock" : i.supplierPart || i.partName || i.partSpec || i.partNumber ? "order" : "none";
+type PartsMode = "none" | "needed";
+const NEW_ISSUE: IssueEntry = { ...EMPTY_ISSUE, payer: "customer", partsCost: "0" };
 
 const gbp = (n: number | null) => `£${(n ?? 0).toFixed(2)}`;
 
@@ -52,6 +51,8 @@ interface Props {
   onSeverity?: (s: Severity) => void;
   /** Stock and supplier part pickers (workshop staff). */
   canPickParts: boolean;
+  /** Admins only: the labour price and the total it gives away. */
+  showLabour: boolean;
   /** Bike page, extra work after approval: who pays. Admins may bill the receiver. */
   payerChoice?: "customer-only" | "customer-or-receiver";
   saving?: boolean;
@@ -61,7 +62,7 @@ interface Props {
 }
 
 /** One issue found on a bike: the repair, what was found, photos, the part and the price. */
-export default function IssueSheet({ open, context, value, bikeType, onBikeType, severity, onSeverity, canPickParts, payerChoice, saving, onSave, onRemove, onClose }: Props) {
+export default function IssueSheet({ open, context, value, bikeType, onBikeType, severity, onSeverity, canPickParts, showLabour, payerChoice, saving, onSave, onRemove, onClose }: Props) {
   const [issue, setIssue] = useState<IssueEntry>({ ...EMPTY_ISSUE });
   const [parts, setParts] = useState<PartsMode>("none");
   const [problem, setProblem] = useState<string | null>(null);
@@ -70,9 +71,9 @@ export default function IssueSheet({ open, context, value, bikeType, onBikeType,
 
   useEffect(() => {
     if (!open) return;
-    const start = value ? { ...value } : { ...EMPTY_ISSUE, payer: "customer" as const };
-    setIssue(start);
-    setParts(partsModeOf(start));
+    const needed = !!value && needsParts(value);
+    setIssue(value ? { ...value, ...(needed ? {} : { partsCost: "0" }) } : { ...NEW_ISSUE });
+    setParts(needed ? "needed" : "none");
     setProblem(null);
     setFormKey((k) => k + 1);
   }, [open, value]);
@@ -83,10 +84,9 @@ export default function IssueSheet({ open, context, value, bikeType, onBikeType,
 
   const setPartsMode = (mode: PartsMode) => {
     setParts(mode);
-    if (mode === "none") patch({ partName: "", partSpec: "", partNumber: "", partsInStock: false, inventoryItemId: null, inventoryQty: 1, supplierPart: issue.supplierPart ? null : issue.supplierPart, partsCost: "" });
-    else if (mode === "stock") patch({ partsInStock: true, supplierPart: issue.supplierPart ? null : issue.supplierPart });
-    else patch({ partsInStock: false, inventoryItemId: null, inventoryQty: 1 });
+    patch(mode === "none" ? noPartsPatch(issue) : { partsCost: "" });
   };
+  const setInStock = (on: boolean) => patch(on ? { partsInStock: true } : { partsInStock: false, inventoryItemId: null, inventoryQty: 1 });
 
   const addPhotos = (files: FileList | null) => {
     const next = [...photos];
@@ -101,12 +101,13 @@ export default function IssueSheet({ open, context, value, bikeType, onBikeType,
 
   const save = (another: boolean) => {
     if (!issue.description.trim()) { setProblem("Describe what you found, or pick a repair."); return; }
+    if (parts === "needed" && !issue.partName.trim()) { setProblem("Search for the part or type its name. If none is needed, choose No parts needed."); return; }
     for (const [label, v] of [["Parts", issue.partsCost], ["Labour", issue.labourCost]] as const) {
       if (v.trim() && !(Number(v) >= 0)) { setProblem(`${label} must be a price, like 25.00.`); return; }
     }
     onSave({ ...issue, description: issue.description.trim() }, another);
     if (another) {
-      setIssue({ ...EMPTY_ISSUE, payer: "customer" });
+      setIssue({ ...NEW_ISSUE });
       setParts("none");
       setFormKey((k) => k + 1);
     }
@@ -140,7 +141,7 @@ export default function IssueSheet({ open, context, value, bikeType, onBikeType,
               </div>
             ) : (
               <>
-                <RepairPicker bikeType={bikeType} value={issue.repairId} buttonClassName="h-12"
+                <RepairPicker hidePrice={!showLabour} bikeType={bikeType} value={issue.repairId} buttonClassName="h-12"
                   onSelect={(sel) => patch({
                     repairId: sel.repair_id, repairName: sel.repair_name, repairMinutes: sel.labour_minutes,
                     labourCost: sel.labour_price_gbp.toFixed(2),
@@ -184,17 +185,13 @@ export default function IssueSheet({ open, context, value, bikeType, onBikeType,
           <div className="space-y-2">
             <Heading>Parts</Heading>
             <Segments label="Parts" value={parts} onChange={setPartsMode} options={[
-              { value: "none", label: "None" }, { value: "stock", label: "In stock" }, { value: "order", label: "Order" },
+              { value: "none", label: "No parts needed" }, { value: "needed", label: "Parts needed" },
             ]} />
-            {parts === "none" && <p className="text-sm text-muted-foreground">Order opens supplier search. The price is set halfway between trade and retail.</p>}
-            {parts !== "none" && (
-              <div className="space-y-2 rounded-xl border p-3">
-                {canPickParts && parts === "stock" && (
-                  <StockPartPicker idPrefix="issue-sheet" itemId={issue.inventoryItemId ?? null} qty={issue.inventoryQty ?? 1}
-                    onChange={(part, qty) => patch(stockPartPatch(part, qty))} />
-                )}
-                {canPickParts && parts === "order" && (
-                  <SupplierPartSearch idPrefix="issue-sheet" value={issue.supplierPart} onChange={(c) => patch(supplierPartPatch(c))} />
+            {parts === "needed" && (
+              <div className="space-y-3 rounded-xl border p-3">
+                {canPickParts && (
+                  <SupplierPartSearch neutral idPrefix="issue-sheet" value={issue.supplierPart}
+                    onChange={(c) => patch({ ...supplierPartPatch(c), ...(c ? { partsInStock: issue.partsInStock } : {}) })} />
                 )}
                 <div className="grid gap-2 sm:grid-cols-3">
                   <div className="sm:col-span-3">
@@ -210,29 +207,45 @@ export default function IssueSheet({ open, context, value, bikeType, onBikeType,
                     <Input id="issue-part-number" className="h-12" value={issue.partNumber} maxLength={200} onChange={(e) => patch({ partNumber: e.target.value })} />
                   </div>
                 </div>
+                <div className="flex min-h-12 items-center justify-between gap-3 rounded-lg bg-muted px-3 py-2">
+                  <Label htmlFor="issue-part-in-stock" className="flex-1 text-base">We have this part in stock</Label>
+                  <Switch id="issue-part-in-stock" checked={issue.partsInStock} onCheckedChange={setInStock} />
+                </div>
+                {canPickParts && issue.partsInStock && (
+                  <StockPartPicker idPrefix="issue-sheet" itemId={issue.inventoryItemId ?? null} qty={issue.inventoryQty ?? 1}
+                    onChange={(part, qty) => patch(stockPartPatch(part, qty))} />
+                )}
                 <p className="text-sm text-muted-foreground">
-                  {parts === "stock" ? "Marked as already in stock, so the bike won't wait for parts." : "The bike waits in Awaiting parts until this part is marked as arrived."}
+                  {issue.partsInStock ? "Marked as in stock, so the bike won't wait for parts." : "Not in stock: the bike waits in Awaiting parts until this part is marked as arrived."}
                 </p>
               </div>
             )}
           </div>
 
-          <div className="grid grid-cols-3 gap-2">
-            <div className="rounded-xl border p-2">
-              <Label htmlFor="issue-parts-cost" className="text-sm text-muted-foreground">Parts £</Label>
-              <Input id="issue-parts-cost" inputMode="decimal" className="h-11 border-0 p-0 text-lg font-semibold shadow-none focus-visible:ring-0" placeholder="0.00"
-                value={issue.partsCost} onChange={(e) => patch({ partsCost: e.target.value })} />
+          {(parts === "needed" || showLabour) && (
+            <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${(parts === "needed" ? 1 : 0) + (showLabour ? 2 : 0)}, minmax(0, 1fr))` }}>
+              {parts === "needed" && (
+                <div className="rounded-xl border p-2">
+                  <Label htmlFor="issue-parts-cost" className="text-sm text-muted-foreground">Parts £</Label>
+                  <Input id="issue-parts-cost" inputMode="decimal" className="h-11 border-0 p-0 text-lg font-semibold shadow-none focus-visible:ring-0" placeholder="0.00"
+                    value={issue.partsCost} onChange={(e) => patch({ partsCost: e.target.value })} />
+                </div>
+              )}
+              {showLabour && (
+                <>
+                  <div className="rounded-xl border p-2">
+                    <Label htmlFor="issue-labour-cost" className="text-sm text-muted-foreground">Labour £</Label>
+                    <Input id="issue-labour-cost" inputMode="decimal" className="h-11 border-0 p-0 text-lg font-semibold shadow-none focus-visible:ring-0" placeholder="0.00"
+                      value={issue.labourCost} onChange={(e) => patch({ labourCost: e.target.value })} />
+                  </div>
+                  <div className="rounded-xl bg-muted p-2">
+                    <p className="text-sm text-muted-foreground">Customer pays</p>
+                    <p className="flex h-11 items-center text-lg font-semibold tabular-nums" data-testid="issue-total">{totals.total == null ? "To price" : gbp(totals.total)}</p>
+                  </div>
+                </>
+              )}
             </div>
-            <div className="rounded-xl border p-2">
-              <Label htmlFor="issue-labour-cost" className="text-sm text-muted-foreground">Labour £</Label>
-              <Input id="issue-labour-cost" inputMode="decimal" className="h-11 border-0 p-0 text-lg font-semibold shadow-none focus-visible:ring-0" placeholder="0.00"
-                value={issue.labourCost} onChange={(e) => patch({ labourCost: e.target.value })} />
-            </div>
-            <div className="rounded-xl bg-muted p-2">
-              <p className="text-sm text-muted-foreground">Customer pays</p>
-              <p className="flex h-11 items-center text-lg font-semibold tabular-nums" data-testid="issue-total">{totals.total == null ? "To price" : gbp(totals.total)}</p>
-            </div>
-          </div>
+          )}
 
           {payerChoice === "customer-or-receiver" && (
             <div className="space-y-2">

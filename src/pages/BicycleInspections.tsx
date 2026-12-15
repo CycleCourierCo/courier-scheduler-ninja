@@ -124,7 +124,7 @@ import { getWorkshopOverdue, DEFAULT_OVERDUE_LIMITS, STAGE_LABELS, type OverdueL
 
 
 import {
-  EMPTY_ISSUE, canMarkRepaired, directStep, emptyChecklist, pdiNotes, reportedIssues, stockPartPatch, supplierPartPatch,
+  EMPTY_ISSUE, canMarkRepaired, directStep, issueTotals, emptyChecklist, pdiNotes, reportedIssues, stockPartPatch, supplierPartPatch,
   type ChecklistState, type IssueEntry,
 } from "@/lib/inspectionChecklist";
 import { deleteChecklistDraft, getChecklistDraft, listChecklistDrafts, saveChecklistDraft } from "@/services/checklistDraftService";
@@ -410,12 +410,7 @@ const BicycleInspections = () => {
       for (const issue of issues) {
         if (issue.description.trim()) {
          try {
-          const parts = issue.partsCost.trim() ? parseFloat(issue.partsCost) : null;
-          const labour = issue.labourCost.trim() ? parseFloat(issue.labourCost) : null;
-          const fallback = issue.estimatedCost.trim() ? parseFloat(issue.estimatedCost) : null;
-          const estimated = parts != null || labour != null
-            ? (parts ?? 0) + (labour ?? 0)
-            : fallback;
+          const { parts, labour, total: estimated } = issueTotals(issue);
           const result = await addInspectionIssue(
             orderId,
             issue.description,
@@ -582,12 +577,7 @@ const BicycleInspections = () => {
   const addIssueAtPricingMutation = useMutation({
     mutationFn: async ({ inspectionId, orderId, draft, postApproval }: { inspectionId: string; orderId: string | null; draft: typeof newIssueDraft; postApproval?: boolean }) => {
       if (!user?.id) throw new Error("User not authenticated");
-      const parts = draft.partsCost.trim() ? parseFloat(draft.partsCost) : null;
-      const labour = draft.labourCost.trim() ? parseFloat(draft.labourCost) : null;
-      const fallback = draft.cost.trim() ? parseFloat(draft.cost) : null;
-      const estimated = parts != null || labour != null
-        ? (parts ?? 0) + (labour ?? 0)
-        : fallback;
+      const { parts, labour, total: estimated } = issueTotals({ ...draft, estimatedCost: draft.cost });
       const billsReceiver = !!postApproval && draft.payer === "receiver";
       const issue = await addIssueToExistingInspection(
         inspectionId,
@@ -2347,7 +2337,7 @@ const BicycleInspections = () => {
                         <div className="mt-1 text-xs text-muted-foreground space-y-0.5">
                           {issue.part_name && <p>Part: <span className="font-medium text-foreground">{issue.part_name}</span></p>}
                           {(issue as any).inventory_item_id && <p>{(issue as any).inventory_state === 'consumed' ? 'Taken from stock' : (issue as any).inventory_state === 'reserved' ? 'From stock — held for this bike' : 'From stock — not held'}</p>}
-                          <IssueSupplierNote issueId={issue.id} issueIds={orderIssues.map((i: InspectionIssue) => i.id)} />
+                          <IssueSupplierNote inStock={!!(issue as any).parts_in_stock} issueId={issue.id} issueIds={orderIssues.map((i: InspectionIssue) => i.id)} />
                           {issue.part_spec && <p>Spec: <span className="font-medium text-foreground">{issue.part_spec}</span></p>}
                           {issue.part_number && <p>Part #: <span className="font-medium text-foreground">{issue.part_number}</span></p>}
                         </div>
@@ -2537,7 +2527,7 @@ const BicycleInspections = () => {
                     <div className="mt-3 space-y-2 p-3 rounded-md border bg-background min-w-0 overflow-hidden">
                       <div>
                         <Label className="text-xs">Repair (from catalogue)</Label>
-                        <RepairPicker
+                        <RepairPicker hidePrice={!isAdmin}
                           bikeType={inspection?.bike_type ?? null}
                           value={editIssueDraft.repairId}
                           onSelect={(sel) => {
@@ -2572,6 +2562,7 @@ const BicycleInspections = () => {
                             className="text-sm"
                           />
                         </div>
+                        {isAdmin && (
                         <div className="min-w-0">
                           <Label className="text-xs">Labour (£)</Label>
                           <Input
@@ -2583,6 +2574,7 @@ const BicycleInspections = () => {
                             className="text-sm"
                           />
                         </div>
+                        )}
                       </div>
                       {(issue as any).inventory_state !== 'consumed' && (
                         <StockPartPicker idPrefix={`edit-${issue.id}`} itemId={editIssueDraft.inventoryItemId ?? null} qty={editIssueDraft.inventoryQty ?? 1}
@@ -2996,7 +2988,7 @@ const BicycleInspections = () => {
 
                   <div>
                     <Label className="text-xs">Repair (from catalogue)</Label>
-                    <RepairPicker
+                    <RepairPicker hidePrice={!isAdmin}
                       bikeType={inspection?.bike_type ?? null}
                       value={newIssueDraft.repairId}
                       onSelect={(sel) => {
@@ -3030,6 +3022,7 @@ const BicycleInspections = () => {
                         className="text-sm"
                       />
                     </div>
+                    {isAdmin && (
                     <div className="min-w-0">
                       <Label className="text-xs">Labour (£)</Label>
                       <Input
@@ -3041,6 +3034,7 @@ const BicycleInspections = () => {
                         className="text-sm"
                       />
                     </div>
+                    )}
                   </div>
 
                   <StockPartPicker idPrefix="new-issue" itemId={newIssueDraft.inventoryItemId ?? null} qty={newIssueDraft.inventoryQty ?? 1}
@@ -3894,6 +3888,7 @@ const BicycleInspections = () => {
               initial={checklist.initial}
               resumed={checklist.resumed}
               canPickParts={canManageInspections}
+              showLabour={isAdmin}
               submitting={submitChecklistMutation.isPending}
               savingDraft={saveChecklistDraftMutation.isPending}
               onClose={() => setChecklist(null)}
@@ -3910,6 +3905,7 @@ const BicycleInspections = () => {
           value={null}
           bikeType={recordIssue?.bikeType ?? null}
           canPickParts={canManageInspections}
+          showLabour={isAdmin}
           payerChoice={recordIssue?.postApproval ? (isAdmin ? "customer-or-receiver" : "customer-only") : undefined}
           saving={addIssueAtPricingMutation.isPending}
           onClose={() => setRecordIssue(null)}

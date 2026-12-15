@@ -8,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { BikeCategoryPicker } from "@/components/inspections/BikeCategoryPicker";
 import {
-  checklistProgress, dropElectricAnswers, identityAnswered, issueTotals, issuesSummary, passTheRest, sectionProgress,
+  checklistProgress, dropElectricAnswers, identityAnswered, issuePriceLabel, issuesSummary, passTheRest, sectionProgress,
   sectionShort, sectionsFor, type BookedBike, type ChecklistState, type IssueEntry, type ItemResult,
 } from "@/lib/inspectionChecklist";
 import { formatRepairMinutes } from "@/lib/repairTime";
@@ -24,6 +24,8 @@ interface Props {
   /** Set when this checklist was picked up from a saved one. */
   resumed?: { savedAt: string; savedBy: string | null } | null;
   canPickParts: boolean;
+  /** Admins only: labour prices and totals. */
+  showLabour: boolean;
   submitting: boolean;
   savingDraft: boolean;
   onClose: () => void;
@@ -40,7 +42,7 @@ const RESULT_BUTTONS: { value: ItemResult; label: string; on: string; glyph: Rea
 const gbp = (n: number) => `£${Number.isInteger(n) ? n : n.toFixed(2)}`;
 
 /** The inspection, one section at a time: identity, each checklist section, then a review before it is submitted. */
-export default function ChecklistFlow({ open, bikeLabel, bay, booked, initial, resumed, canPickParts, submitting, savingDraft, onClose, onSaveDraft, onSubmit }: Props) {
+export default function ChecklistFlow({ open, bikeLabel, bay, booked, initial, resumed, canPickParts, showLabour, submitting, savingDraft, onClose, onSaveDraft, onSubmit }: Props) {
   const [state, setState] = useState<ChecklistState>(initial);
   const [step, setStep] = useState<string>("identity");
   const [dirty, setDirty] = useState(false);
@@ -121,7 +123,7 @@ export default function ChecklistFlow({ open, bikeLabel, bay, booked, initial, r
         <div className="space-y-3 border-b bg-card px-4 py-3">
           <div className="flex items-baseline justify-between gap-2 text-sm">
             <p><strong>{progress.done} of {progress.total}</strong> <span className="text-muted-foreground">checked</span></p>
-            <p className="text-muted-foreground">{summary.count === 0 ? "No issues" : `${summary.count} issue${summary.count === 1 ? "" : "s"} · ${gbp(summary.total)}`}</p>
+            <p className="text-muted-foreground">{summary.count === 0 ? "No issues" : `${summary.count} issue${summary.count === 1 ? "" : "s"}${showLabour ? ` · ${gbp(summary.total)}` : ""}`}</p>
           </div>
           <div className="h-2 overflow-hidden rounded-full bg-muted" role="progressbar" aria-label="Items checked" aria-valuemin={0} aria-valuemax={progress.total} aria-valuenow={progress.done}>
             <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${progress.total ? (progress.done / progress.total) * 100 : 0}%` }} />
@@ -228,13 +230,12 @@ export default function ChecklistFlow({ open, bikeLabel, bay, booked, initial, r
                           </div>
                         </div>
                         {issues.map((issue, index) => {
-                          const t = issueTotals(issue);
                           return (
                             <div key={index} className={cn("flex items-center gap-2 rounded-xl border p-3", result === "fail" ? "border-destructive/40 bg-destructive/5" : "border-status-waiting/50 bg-status-waiting/10")}>
                               <div className="min-w-0 flex-1">
                                 <p className="break-words font-semibold">{issue.description}</p>
                                 <p className="text-sm text-muted-foreground">
-                                  {[t.total == null ? "To price" : `£${t.total.toFixed(2)}`, issue.repairMinutes != null ? formatRepairMinutes(issue.repairMinutes) : null,
+                                  {[issuePriceLabel(issue, showLabour), issue.repairMinutes != null ? formatRepairMinutes(issue.repairMinutes) : null,
                                     issue.photos?.length ? `${issue.photos.length} photo${issue.photos.length === 1 ? "" : "s"}` : null,
                                     !issue.repairId ? "no repair picked" : null].filter(Boolean).join(" · ")}
                                 </p>
@@ -280,17 +281,16 @@ export default function ChecklistFlow({ open, bikeLabel, bay, booked, initial, r
                 <p role="alert" className="text-sm font-medium text-destructive">Choose the bike category on the Identity step before reporting issues.</p>
               )}
               <div>
-                <p className="font-medium">{summary.count === 0 ? "No issues found" : `${summary.count} issue${summary.count === 1 ? "" : "s"} to report · ${gbp(summary.total)}`}</p>
+                <p className="font-medium">{summary.count === 0 ? "No issues found" : `${summary.count} issue${summary.count === 1 ? "" : "s"} to report${showLabour ? ` · ${gbp(summary.total)}` : ""}`}</p>
                 <ul className="mt-2 space-y-2">
                   {sections.flatMap((s) => s.items).flatMap((item) => (state.issues[item.id] ?? []).filter((i) => i.description.trim()).map((issue, index) => {
-                    const t = issueTotals(issue);
                     return (
                       <li key={`${item.id}-${index}`} className="flex items-start justify-between gap-3 rounded-lg border p-3">
                         <div className="min-w-0">
                           <p className="break-words font-medium">{issue.description}</p>
                           <p className="text-sm text-muted-foreground">{item.label} · {state.results[item.id] === "fail" ? "Fail" : "Advisory"}</p>
                         </div>
-                        <p className="shrink-0 tabular-nums">{t.total == null ? "To price" : `£${t.total.toFixed(2)}`}</p>
+                        <p className="shrink-0 tabular-nums">{issuePriceLabel(issue, showLabour)}</p>
                       </li>
                     );
                   }))}
@@ -333,6 +333,7 @@ export default function ChecklistFlow({ open, bikeLabel, bay, booked, initial, r
           severity={sheetSeverity}
           onSeverity={(s) => sheet && update((p) => ({ ...p, results: { ...p.results, [sheet.itemId]: s } }))}
           canPickParts={canPickParts}
+          showLabour={showLabour}
           onSave={saveIssue}
           onRemove={sheet && sheet.index != null ? () => {
             const { itemId, index } = sheet;
