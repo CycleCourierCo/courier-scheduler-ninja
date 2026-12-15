@@ -13,6 +13,7 @@ export type StatusKey =
   | "awaiting-repair"
   | "inspected-serviced"
   | "repairs-declined"
+  | "ready-to-invoice"
   | "invoiced";
 
 /** What the list is showing: one status, the overdue flag, or every match (search / My bench). */
@@ -30,6 +31,7 @@ export const STATUS_LABELS: Record<StatusKey, string> = {
   "awaiting-repair": "Awaiting repair",
   "inspected-serviced": "Inspected & serviced",
   "repairs-declined": "Repairs declined",
+  "ready-to-invoice": "Ready to invoice",
   invoiced: "Invoiced",
 };
 
@@ -38,7 +40,7 @@ export const STAGES: { key: StageKey; label: string; statuses: StatusKey[] }[] =
   { key: "quote", label: "Quote", statuses: ["pricing", "issues", "pending-receiver"] },
   { key: "workshop", label: "Workshop", statuses: ["awaiting-parts", "awaiting-repair"] },
   { key: "done", label: "Done", statuses: ["inspected-serviced", "repairs-declined"] },
-  { key: "billing", label: "Billing", statuses: ["invoiced"] },
+  { key: "billing", label: "Billing", statuses: ["ready-to-invoice", "invoiced"] },
 ];
 
 export const STATUS_ORDER: StatusKey[] = STAGES.flatMap((s) => s.statuses);
@@ -56,7 +58,7 @@ export const isListScope = (v: string | null | undefined): v is ListScope =>
   v === "overdue" || v === "all" || isStatusKey(v);
 
 /** Statuses where a count means somebody in the workshop has something to do. */
-const ACTION_STATUSES: StatusKey[] = ["collected", "pricing", "issues", "awaiting-parts", "awaiting-repair", "repairs-declined"];
+const ACTION_STATUSES: StatusKey[] = ["collected", "pricing", "issues", "awaiting-parts", "awaiting-repair", "repairs-declined", "ready-to-invoice"];
 export const needsAction = (status: StatusKey) => ACTION_STATUSES.includes(status);
 
 /** "start" opens the inspection checklist; "open" opens the bike, where that step is done. */
@@ -80,6 +82,8 @@ export function nextAction(status: StatusKey, bike?: { issues?: { status?: strin
       return { label: left === 1 ? "Mark last repair done" : "Mark repaired", kind: "open" };
     }
     case "inspected-serviced":
+      return { label: "Open bike", kind: "open" };
+    case "ready-to-invoice":
       return { label: "Create invoice", kind: "open" };
     case "repairs-declined":
       return { label: "Offer to receiver", kind: "open" };
@@ -149,6 +153,8 @@ export function boardMove(from: StatusKey, to: StatusKey): { ok: true; action: "
       return from === "awaiting-parts"
         ? { ok: false, reason: "Mark the parts as arrived on the bike and it moves to Awaiting repair." }
         : { ok: false, reason: "A bike moves on when the customer answers the quote. Open it to send or chase the approval." };
+    case "ready-to-invoice":
+      return { ok: false, reason: "A bike is ready to invoice once its approved work is finished." };
     default:
       return { ok: false, reason: "A bike is finished when its last approved repair is marked done." };
   }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  STAGES, STATUS_ORDER, stageOf, nextAction, collectedAge, matchesQuickView, boardMove,
+  STAGES, STATUS_ORDER, stageOf, nextAction, needsAction, collectedAge, matchesQuickView, boardMove,
   bayLabel, inspectionsCsv, filtersFromParams, filtersToParams,
 } from "./inspectionStages";
 
@@ -13,6 +13,12 @@ describe("stage model", () => {
     expect(stageOf("awaiting-repair")).toBe("workshop");
     expect(stageOf("repairs-declined")).toBe("done");
     expect(stageOf("invoiced")).toBe("billing");
+  });
+  it("lists Ready to invoice in Billing, before the invoiced archive, as work to do", () => {
+    expect(STAGES[4].statuses).toEqual(["ready-to-invoice", "invoiced"]);
+    expect(needsAction("ready-to-invoice")).toBe(true);
+    expect(nextAction("ready-to-invoice").label).toBe("Create invoice");
+    expect(boardMove("awaiting-repair", "ready-to-invoice").ok).toBe(false);
   });
 });
 

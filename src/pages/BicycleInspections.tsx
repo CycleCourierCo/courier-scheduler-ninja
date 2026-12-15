@@ -2,7 +2,7 @@ import React, { useState, useMemo, useEffect } from "react";
 import { isInspectionOrderCollected, getInspectionCollectedAt } from "@/lib/inspectionCollection";
 import { getPublicAppUrl } from "@/lib/publicAppUrl";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useLocation, useMatch, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { toast } from "sonner";
 import { notify } from "@/lib/notify";
@@ -132,6 +132,12 @@ import { uploadIssuePhoto } from "@/services/issuePhotoService";
 import ChecklistFlow from "@/components/inspections/checklist/ChecklistFlow";
 import IssueSheet from "@/components/inspections/checklist/IssueSheet";
 import BikeRecord from "@/components/inspections/record/BikeRecord";
+import InvoicePage from "@/components/inspections/record/InvoicePage";
+import InvoiceList from "@/components/inspections/record/InvoiceList";
+import CustomerInspections from "@/components/inspections/customer/CustomerInspections";
+import CustomerBike from "@/components/inspections/customer/CustomerBike";
+import { readyToInvoice, settledReason } from "@/lib/inspectionInvoice";
+import { CUSTOMER_STEPS, type CustomerStep } from "@/lib/customerInspections";
 import { CardListSkeleton } from "@/components/ui/table-states";
 
 /** Record the supplier part against a saved issue. The issue is already saved, so a failure here only warns. */
@@ -281,7 +287,11 @@ const BicycleInspections = () => {
   // "Add issue" on the bike page
   const [recordIssue, setRecordIssue] = useState<{ inspectionId: string; orderId: string | null; bikeType: string | null; postApproval: boolean; label: string } | null>(null);
   const [recordDetailsOpen, setRecordDetailsOpen] = useState<boolean | null>(null);
-  const { id: recordId } = useParams();
+  const { id: routeId } = useParams();
+  // /bicycle-inspections/invoices is the invoice list; /:id/invoice is one bike's invoice.
+  const invoiceListOpen = routeId === "invoices";
+  const recordId = invoiceListOpen ? undefined : routeId;
+  const invoiceOpen = !!useMatch("/bicycle-inspections/:id/invoice");
   const location = useLocation();
   useEffect(() => { setRecordDetailsOpen(new URLSearchParams(window.location.search).get("do") ? true : null); }, [recordId]);
   const [newWorkshopOpen, setNewWorkshopOpen] = useState(false);
@@ -1463,51 +1473,7 @@ const BicycleInspections = () => {
 
   // Billing settlement: invoiced, manually skipped, or nothing to invoice
   // (released inspection with no issues, or all repairs declined).
-  const getSettledReason = (
-    i: any
-  ):
-    | "invoiced"
-    | "skipped"
-    | "no_issues"
-    | "declined"
-    | "zero_value"
-    | "receiver_billed"
-    | null => {
-    const inspection = i.inspection;
-    if (inspection?.invoice_number) return "invoiced";
-    if (inspection?.invoice_skipped_at) return "skipped";
-    // Only inspection-only jobs where the customer added a service still need invoicing;
-    // inspection-and-service jobs were all backfilled as accepted and follow the normal rules.
-    if (
-      inspection?.inspection_type === 'inspection_only' &&
-      inspection?.service_decision === 'accepted'
-    ) return null;
-    const released =
-      inspection?.status === "inspected" ||
-      inspection?.status === "repaired" ||
-      inspection?.status === "ship_as_is";
-    if (!released) return null;
-    const issues = i.issues || [];
-    if (issues.length === 0) return "no_issues";
-    const notDeclined = issues.filter(
-      (iss: any) => iss.status !== "declined" && iss.status !== "cancelled"
-    );
-    if (notDeclined.length === 0) return "declined";
-    // Receiver-billed work is invoiced to the receiver, not the booking customer
-    const billable = notDeclined.filter((iss: any) => iss.billing_party !== "receiver");
-    if (billable.length === 0) return "receiver_billed";
-    if (i.repairs_declined_at) return "declined";
-    const total = billable.reduce((sum: number, iss: any) => {
-      const parts = Number(iss.parts_cost ?? 0) || 0;
-      const labour = Number(iss.labour_cost ?? 0) || 0;
-      const split = parts + labour;
-      const value = split > 0 ? split : Number(iss.estimated_cost ?? 0) || 0;
-      return sum + value;
-    }, 0);
-    if (Math.round(total * 100) === 0) return "zero_value";
-    return null;
-  };
-
+  const getSettledReason = settledReason;
 
   const isBillingSettled = (i: any) => getSettledReason(i) !== null;
 
@@ -3605,8 +3571,10 @@ const BicycleInspections = () => {
     "pending-receiver": b.pendingReceiver,
     "awaiting-parts": b.awaitingParts,
     "awaiting-repair": b.awaitingRepair,
-    "inspected-serviced": b.inspectedAndServiced,
+    // Finished, unsettled bikes: those that can be invoiced now are "Ready to invoice"; together they equal the old tab.
+    "inspected-serviced": b.inspectedAndServiced.filter((i) => !readyToInvoice(i)),
     "repairs-declined": b.repairsDeclined,
+    "ready-to-invoice": b.inspectedAndServiced.filter(readyToInvoice),
     invoiced: b.invoicedList,
   });
   /** A bike's main status, whatever filters the list has on: the first status list it sits in, in workflow order. */
@@ -3624,6 +3592,7 @@ const BicycleInspections = () => {
     (status === "awaiting" || status === "collected") && hasChecklistDraft(bike) ? "Continue inspection" : nextAction(status, bike).label;
   /** Runs a bike's next step when it has one clear target; false means the bike has to be opened for it. */
   const runStep = (bike: any, status: StatusKey): boolean => {
+    if (status === "ready-to-invoice") { navigate(invoicePath(bike)); return true; }
     const step = directStep(status, bike);
     if (step.kind === "start") void handleOpenInspectionChecklist(bike.id);
     else if (step.kind === "repair") markRepairedMutation.mutate(step.issueId);
@@ -3633,6 +3602,7 @@ const BicycleInspections = () => {
     return true;
   };
   const listSearch = (() => { const q = new URLSearchParams(location.search); q.delete("do"); q.delete("bike"); const t = q.toString(); return t ? `?${t}` : ""; })();
+  const invoicePath = (bike: any) => `/bicycle-inspections/${bike.id}/invoice${listSearch}`;
   const openRecord = (bike: any, focusControls = false) =>
     navigate(`/bicycle-inspections/${bike.id}${focusControls ? `${listSearch ? `${listSearch}&` : "?"}do=1` : listSearch}`);
   const canAddIssueTo = (bike: any) => {
@@ -3696,6 +3666,7 @@ const BicycleInspections = () => {
         onViewOrder={bike.workshop_only ? undefined : () => window.open(`/orders/${bike.id}`, "_blank", "noopener")}
         onReport={inspection?.id && inspection.status !== "pending" ? () => reportMutation.mutate(inspection.id) : undefined}
         reportBusy={reportMutation.isPending}
+        onInvoice={["inspected-serviced", "ready-to-invoice", "invoiced"].includes(status) ? () => navigate(invoicePath(bike)) : undefined}
         inspectaBike={{
           linked: !!inspection?.external_inspection_id,
           reportUrl: inspection?.external_report_url ? toPublicFileUrl(inspection.external_report_url) : null,
@@ -3738,10 +3709,99 @@ const BicycleInspections = () => {
     );
   };
 
+  const allBuckets = useMemo(() => bucketInspections(inspections as any[]), [inspections]);
+  const readyList = useMemo(() => allBuckets.inspectedAndServiced.filter(readyToInvoice), [allBuckets]);
+  const invoicedOnly = useMemo(() => allBuckets.invoicedList.filter((i) => !!i.inspection?.invoice_number), [allBuckets]);
+  const renderInvoice = () => {
+    if (isLoading) return <CardListSkeleton rows={3} label="Loading invoice" />;
+    if (!recordBike) return renderRecord();
+    return (
+      <InvoicePage
+        bike={recordBike}
+        backTo={`/bicycle-inspections/${recordBike.id}${listSearch}`}
+        isAdmin={isAdmin}
+        onCreate={() => createInvoiceMutation.mutate({ inspectionId: recordBike.inspection.id })}
+        creating={createInvoiceMutation.isPending}
+        onSkip={() => setSkipInvoiceDialog({ open: true, inspectionId: recordBike.inspection.id, reason: "" })}
+        onClearSkip={() => clearSkipMutation.mutate(recordBike.inspection.id)}
+        clearing={clearSkipMutation.isPending}
+      />
+    );
+  };
+  const renderInvoiceList = () => isLoading ? <CardListSkeleton rows={5} label="Loading invoices" /> : (
+    <InvoiceList
+      ready={readyList}
+      invoiced={invoicedOnly}
+      tab={searchParams.get("show") === "invoiced" ? "invoiced" : "ready"}
+      onTab={(tab) => setSearchParams((prev) => { const next = new URLSearchParams(prev); if (tab === "invoiced") next.set("show", tab); else next.delete("show"); next.delete("n"); return next; }, { replace: true })}
+      search={searchQuery}
+      onSearch={(q) => setSearchParams((prev) => { const next = new URLSearchParams(prev); if (q) next.set("q", q); else next.delete("q"); next.delete("n"); return next; }, { replace: true })}
+      shown={Math.max(50, Number(searchParams.get("n")) || 50)}
+      onShown={(n) => patchParam("n", String(n))}
+      backTo="/bicycle-inspections"
+      invoiceTo={(bike) => `/bicycle-inspections/${bike.id}/invoice`}
+    />
+  );
+
+  // Customers: their own bikes, in plain steps.
+  const customerStepParam = searchParams.get("cs");
+  const customerStepFilter: CustomerStep | "all" = CUSTOMER_STEPS.some((st) => st.key === customerStepParam) ? (customerStepParam as CustomerStep) : "all";
+  const customerBike = !canManageInspections && recordId ? (inspections as any[]).find((o) => o.id === recordId) ?? null : null;
+  const renderCustomer = () => {
+    if (!recordId) {
+      return (
+        <CustomerInspections
+          bikes={inspections as any[]}
+          loading={isLoading}
+          isCollected={isInspectionOrderCollected}
+          search={searchQuery}
+          onSearch={setSearchQuery}
+          step={customerStepFilter}
+          onStep={(st) => patchParam("cs", st === "all" ? null : st)}
+          onOpen={(bike) => navigate(`/bicycle-inspections/${bike.id}${listSearch}`)}
+        />
+      );
+    }
+    if (isLoading) return <CardListSkeleton rows={4} label="Loading bike" />;
+    if (!customerBike) {
+      return (
+        <div className="space-y-3 py-10 text-center">
+          <p className="text-lg font-semibold">This bike isn't in your inspections.</p>
+          <p className="text-muted-foreground">It may have been cancelled, or the link is wrong.</p>
+          <Button variant="outline" className="min-h-11" onClick={() => navigate(`/bicycle-inspections${listSearch}`)}>Back to my inspections</Button>
+        </div>
+      );
+    }
+    const bike = customerBike;
+    const insp = bike.inspection;
+    const isOwner = bike.user_id === user?.id;
+    const reportUrl = isOwner && insp?.report_url && insp?.released_to_customer_at && Date.parse(insp.created_at || "") >= REPORT_CUTOFF_MS
+      ? toPublicFileUrl(insp.report_url) : null;
+    const pending = (bike.issues || []).some((i: InspectionIssue) => i.status === "pending");
+    const busyIssueId = acceptIssueMutation.isPending ? (acceptIssueMutation.variables as string)
+      : declineIssueMutation.isPending ? declineIssueMutation.variables?.issueId ?? null : null;
+    return (
+      <CustomerBike
+        bike={bike}
+        backTo={`/bicycle-inspections${listSearch}`}
+        collected={isInspectionOrderCollected(bike)}
+        canAnswer={isOwner}
+        onAccept={(issueId) => acceptIssueMutation.mutate(issueId)}
+        onDecline={(issueId, reason) => declineIssueMutation.mutate({ issueId, reason })}
+        busyIssueId={busyIssueId}
+        onReturnToSeller={isOwner && pending && bike.status !== "cancelled" && !bike.returned_to_seller_at ? () => returnToSellerMutation.mutate(bike.id) : undefined}
+        returning={returnToSellerMutation.isPending}
+        reportUrl={reportUrl}
+        orderTo={`/customer-orders/${bike.id}`}
+      />
+    );
+  };
+  const staffSubPage = canManageInspections && (!!recordId || invoiceListOpen);
+
   return (
     <Layout>
       <div className="container py-4 sm:py-6 overflow-x-hidden">
-        {!(recordId && canManageInspections) && <DashboardHeader>
+        {!staffSubPage && !(recordId && !canManageInspections) && <DashboardHeader>
           <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div>
               <h1 className="text-2xl sm:text-3xl font-bold tracking-tight flex items-center gap-2">
@@ -3754,6 +3814,12 @@ const BicycleInspections = () => {
                   : "View inspection status for your bikes"}
               </p>
             </div>
+            {canManageInspections && (
+              <Button variant="outline" className="min-h-11" onClick={() => navigate("/bicycle-inspections/invoices")}>
+                <FileText className="mr-2 h-4 w-4" />Invoices
+                {readyList.length > 0 && <Badge variant="warning" className="ml-2">{readyList.length} ready</Badge>}
+              </Button>
+            )}
           </div>
         </DashboardHeader>}
 
@@ -3767,7 +3833,7 @@ const BicycleInspections = () => {
           />
         )}
 
-        {canManageInspections && recordId ? renderRecord() : canManageInspections ? (
+        {canManageInspections && invoiceListOpen ? renderInvoiceList() : canManageInspections && recordId ? (invoiceOpen ? renderInvoice() : renderRecord()) : canManageInspections ? (
           <InspectionWorkspace
             buckets={toStatusBuckets({ awaitingInspection, collected, awaitingPricing, withIssues, repairsDeclined, pendingReceiver, awaitingParts, awaitingRepair, inspectedAndServiced, invoicedList })}
             overdue={overdueList}
@@ -3812,297 +3878,7 @@ const BicycleInspections = () => {
               </div>
             ) : undefined}
           />
-        ) : isLoading ? (
-          <div className="flex items-center justify-center h-64">
-            <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-          </div>
-        ) : inspections.length === 0 ? (
-          <Card>
-            <CardContent className="flex flex-col items-center justify-center py-12">
-              <Wrench className="h-12 w-12 text-muted-foreground mb-4" />
-              <p className="text-lg font-medium text-muted-foreground">
-                No bikes requiring inspection
-              </p>
-            </CardContent>
-          </Card>
-        ) : (
-          <Tabs defaultValue="awaiting" className="space-y-4 min-w-0">
-            <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
-              <div className="relative w-full min-w-0 sm:flex-1 sm:max-w-md">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input
-                  placeholder="Search by tracking #, order #, bike or name..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="pl-9"
-                />
-              </div>
-              {canManageInspections && (
-                <div className="flex min-w-0 w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
-                  <ArrowUpDown className="h-4 w-4 text-muted-foreground" />
-                  <Label htmlFor="sort-inspections" className="text-sm text-muted-foreground">
-                    Sort by:
-                  </Label>
-                  <Select value={sortBy} onValueChange={(v) => setSortBy(v as typeof sortBy)}>
-                    <SelectTrigger id="sort-inspections" className="w-full min-w-0 sm:w-[220px]">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="oldest_collected">Oldest collected first</SelectItem>
-                      <SelectItem value="newest_collected">Newest collected first</SelectItem>
-                      <SelectItem value="tracking_asc">Tracking # A→Z</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              )}
-            </div>
-            {canManageInspections && (
-              <InspectionFilters
-                filters={filters}
-                onChange={setFilters}
-                options={filterOptions}
-                showBilling={isAdmin}
-              />
-            )}
-            {canManageInspections && (repairTimes.isError || workshopSettings.isError) && (
-              <div role="alert" className="flex flex-wrap items-center gap-2 py-2 text-sm">
-                Repair times didn’t load.
-                <Button variant="outline" size="sm" onClick={() => { void repairTimes.refetch(); void workshopSettings.refetch(); }}>Retry</Button>
-              </div>
-            )}
-            <div className="w-full">
-            <TabsList className="grid h-auto w-full min-w-0 grid-cols-1 items-stretch gap-1 p-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" aria-label="Inspection stages">
-              {canManageInspections && (
-                <TabsTrigger value="overdue" className="flex min-h-12 w-full min-w-0 flex-wrap content-start items-center justify-start gap-x-2 gap-y-1 whitespace-normal px-3 py-3 text-left sm:min-h-20 data-[state=inactive]:hover:bg-muted">
-                  Overdue
-                  {overdueList.length > 0 && <Badge variant="destructive" className="ml-1">{overdueList.length}</Badge>}
-                  {renderStageTime(overdueList, true)}
-                </TabsTrigger>
-              )}
-              <TabsTrigger value="awaiting" className="flex min-h-12 w-full min-w-0 flex-wrap content-start items-center justify-start gap-x-2 gap-y-1 whitespace-normal px-3 py-3 text-left sm:min-h-20 data-[state=inactive]:hover:bg-muted">
-                Awaiting
-                {awaitingInspection.length > 0 && (
-                  <Badge variant="secondary" className="ml-1">
-                    {awaitingInspection.length}
-                  </Badge>
-                )}
-                {renderStageTime(awaitingInspection, true)}
-                </TabsTrigger>
-              <TabsTrigger value="collected" className="flex min-h-12 w-full min-w-0 flex-wrap content-start items-center justify-start gap-x-2 gap-y-1 whitespace-normal px-3 py-3 text-left sm:min-h-20 data-[state=inactive]:hover:bg-muted">
-                Collected
-                {collected.length > 0 && (
-                  <Badge variant="secondary" className="ml-1">
-                    {collected.length}
-                  </Badge>
-                )}
-                {renderStageTime(collected, true)}
-                </TabsTrigger>
-              {canManageInspections && (
-                <TabsTrigger value="pricing" className="flex min-h-12 w-full min-w-0 flex-wrap content-start items-center justify-start gap-x-2 gap-y-1 whitespace-normal px-3 py-3 text-left sm:min-h-20 data-[state=inactive]:hover:bg-muted">
-                  Pricing
-                  {awaitingPricing.length > 0 && (
-                    <Badge variant="warning" className="ml-1">{awaitingPricing.length}</Badge>
-                  )}
-                  {renderStageTime(awaitingPricing, true)}
-                </TabsTrigger>
-              )}
-              <TabsTrigger value="issues" className="flex min-h-12 w-full min-w-0 flex-wrap content-start items-center justify-start gap-x-2 gap-y-1 whitespace-normal px-3 py-3 text-left sm:min-h-20 data-[state=inactive]:hover:bg-muted">
-                Issues
-                {withIssues.length > 0 && (
-                  <Badge variant="destructive" className="ml-1">
-                    {withIssues.length}
-                  </Badge>
-                )}
-                {renderStageTime(withIssues, true)}
-                </TabsTrigger>
-              {canManageInspections && (
-                <TabsTrigger value="repairs-declined" className="flex min-h-12 w-full min-w-0 flex-wrap content-start items-center justify-start gap-x-2 gap-y-1 whitespace-normal px-3 py-3 text-left sm:min-h-20 data-[state=inactive]:hover:bg-muted">
-                  Repairs Declined
-                  {repairsDeclined.length > 0 && (
-                    <Badge variant="destructive" className="ml-1">{repairsDeclined.length}</Badge>
-                  )}
-                  {renderStageTime(repairsDeclined, true)}
-                </TabsTrigger>
-              )}
-              {canManageInspections && (
-                <TabsTrigger value="pending-receiver" className="flex min-h-12 w-full min-w-0 flex-wrap content-start items-center justify-start gap-x-2 gap-y-1 whitespace-normal px-3 py-3 text-left sm:min-h-20 data-[state=inactive]:hover:bg-muted">
-                  Pending Receiver
-                  {pendingReceiver.length > 0 && (
-                    <Badge variant="warning" className="ml-1">{pendingReceiver.length}</Badge>
-                  )}
-                  {renderStageTime(pendingReceiver, true)}
-                </TabsTrigger>
-              )}
-              <TabsTrigger value="awaiting-parts" className="flex min-h-12 w-full min-w-0 flex-wrap content-start items-center justify-start gap-x-2 gap-y-1 whitespace-normal px-3 py-3 text-left sm:min-h-20 data-[state=inactive]:hover:bg-muted">
-                Awaiting Parts
-                {awaitingParts.length > 0 && (
-                  <Badge variant="warning" className="ml-1">{awaitingParts.length}</Badge>
-                )}
-                {renderStageTime(awaitingParts, true)}
-                </TabsTrigger>
-              <TabsTrigger value="awaiting-repair" className="flex min-h-12 w-full min-w-0 flex-wrap content-start items-center justify-start gap-x-2 gap-y-1 whitespace-normal px-3 py-3 text-left sm:min-h-20 data-[state=inactive]:hover:bg-muted">
-                Awaiting Repair
-                {awaitingRepair.length > 0 && (
-                  <Badge variant="warning" className="ml-1">{awaitingRepair.length}</Badge>
-                )}
-                {renderStageTime(awaitingRepair, true)}
-                </TabsTrigger>
-              <TabsTrigger value="inspected-serviced" className="flex min-h-12 w-full min-w-0 flex-wrap content-start items-center justify-start gap-x-2 gap-y-1 whitespace-normal px-3 py-3 text-left sm:min-h-20 data-[state=inactive]:hover:bg-muted">
-                Inspected &amp; Serviced
-                {inspectedAndServiced.length > 0 && (
-                  <Badge variant="success" className="ml-1">
-                    {inspectedAndServiced.length}
-                  </Badge>
-                )}
-                {renderStageTime(inspectedAndServiced, true)}
-                </TabsTrigger>
-              {canManageInspections && (
-                <TabsTrigger value="invoiced" className="flex min-h-12 w-full min-w-0 flex-wrap content-start items-center justify-start gap-x-2 gap-y-1 whitespace-normal px-3 py-3 text-left sm:min-h-20 data-[state=inactive]:hover:bg-muted">
-                  Invoiced
-                  {invoicedList.length > 0 && (
-                    <Badge variant="secondary" className="ml-1">{invoicedList.length}</Badge>
-                  )}
-                  {renderStageTime(invoicedList, true)}
-                </TabsTrigger>
-              )}
-              <TabsTrigger value="schedule" className="flex min-h-12 w-full min-w-0 flex-wrap content-start items-center justify-start gap-x-2 gap-y-1 whitespace-normal px-3 py-3 text-left sm:min-h-20 data-[state=inactive]:hover:bg-muted">
-                Schedule
-
-              </TabsTrigger>
-            </TabsList>
-            </div>
-
-            <TabsContent value="awaiting" className="space-y-4">
-              {renderStageTime(awaitingInspection)}
-              {awaitingInspection.length === 0 ? (
-                <p className="text-muted-foreground text-center py-8">
-                  No bikes awaiting inspection
-                </p>
-              ) : (
-                awaitingInspection.map(renderInspectionCard)
-              )}
-            </TabsContent>
-
-            <TabsContent value="collected" className="space-y-4">
-              {renderStageTime(collected)}
-              {collected.length === 0 ? (
-                <p className="text-muted-foreground text-center py-8">
-                  No collected bikes awaiting inspection
-                </p>
-              ) : (
-                collected.map(renderInspectionCard)
-              )}
-            </TabsContent>
-
-            <TabsContent value="issues" className="space-y-4">
-              {renderStageTime(withIssues)}
-              {withIssues.length === 0 ? (
-                <p className="text-muted-foreground text-center py-8">
-                  No bikes with issues awaiting customer response
-                </p>
-              ) : (
-                withIssues.map(renderInspectionCard)
-              )}
-            </TabsContent>
-
-            {canManageInspections && (
-              <TabsContent value="repairs-declined" className="space-y-4">
-              {renderStageTime(repairsDeclined)}
-                {repairsDeclined.length === 0 ? (
-                  <p className="text-muted-foreground text-center py-8">
-                    No declined repairs waiting to be offered to the receiver
-                  </p>
-                ) : (
-                  repairsDeclined.map(renderInspectionCard)
-                )}
-              </TabsContent>
-            )}
-
-            {canManageInspections && (
-              <TabsContent value="pending-receiver" className="space-y-4">
-              {renderStageTime(pendingReceiver)}
-                {pendingReceiver.length === 0 ? (
-                  <p className="text-muted-foreground text-center py-8">
-                    No offers awaiting a receiver decision
-                  </p>
-                ) : (
-                  pendingReceiver.map(renderInspectionCard)
-                )}
-              </TabsContent>
-            )}
-
-            {canManageInspections && (
-              <TabsContent value="pricing" className="space-y-4">
-              {renderStageTime(awaitingPricing)}
-                {awaitingPricing.length === 0 ? (
-                  <p className="text-muted-foreground text-center py-8">No bikes awaiting pricing</p>
-                ) : (
-                  awaitingPricing.map(renderInspectionCard)
-                )}
-              </TabsContent>
-            )}
-
-            <TabsContent value="awaiting-parts" className="space-y-4">
-              {renderStageTime(awaitingParts)}
-              {awaitingParts.length === 0 ? (
-                <p className="text-muted-foreground text-center py-8">No bikes awaiting parts</p>
-              ) : (
-                awaitingParts.map(renderInspectionCard)
-              )}
-            </TabsContent>
-
-            <TabsContent value="overdue" className="space-y-4">
-              {renderStageTime(overdueList)}
-              <p className="text-sm text-muted-foreground">
-                Bikes past their workshop time limit (Mon–Fri working days), longest first. Mechanics also get their own list by email at 8am each working day.
-              </p>
-              {overdueList.length === 0 ? (
-                <p className="text-muted-foreground text-center py-8">Nothing overdue in the workshop</p>
-              ) : (
-                overdueList.map(renderInspectionCard)
-              )}
-            </TabsContent>
-
-            <TabsContent value="awaiting-repair" className="space-y-4">
-              {renderStageTime(awaitingRepair)}
-              {awaitingRepair.length === 0 ? (
-                <p className="text-muted-foreground text-center py-8">No bikes currently in repair</p>
-              ) : (
-                awaitingRepair.map(renderInspectionCard)
-              )}
-            </TabsContent>
-
-            <TabsContent value="inspected-serviced" className="space-y-4">
-              {renderStageTime(inspectedAndServiced)}
-              {inspectedAndServiced.length === 0 ? (
-                <p className="text-muted-foreground text-center py-8">
-                  No bikes inspected and serviced yet
-                </p>
-              ) : (
-                inspectedAndServiced.map(renderInspectionCard)
-              )}
-            </TabsContent>
-
-            {canManageInspections && (
-              <TabsContent value="invoiced" className="space-y-4">
-              {renderStageTime(invoicedList)}
-                {invoicedList.length === 0 ? (
-                  <p className="text-muted-foreground text-center py-8">
-                    No invoiced jobs yet
-                  </p>
-                ) : (
-                  invoicedList.map(renderInspectionCard)
-                )}
-              </TabsContent>
-            )}
-
-            <TabsContent value="schedule" className="space-y-4">
-              <WorkshopScheduleTab canManage={isAdmin} />
-            </TabsContent>
-
-
-          </Tabs>
-        )}
+        ) : renderCustomer()}
 
 
         {/* Inspection checklist, one section at a time */}

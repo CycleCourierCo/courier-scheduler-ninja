@@ -307,6 +307,11 @@ function App() {
                   <BicycleInspections />
                 </ProtectedRoute>
               } />
+              <Route path="/bicycle-inspections/:id/invoice" element={
+                <ProtectedRoute>
+                  <BicycleInspections />
+                </ProtectedRoute>
+              } />
               <Route path="/clean-air-zones" element={
                 <ProtectedRoute>
                   <CleanAirZonesPage />

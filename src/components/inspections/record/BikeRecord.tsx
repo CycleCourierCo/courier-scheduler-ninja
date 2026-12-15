@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { toast } from "sonner";
-import { ArrowLeft, Check, ChevronDown, ExternalLink, FileText, Loader2, MessageCircle, Pencil, Plus, Send } from "lucide-react";
+import { ArrowLeft, Check, ChevronDown, ExternalLink, FileText, Loader2, MessageCircle, Pencil, Plus, PoundSterling, Send } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -50,6 +50,8 @@ export interface BikeRecordProps {
   onViewOrder?: () => void;
   onReport?: () => void;
   reportBusy?: boolean;
+  /** Opens this bike's invoice; shown once the work is finished. */
+  onInvoice?: () => void;
   inspectaBike?: { linked: boolean; reportUrl?: string | null; busy: boolean; onSend: () => void };
   onChase?: () => void;
   chaseBusy?: boolean;
@@ -155,6 +157,7 @@ export default function BikeRecord(p: BikeRecordProps) {
                     {p.reportBusy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileText className="mr-2 h-4 w-4" />}Download report
                   </Button>
                 )}
+                {p.onInvoice && <Button variant="outline" className="min-h-11" onClick={p.onInvoice}><PoundSterling className="mr-2 h-4 w-4" />Invoice</Button>}
                 {p.inspectaBike && (p.inspectaBike.linked ? (
                   p.inspectaBike.reportUrl
                     ? <Button variant="outline" className="min-h-11" onClick={() => window.open(p.inspectaBike!.reportUrl!, "_blank", "noopener")}><ExternalLink className="mr-2 h-4 w-4" />InspectaBike report</Button>

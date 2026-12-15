@@ -173,3 +173,5 @@
 - [ ] Message customer — "+ Photo" not built (messages are text only today); "Approval link sent" markers in the conversation not built.
 - [ ] Checklist — photos taken on an issue are not kept by Save & exit (they upload only when the inspection is submitted).
 - [ ] Stages 2–4 — signed-in screen check on real bikes (no staff session here; owner to check).
+- [x] Billing and customer view (15 Dec) — Ready to invoice status in the Billing stage; invoice list (/bicycle-inspections/invoices) with totals and an Invoiced tab; one invoice page per bike (lines without/with VAT, receiver-billed work, create / no invoice needed, payment status); customers' view rebuilt (needs-your-answer banner, step filters, bike page with Approve / Decline). Sample-data screen check on desktop and phone, 9 new rule tests.
+- [ ] Billing and customer view — signed-in check on real bikes and a real invoice (no staff or customer session here; owner to check).
