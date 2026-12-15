@@ -34,6 +34,8 @@ export interface DriverStop {
   /** The other booking of a part-exchange (deliver one bike, collect the other at the same stop). */
   swapPartner?: string | null;
   bikeValue?: number | null;
+  /** What came with the bike when it was collected (delivery only); null when that wasn't recorded. */
+  collectedItems?: Array<{ label: string }> | null;
   /** Marks noted when the bike was collected or changed hands, shown at delivery. */
   earlierMarks?: Array<{ x: number; y: number; note: string | null }>;
 }

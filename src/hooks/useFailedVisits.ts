@@ -106,7 +106,8 @@ export function useFailedVisits(driverId: string | undefined, onSent: () => void
         // Half-finished reports from earlier days are of no use: only confirmed ones wait to be sent.
         const stale = (d: FailDraft) => d.state !== "queued" && Date.now() - Date.parse(d.updatedAt) > 36 * 3600_000;
         all.filter(stale).forEach((d) => deleteFailDraft(d.key).catch(() => {}));
-        set(Object.fromEntries(all.filter((d) => !stale(d)).map((d) => [d.key, d])));
+        // Anything noted before the phone's storage answered (an arrival, a call) wins over the stored copy.
+        set({ ...Object.fromEntries(all.filter((d) => !stale(d)).map((d) => [d.key, d])), ...ref.current });
         void flush();
       })
       .catch(() => {});

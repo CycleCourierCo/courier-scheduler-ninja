@@ -50,6 +50,7 @@ export async function sendCapture(c: StopCapture): Promise<string> {
       ebike_checks: c.ebikeChecks, paid_confirmed_at: c.paidConfirmedAt, code_given_at: c.codeGivenAt,
       scans: c.scans.map(({ id, ref, via, at }) => ({ id, ref, via, at })),
       ...(c.leg === "pickup" && c.slots ? { slots: c.slots } : {}),
+      ...(c.itemsToSend ? { accessories: c.itemsToSend } : {}),
     },
   });
   if (error) {
@@ -70,6 +71,15 @@ export async function logScans(c: Pick<StopCapture, "orderId" | "leg">, scans: C
   return !error && data?.ok === true;
 }
 
+export interface CollectionPhotos { photos: Array<{ slot: string; url: string }>; collectedAt: string | null; collectedBy: string | null }
+/** The photos taken when a bike on today's route was collected. Needs signal: the links are made fresh each time. */
+export async function getCollectionPhotos(orderId: string): Promise<CollectionPhotos> {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) throw new Error("Collection photos need signal. Try again when you have some.");
+  const { data, error } = await supabase.functions.invoke("leg-event", { body: { event: "collection_photos", order_id: orderId } });
+  if (error || data?.ok !== true) throw new Error((error && (await refusal(error))) || "Couldn't load the collection photos. Check your signal and try again.");
+  return { photos: Array.isArray(data.photos) ? data.photos : [], collectedAt: data.collected_at ?? null, collectedBy: data.collected_by ?? null };
+}
+
 // ---- Staff side: what the driver recorded when a stop was finished in the driver app ----
 
 export interface StopRecord {
@@ -78,13 +88,15 @@ export interface StopRecord {
   payment: { at: string; phone: string | null; driver: string | null } | null;
   codeGivenAt: string | null;
   ebikeItems: Record<string, boolean> | null;
+  /** What came with the bike; at delivery each one says whether it was handed over. Null when not recorded. */
+  items: Array<{ label: string; handed?: boolean }> | null;
   marks: Array<{ note: string; isNew: boolean; photos: string[] }>;
   label: "scan" | "manual" | null; wrongScans: number;
 }
 
 export async function listStopRecords(orderId: string): Promise<StopRecord[]> {
   const db = supabase as any;
-  const { data: legs, error } = await db.from("leg_events").select("leg_type, driver_name, captured_at, created_at, note, proof_id")
+  const { data: legs, error } = await db.from("leg_events").select("leg_type, driver_name, captured_at, created_at, note, proof_id, accessories")
     .eq("order_id", orderId).eq("event", "completed").order("created_at");
   if (error) throw error;
   if (!legs?.length) return [];
@@ -118,6 +130,7 @@ export async function listStopRecords(orderId: string): Promise<StopRecord[]> {
       signer: proof?.recipient_name ?? null, signatureUrl: proof?.signature_path ? sigUrls[proof.signature_path] ?? null : null,
       payment: pay ? { at: pay.confirmed_at, phone: pay.phone, driver: pay.driver_name } : null,
       codeGivenAt: l.leg_type === "pickup" ? order.data?.collection_code_given_at ?? null : null,
+      items: Array.isArray(l.accessories) ? l.accessories : null,
       ebikeItems: (checks.data ?? []).find((c: any) => c.stage === stage)?.items ?? null,
       marks: (marks.data ?? []).filter((m: any) => m.context === stage).flatMap((m: any) => (m.marks ?? []).map((k: any) => ({
         note: String(k.note ?? ""), isNew: k.is_new === true, photos: (k.photo_paths ?? []).map((p: string) => markUrls[p]).filter(Boolean),

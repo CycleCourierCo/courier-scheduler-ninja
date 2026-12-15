@@ -31,7 +31,12 @@ export const bikeName = (i: Pick<LoadItem, "bike" | "bike_index" | "bike_count">
   `${i.bike || "Bike"}${i.bike_count > 1 ? ` (${i.bike_index + 1} of ${i.bike_count})` : ""}`;
 
 /** The four e-bike items, each a 48px tick row. */
-export function EbikeChecklist({ id, value, onChange, disabled }: { id: string; value: EbikeChecks; onChange: (v: EbikeChecks) => void; disabled?: boolean }) {
+export function EbikeChecklist({ id, value, onChange, disabled, optional = [] }: {
+  id: string; value: EbikeChecks; onChange: (v: EbikeChecks) => void; disabled?: boolean;
+  /** Extra items that are asked for but never required. */
+  optional?: ReadonlyArray<{ key: string; label: string }>;
+}) {
+  const ticks = value as Record<string, boolean | undefined>;
   return (
     <fieldset className="mt-3 rounded-lg bg-driver-ebike-tint p-2" disabled={disabled}>
       <legend className="px-1 text-sm font-bold text-driver-ebike">E-bike: tick each item</legend>
@@ -40,6 +45,13 @@ export function EbikeChecklist({ id, value, onChange, disabled }: { id: string; 
           <input id={`${id}-${c.key}`} type="checkbox" className="h-6 w-6 accent-[hsl(var(--driver-ebike))]"
             checked={value[c.key] === true} onChange={(e) => onChange({ ...value, [c.key]: e.target.checked })} />
           {c.label}
+        </label>
+      ))}
+      {optional.map((c) => (
+        <label key={c.key} htmlFor={`${id}-${c.key}`} className="flex min-h-12 cursor-pointer items-center gap-3 rounded-md px-2 text-base font-semibold text-driver-ebike">
+          <input id={`${id}-${c.key}`} type="checkbox" className="h-6 w-6 accent-[hsl(var(--driver-ebike))]"
+            checked={ticks[c.key] === true} onChange={(e) => onChange({ ...value, [c.key]: e.target.checked } as EbikeChecks)} />
+          <span>{c.label} <span className="font-normal">(if there is one)</span></span>
         </label>
       ))}
     </fieldset>

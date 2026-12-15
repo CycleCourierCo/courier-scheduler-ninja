@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAutoRackPlan } from "@/hooks/useAutoRackPlan";
 import { canSignOff, loadProgress, type LoadItem } from "@/lib/driverApp/load";
-import { getLoaderVan, getLoaderVans, loaderCheck, loaderSignOff, setSlots, type LoaderVan } from "@/services/driverYardService";
+import { getLoaderVan, getLoaderVans, loaderCheck, loaderSignOff, logOffVanScan, setSlots, type LoaderVan } from "@/services/driverYardService";
 import { RackPlan } from "@/components/driverApp/RackPlan";
 import { ScanSheet } from "@/components/driverApp/ScanSheet";
 import { bikeName, Chip, ProgressBar, SlotPicker, TickBox } from "@/components/driverApp/parts";
@@ -38,6 +38,7 @@ function VanList({ today, onOpen }: { today: string; onOpen: (id: string) => voi
   return (
     <div className="space-y-4">
       <div>
+        <p className="text-xs font-extrabold uppercase tracking-wider text-primary">Loader app · Yard team</p>
         <h1 className="text-2xl font-extrabold">Van check</h1>
         <p className="text-base">{format(new Date(), "EEEE d MMMM")} · vans on the new driver app</p>
       </div>
@@ -93,6 +94,7 @@ function VanDetail({ id, onBack }: { id: string; onBack: () => void }) {
       {van.data && (
         <>
           <div>
+            <p className="text-xs font-extrabold uppercase tracking-wider text-primary">Loader app · {userProfile?.name || "Loader"} · Yard team</p>
             <h1 className="text-2xl font-extrabold">Check {van.data.route_name} load</h1>
             <p className="text-base">Van <span className="font-mono font-bold">{van.data.registration || "not set"}</span> · {van.data.driver_name}</p>
           </div>
@@ -143,6 +145,7 @@ function VanDetail({ id, onBack }: { id: string; onBack: () => void }) {
       )}
       {scanning && (
         <ScanSheet items={load} who="loader" checks={{}} onChecks={() => {}} onClose={() => setScanning(false)}
+          onOffVan={(ref) => { void logOffVanScan(id, ref); }}
           onTick={(i) => run(() => loaderCheck(i.id, "scan"))} />
       )}
     </div>

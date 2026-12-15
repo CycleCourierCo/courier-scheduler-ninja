@@ -6,7 +6,8 @@ import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  captureSections, leftToDo, MAX_EXTRA_PHOTOS, MAX_STOP_MARKS, onVan, PHOTO_TILES, slotsText, suggestSlots,
+  ACCESSORY_PRESETS, captureSections, cleanAccessories, leftToDo, MAX_ACCESSORIES, MAX_ACCESSORY_LENGTH, MAX_EXTRA_PHOTOS, MAX_STOP_MARKS,
+  onVan, PHOTO_TILES, slotsText, STOP_EBIKE_OPTIONAL, suggestSlots,
   labelChecked as labelState, type StopCapture as Capture, type StopProblem,
 } from "@/lib/driverApp/atStop";
 import { bikeLine, partyAtStop } from "@/lib/driverApp/road";
@@ -16,6 +17,7 @@ import type { LoadItem } from "@/lib/driverApp/load";
 import { toJpeg } from "@/services/issuePhotoService";
 import { BikeOutline } from "./BikeOutline";
 import { SignatureBox } from "./SignatureBox";
+import { CompareSheet } from "./CompareSheet";
 import { EbikeChecklist } from "./parts";
 
 /** Shows a photo kept on the phone. */
@@ -67,6 +69,22 @@ export function StopCapture({ stop, number, capture, problems, load, saving, onC
   const locked = !pickup && !label; // a delivery starts with the right bike
   const extras = photos.filter((p) => p.slot === "accessories");
   const sixDone = PHOTO_TILES.filter((t) => photos.some((p) => p.slot === t.slot)).length;
+  const [comparing, setComparing] = useState(false);
+  // What comes with the bike: the usual items plus anything the driver adds; at delivery, the list noted at collection.
+  const items = capture?.accessories ?? [];
+  const itemChoices = cleanAccessories([...ACCESSORY_PRESETS, ...items]);
+  const [newItem, setNewItem] = useState("");
+  const has = (list: string[], label: string) => list.some((x) => x.toLowerCase() === label.toLowerCase());
+  const flip = (list: string[], label: string, on: boolean) => (on ? cleanAccessories([...list, label]) : list.filter((x) => x.toLowerCase() !== label.toLowerCase()));
+  const addItem = () => {
+    const label = cleanAccessories([newItem])[0];
+    if (!label) return;
+    if (items.length >= MAX_ACCESSORIES) { toast.error(`At most ${MAX_ACCESSORIES} items`); return; }
+    onChange((c) => ({ accessories: flip(c.accessories ?? [], label, true), accessoriesNone: false }));
+    setNewItem("");
+  };
+  const collected = pickup ? [] : cleanAccessories((stop.collectedItems ?? []).map((i) => i.label));
+  const handed = capture?.handed ?? [];
 
   // The person at the stop is the usual signer; the driver changes the name when someone else signs.
   useEffect(() => {
@@ -150,7 +168,7 @@ export function StopCapture({ stop, number, capture, problems, load, saving, onC
             <section aria-label="E-bike handover" className="rounded-2xl border-2 border-driver-ebike bg-card p-4">
               <h3 className="text-xs font-extrabold uppercase tracking-wider text-driver-ebike">E-bike {pickup ? "collection" : "handover"} · tick each one</h3>
               <p className="text-base text-muted-foreground">{pickup ? `Check each item is with the bike before you load it.` : `Show ${first} each item as you hand it over.`}</p>
-              <EbikeChecklist id={`stop-${stop.orderId}`} value={capture?.ebikeChecks ?? {}} onChange={(v) => onChange(() => ({ ebikeChecks: v as Record<string, boolean> }))} />
+              <EbikeChecklist id={`stop-${stop.orderId}`} value={capture?.ebikeChecks ?? {}} optional={STOP_EBIKE_OPTIONAL} onChange={(v) => onChange(() => ({ ebikeChecks: v as Record<string, boolean> }))} />
             </section>
           )}
 
@@ -184,6 +202,11 @@ export function StopCapture({ stop, number, capture, problems, load, saving, onC
             {extras.length < MAX_EXTRA_PHOTOS && (
               <button type="button" onClick={() => setPhoto("accessories", false)} className="mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-foreground/40 px-3 text-base font-bold">
                 <Plus className="h-5 w-5" aria-hidden />Accessories or other photos (optional, up to {MAX_EXTRA_PHOTOS})
+              </button>
+            )}
+            {!pickup && stop.orderId && (
+              <button type="button" onClick={() => setComparing(true)} className="mt-3 flex min-h-12 w-full items-center justify-center rounded-xl bg-secondary px-3 text-base font-extrabold text-primary">
+                Compare with collection photos
               </button>
             )}
           </Card>
@@ -229,9 +252,54 @@ export function StopCapture({ stop, number, capture, problems, load, saving, onC
             </label>
           </Card>
 
+          {pickup && (
+            <Card title="What's with the bike" right={items.length ? String(items.length) : undefined}>
+              <p className="mb-2 text-base text-muted-foreground">Tick everything that comes with the bike. {first} sees this list before signing, and it's ticked off again at delivery.</p>
+              <ul className="grid grid-cols-2 gap-x-2">
+                {itemChoices.map((label, i) => (
+                  <li key={label}>
+                    <label htmlFor={`stop-item-${i}`} className="flex min-h-12 cursor-pointer items-center gap-3 text-base font-bold">
+                      <input id={`stop-item-${i}`} type="checkbox" className="h-6 w-6 shrink-0 accent-[hsl(var(--primary))]" checked={has(items, label)}
+                        onChange={(e) => onChange((c) => ({ accessories: flip(c.accessories ?? [], label, e.target.checked), accessoriesNone: false }))} />
+                      <span className="min-w-0 break-words">{label}</span>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+              <label htmlFor="stop-item-new" className="mt-2 block text-sm font-bold">Add an item not on the list</label>
+              <div className="mt-1 flex gap-2">
+                <Input id="stop-item-new" value={newItem} maxLength={MAX_ACCESSORY_LENGTH} autoComplete="off" placeholder="e.g. child seat" onChange={(e) => setNewItem(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addItem(); } }} className="h-12 min-w-0 flex-1 bg-card text-base" />
+                <button type="button" onClick={addItem} disabled={!newItem.trim()} className="h-12 shrink-0 rounded-xl border-2 border-foreground/40 px-4 text-base font-bold disabled:opacity-50">Add</button>
+              </div>
+              <label htmlFor="stop-items-none" className={`mt-3 flex min-h-12 items-center gap-3 text-lg font-bold ${items.length ? "opacity-50" : "cursor-pointer"}`}>
+                <input id="stop-items-none" type="checkbox" className="h-7 w-7 accent-[hsl(var(--primary))]" disabled={items.length > 0}
+                  checked={items.length === 0 && !!capture?.accessoriesNone} onChange={(e) => onChange(() => ({ accessoriesNone: e.target.checked }))} />
+                Nothing else with the bike
+              </label>
+            </Card>
+          )}
+
+          {!pickup && collected.length > 0 && (
+            <Card title="Hand over with the bike" right={`${collected.filter((l) => has(handed, l)).length}/${collected.length}`}>
+              <p className="mb-2 text-base text-muted-foreground">Noted when the bike was collected. Tick each one as you hand it to {first}. Anything left unticked is flagged to the office.</p>
+              <ul>
+                {collected.map((label, i) => (
+                  <li key={label}>
+                    <label htmlFor={`stop-handed-${i}`} className="flex min-h-12 cursor-pointer items-center gap-3 text-lg font-bold">
+                      <input id={`stop-handed-${i}`} type="checkbox" className="h-7 w-7 shrink-0 accent-[hsl(var(--primary))]" checked={has(handed, label)}
+                        onChange={(e) => onChange((c) => ({ handed: flip(c.handed ?? [], label, e.target.checked) }))} />
+                      {label}
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
+
           <Card title={pickup ? "Customer signs" : "Received by"}>
             <p className="mb-2 text-base text-muted-foreground">
-              {pickup ? `${first} confirms the bike and the damage noted above are correct.` : `${first} confirms the bike has arrived as shown above.`}
+              {pickup ? `${first} confirms the bike, the damage and the items noted above are correct.` : `${first} confirms the bike has arrived as shown above.`}
             </p>
             <SignatureBox key={capture?.key ?? "new"} label={`Signature of ${person}`} value={capture?.signature ?? null} onChange={(v) => onChange(() => ({ signature: v }))} />
             <label htmlFor="stop-signer" className="mt-3 block text-base font-bold">Name</label>
@@ -264,6 +332,8 @@ export function StopCapture({ stop, number, capture, problems, load, saving, onC
           )}
         </fieldset>
       </div>
+
+      {comparing && stop.orderId && <CompareSheet orderId={stop.orderId} bike={bikeLine(stop)} onClose={() => setComparing(false)} />}
 
       <footer className="space-y-2 border-t bg-card p-4">
         {pickup && (

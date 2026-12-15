@@ -33,8 +33,10 @@ function JobRow({ stop, done, onOpen }: { stop: DriverStop; done: boolean; onOpe
   );
 }
 
-export function StopList({ groups, nextIndex, proofSaved, onOpen }: {
+export function StopList({ groups, nextIndex, proofSaved, onOpen, onCall }: {
   groups: NumberedGroup[]; nextIndex: number; proofSaved: (s: DriverStop) => boolean; onOpen: (s: DriverStop) => void;
+  /** The call button on a stop was tapped: logged for the office. */
+  onCall?: (s: DriverStop) => void;
 }) {
   const [showDone, setShowDone] = useState(false);
   const finished = groups.filter((g) => groupFinished(g, proofSaved));
@@ -63,7 +65,8 @@ export function StopList({ groups, nextIndex, proofSaved, onOpen }: {
         {shown.map((g) => {
           const isNext = groups[nextIndex]?.number === g.number;
           const done = groupFinished(g, proofSaved);
-          const phone = g.stops.find((s) => s.phoneNumber)?.phoneNumber;
+          const caller = g.stops.find((s) => s.phoneNumber);
+          const phone = caller?.phoneNumber;
           return (
             <li key={g.number} className={`rounded-2xl border bg-card p-4 ${isNext ? "border-2 border-primary shadow-md" : ""} ${done ? "opacity-70" : ""}`}>
               {isNext && <p className="mb-2 text-sm font-extrabold uppercase tracking-wider text-primary">Next stop</p>}
@@ -78,7 +81,7 @@ export function StopList({ groups, nextIndex, proofSaved, onOpen }: {
                   ))}
                 </div>
                 {phone && (
-                  <a href={telUrl(phone)} aria-label={`Call stop ${g.number}`}
+                  <a href={telUrl(phone)} onClick={() => caller && onCall?.(caller)} aria-label={`Call stop ${g.number}`}
                     className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-secondary text-primary">
                     <Phone className="h-6 w-6" aria-hidden />
                   </a>

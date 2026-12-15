@@ -200,5 +200,9 @@
 - [ ] Driver app blockers — waiting on the owner: one real run-through with a driver, a loader and TEST bookings (checklist in Files). Not checked here: a real phone's screen-awake and lock/unlock behaviour, and signing back in after more than an hour without signal.
 - [ ] Driver app — installed Android/iPhone app: owner will set up later (browser for now).
 
-- [ ] Driver app "next six" + three bugs (15 Dec): Can't find it, out-of-order question, wrong-van scans logged, every call/WhatsApp logged, arrival time for every stop, yard damage marks and e-bike ticks kept through a reload; paid tag on deliveries, scan-then-damage tick, automatic lines out of office notes.
+- [x] Driver app "next six" + three bugs (15 Dec, checked at phone size with sample stops; not yet by a real driver): Can't find it, out-of-order question, wrong-van scans logged, every call/WhatsApp logged, arrival time for every stop, yard damage marks and e-bike ticks kept through a reload; paid tag on deliveries, scan-then-damage tick, automatic lines out of office notes.
 - [ ] Driver app live run on a TEST route — waits on the user's test driver and test loader sign-in details, then publish (user said yes, 15 Dec).
+- [x] Driver app design items (15 Dec, all except the office Live ops screen): compare with collection photos (yard damage report and delivery), part-exchange stop as two steps with the main button pointing at the next half, on time / late tag, miles left and time back at the yard, drive to the next stop, time on site, van plan with side door and floor spots F1/F2, loader banner, what's-with-the-bike ticks at collection and handed-over ticks at delivery, optional Manual / paperwork tick. Phone-size check with sample stops (12 checks), 10 new rule tests.
+- [ ] Driver app design items — not checked by a real driver; timings are estimates (straight line × 1.3 at 28 mph), not road times; collection photos need signal.
+- [ ] Office Live ops screen — left out at the owner's request.
+

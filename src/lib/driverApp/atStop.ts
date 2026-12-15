@@ -3,7 +3,7 @@
 // can never unlock what the server would refuse.
 export * from "../../../supabase/functions/_shared/stopCompletion";
 import {
-  labelChecked, stopProblems, startProblems, REQUIRED_PHOTO_SLOTS,
+  labelChecked, stopProblems, startProblems, cleanAccessories, REQUIRED_PHOTO_SLOTS, type Accessory,
   type LabelVia, type StopFacts, type StopLeg, type StopProblem, type StopStep,
 } from "../../../supabase/functions/_shared/stopCompletion";
 import { parseScannedRef } from "@/lib/labelScan";
@@ -25,6 +25,10 @@ export interface StopCapture {
   capturedAt: string | null;
   photos: CapturePhoto[]; marks: CaptureMark[]; damageNone: boolean;
   ebikeChecks: Record<string, boolean>;
+  /** Collection: what came with the bike, or a tick that nothing else did. Delivery: which of those were handed over. */
+  accessories?: string[]; accessoriesNone?: boolean; handed?: string[];
+  /** Worked out when the driver finishes the stop, so it can be sent later without the route to hand. */
+  itemsToSend?: Accessory[];
   paidConfirmedAt: string | null; codeGivenAt: string | null;
   scans: CaptureScan[];
   signature: string | null; signerName: string;
@@ -41,7 +45,7 @@ export const captureKey = (driverId: string, s: Pick<DriverStop, "orderId" | "ty
 export function newCapture(driverId: string, s: DriverStop, ids: { proofId: string; damageId: string }, now: string): StopCapture {
   return {
     key: captureKey(driverId, s), driverId, orderId: s.orderId!, leg: legOf(s), trackingNumber: s.trackingNumber ?? null,
-    ...ids, state: "draft", capturedAt: null, photos: [], marks: [], damageNone: false, ebikeChecks: {},
+    ...ids, state: "draft", capturedAt: null, photos: [], marks: [], damageNone: false, ebikeChecks: {}, accessories: [], accessoriesNone: false, handed: [],
     paidConfirmedAt: null, codeGivenAt: null, scans: [], signature: null, signerName: "", slots: null, updatedAt: now,
   };
 }
@@ -54,6 +58,17 @@ export function swapPartnerAt(stop: DriverStop, group: StopGroup): DriverStop | 
 export function partnerPending(stop: DriverStop, group: StopGroup, finished: (s: DriverStop) => boolean): boolean {
   const partner = stop.type === "pickup" ? swapPartnerAt(stop, group) : undefined;
   return !!partner && partner.type === "delivery" && !finished(partner);
+}
+
+/** The driver has said what came with the bike: at least one item, or the tick that nothing else did. */
+export const accessoriesNoted = (c: Pick<StopCapture, "accessories" | "accessoriesNone"> | undefined) => (c?.accessories?.length ?? 0) > 0 || c?.accessoriesNone === true;
+/** What is sent with a finished stop: the items at collection; at delivery, the collected items each marked handed over or not. Nothing when there is nothing to say. */
+export function accessoriesToSend(stop: Pick<DriverStop, "type" | "collectedItems">, c: Pick<StopCapture, "accessories" | "accessoriesNone" | "handed">): Accessory[] | undefined {
+  if (stop.type === "pickup") return accessoriesNoted(c) ? cleanAccessories(c.accessoriesNone ? [] : c.accessories ?? []).map((label) => ({ label })) : undefined;
+  const items = cleanAccessories((stop.collectedItems ?? []).map((i) => i.label));
+  if (!items.length) return undefined;
+  const handed = new Set((c.handed ?? []).map((h) => h.toLowerCase()));
+  return items.map((label) => ({ label, handed: handed.has(label.toLowerCase()) }));
 }
 
 /** The code is asked for only when the booking has one. */
@@ -69,6 +84,7 @@ export function captureFacts(stop: DriverStop, c: StopCapture | undefined, pendi
     damageNone: !!c?.damageNone, marks: (c?.marks ?? []).map((m) => ({ note: m.note, photos: m.photos.length })),
     signed: !!c?.signature, signerName: c?.signerName ?? "",
     labelChecked: labelChecked(stop.trackingNumber, c?.scans ?? []),
+    accessoriesNoted: accessoriesNoted(c),
   };
 }
 export const captureProblems = (stop: DriverStop, c: StopCapture | undefined, pending: boolean) => stopProblems(captureFacts(stop, c, pending));
@@ -76,7 +92,7 @@ export const captureStartProblems = (stop: DriverStop, c: StopCapture | undefine
 
 const STEP_WORDS: Record<StopStep, string> = {
   partner: "the delivery here", payment: "the payment check", code: "the eBay code", label: "the label scan",
-  ebike: "the e-bike items", photos: "", damage: "the damage check", signature: "the signature",
+  ebike: "the e-bike items", photos: "", damage: "the damage check", items: "what's with the bike", signature: "the signature",
 };
 /** "2 bike photos, the signature and the label scan still to do". Empty when nothing is left. */
 export function leftToDo(problems: StopProblem[]): string {
@@ -92,7 +108,7 @@ export function captureSections(stop: DriverStop, problems: StopProblem[]): Capt
   const open = new Set(problems.map((p) => p.step));
   const all: Array<[StopStep, string, boolean]> = [
     ["label", "Label", stop.type === "delivery"], ["ebike", "E-bike", !!stop.ebike], ["photos", "Photos", true],
-    ["damage", "Damage", true], ["signature", "Sign", true], ["label", "Label", stop.type === "pickup"],
+    ["damage", "Damage", true], ["items", "Items", stop.type === "pickup"], ["signature", "Sign", true], ["label", "Label", stop.type === "pickup"],
   ];
   return all.filter(([, , show]) => show).map(([step, label]) => ({ step, label, done: !open.has(step) }));
 }

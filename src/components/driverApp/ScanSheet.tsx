@@ -7,10 +7,12 @@ import { ebikeReady, loadProgress, matchScan, type EbikeChecks, type LoadItem, t
 import { slotLabel } from "@/lib/driverApp/racks";
 import { bikeName, Chip, EbikeChecklist, Sheet } from "./parts";
 
-export function ScanSheet({ items, who, checks, onChecks, onTick, onDamage, onClose }: {
+export function ScanSheet({ items, who, checks, onChecks, onTick, onDamage, onOffVan, onClose }: {
   items: LoadItem[]; who: "driver" | "loader";
   checks: Record<string, EbikeChecks>; onChecks: (id: string, v: EbikeChecks) => void;
   onTick: (item: LoadItem) => Promise<boolean>; onDamage?: (item: LoadItem) => void; onClose: () => void;
+  /** A label that isn't on this van was scanned or typed: saved so the office can see near-misses. */
+  onOffVan?: (ref: string) => void;
 }) {
   const [result, setResult] = useState<ScanMatch | null>(null);
   const [typing, setTyping] = useState(false);
@@ -25,7 +27,12 @@ export function ScanSheet({ items, who, checks, onChecks, onTick, onDamage, onCl
     const now = Date.now();
     if (text === last.current.text && now - last.current.at < 3000) return;
     last.current = { text, at: now };
-    setResult(matchScan(items, text, who));
+    show(text);
+  };
+  const show = (text: string) => {
+    const r = matchScan(items, text, who);
+    if (r.kind === "not_on_route") onOffVan?.(r.ref);
+    setResult(r);
   };
   const next = () => { setResult(null); setCode(""); setTyping(false); };
   const item = result && (result.kind === "match" || result.kind === "already") ? result.item : null;
@@ -51,7 +58,7 @@ export function ScanSheet({ items, who, checks, onChecks, onTick, onDamage, onCl
         </div>
       )}
       {!result && typing && (
-        <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); setResult(matchScan(items, code, who)); }}>
+        <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); show(code); }}>
           <label htmlFor="scan-code" className="block text-base font-bold">Tracking number on the label</label>
           <Input id="scan-code" autoFocus autoCapitalize="characters" value={code} onChange={(e) => setCode(e.target.value)}
             className="h-14 bg-card font-mono text-lg text-foreground" placeholder="CCC…" />
@@ -65,7 +72,7 @@ export function ScanSheet({ items, who, checks, onChecks, onTick, onDamage, onCl
           {result.kind === "not_on_route" && (
             <div className="rounded-xl bg-destructive p-4 text-destructive-foreground">
               <p className="text-xl font-extrabold">Not for this van</p>
-              <p className="mt-1 text-base">Label <span className="font-mono font-bold">{result.ref}</span> isn't on this route's loading list. Leave it where it is.</p>
+              <p className="mt-1 text-base">Label <span className="font-mono font-bold">{result.ref}</span> isn't on this route's loading list. Leave it where it is.{onOffVan ? " This scan has been logged." : ""}</p>
             </div>
           )}
           {item && (

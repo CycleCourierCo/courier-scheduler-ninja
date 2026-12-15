@@ -1,8 +1,10 @@
-// Van rack rules: every van has racks A, B and C with four spaces each and no floor spots.
+// Van rack rules: every van has racks A, B and C with four spaces each, plus two floor spots (F1, F2) that are only ever chosen by hand.
 export const RACKS = ["A", "B", "C"] as const;
 export const SLOTS_PER_RACK = 4;
 export const ALL_SLOTS: string[] = RACKS.flatMap((r) => Array.from({ length: SLOTS_PER_RACK }, (_, i) => `${r}${i + 1}`));
-export const isSlot = (code: string) => /^[ABC][1-4]$/.test(code);
+/** Floor spots between the racks: never suggested, picked by the driver or loader when a bike won't go on a rack. */
+export const FLOOR_SLOTS = ["F1", "F2"] as const;
+export const isSlot = (code: string) => /^([ABC][1-4]|F[12])$/.test(code);
 
 /**
  * Rack spaces one item takes. Items under one space (boxes, wheelsets, folding bikes) take none and
@@ -72,5 +74,8 @@ export function slotOptions(items: RackItem[], item: RackItem): string[][] {
       if (slots.every((s) => !others.has(s))) runs.push(slots);
     }
   }
+  // The floor takes one bike per spot, or one two-space bike across both.
+  if (need === 1) for (const f of FLOOR_SLOTS) { if (!others.has(f)) runs.push([f]); }
+  else if (need === 2 && FLOOR_SLOTS.every((f) => !others.has(f))) runs.push([...FLOOR_SLOTS]);
   return runs;
 }

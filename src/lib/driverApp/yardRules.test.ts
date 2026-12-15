@@ -77,7 +77,20 @@ describe("rack spaces", () => {
     const items = [rack("a", 1, { slot_codes: ["A1"], planned: true }), rack("b", 2)];
     expect(slotChangeError(items, "b", ["A1"])).toBe("A1 already has a bike");
     expect(slotChangeError(items, "b", ["A2"])).toBeNull();
-    expect(slotChangeError(items, "b", ["F1"])).toBe("Rack space not recognised");
+    expect(slotChangeError(items, "b", ["D1"])).toBe("Rack space not recognised");
+  });
+  it("has two floor spots that are offered by hand but never suggested", () => {
+    expect(slotChangeError([rack("a", 1)], "a", ["F1"])).toBeNull();
+    expect(slotChangeError([rack("a", 1)], "a", ["F3"])).toBe("Rack space not recognised");
+    const full = Array.from({ length: 13 }, (_, i) => rack(`b${i}`, i + 1));
+    expect(planRack(full).flatMap((p) => p.slots).some((s) => s.startsWith("F"))).toBe(false);
+    const items = [rack("a", 1, { slot_codes: ["F1"], planned: true }), rack("b", 2), rack("cargo", 3, { bike_type: "Cargo Bike", spaces: 2 })];
+    const single = slotOptions(items, items[1]).map((o) => o.join("+"));
+    expect(single).toContain("F2");
+    expect(single).not.toContain("F1");
+    // A two-space bike needs both floor spots free.
+    expect(slotOptions(items, items[2]).map((o) => o.join("+"))).not.toContain("F1+F2");
+    expect(slotOptions([items[2]], items[2]).map((o) => o.join("+"))).toContain("F1+F2");
   });
   it("offers only free neighbouring spaces when moving a bike", () => {
     const items = [rack("a", 1, { slot_codes: ["A2"], planned: true }), rack("cargo", 2, { bike_type: "Cargo Bike", spaces: 2 })];

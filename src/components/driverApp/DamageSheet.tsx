@@ -1,5 +1,5 @@
 // 02c Damage on receipt: new marks on the bike outline, each with a close-up, a whole-bike photo and a note.
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { Camera, Trash2 } from "lucide-react";
@@ -9,7 +9,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { MAX_MARKS, markError, type DamageMark, type LoadItem } from "@/lib/driverApp/load";
 import { slotLabel } from "@/lib/driverApp/racks";
 import { getItemHistory, reportHandoverDamage } from "@/services/driverYardService";
+import { deleteYardDamage, listYardDamage, putYardDamage, yardDamageKey } from "@/lib/driverApp/stopStore";
 import { BikeOutline } from "./BikeOutline";
+import { CompareSheet } from "./CompareSheet";
 import { bikeName, Chip, Sheet } from "./parts";
 
 const WHAT: Record<string, string> = {
@@ -31,8 +33,36 @@ function PhotoButton({ label, file, onPick }: { label: string; file: File | null
   );
 }
 
-export function DamageSheet({ item, onReported, onClose }: { item: LoadItem; onReported: () => void; onClose: () => void }) {
+const asFile = (b: Blob | null) => (b ? (b instanceof File ? b : new File([b], "photo.jpg", { type: b.type || "image/jpeg" })) : null);
+
+export function DamageSheet({ item, driverId, via, onReported, onClose }: {
+  item: LoadItem; driverId: string;
+  /** How the bike was found on the list, so the tick that follows the report is recorded the same way. */
+  via: "scan" | "manual"; onReported: () => void; onClose: () => void;
+}) {
   const [marks, setMarks] = useState<DamageMark[]>([]);
+  const [comparing, setComparing] = useState(false);
+  // A report that was started is kept on the phone until it is sent, so a reload or a closed app doesn't lose the photos.
+  const key = yardDamageKey(driverId, item.id);
+  const [restored, setRestored] = useState(false);
+  useEffect(() => {
+    let live = true;
+    listYardDamage(driverId)
+      .then((all) => {
+        const mine = all.find((d) => d.key === key);
+        if (live && mine?.marks.length) setMarks(mine.marks.map((m) => ({ x: m.x, y: m.y, note: m.note, closeUp: asFile(m.closeUp), wholeBike: asFile(m.wholeBike) })));
+      })
+      .catch(() => undefined)
+      .finally(() => { if (live) setRestored(true); });
+    return () => { live = false; };
+  }, [driverId, key]);
+  useEffect(() => {
+    if (!restored) return;
+    const work = marks.length
+      ? putYardDamage({ key, driverId, itemId: item.id, via, updatedAt: new Date().toISOString(), marks })
+      : deleteYardDamage(key);
+    work.catch(() => undefined);
+  }, [marks, restored, key, driverId, item.id, via]);
   const [saving, setSaving] = useState(false);
   const uploaded = useRef(new Map<File, string>());
   const history = useQuery({ queryKey: ["van-item-history", item.id], queryFn: () => getItemHistory(item.id) });
@@ -51,6 +81,7 @@ export function DamageSheet({ item, onReported, onClose }: { item: LoadItem; onR
     setSaving(true);
     try {
       await reportHandoverDamage(item, marks, uploaded.current);
+      await deleteYardDamage(key).catch(() => undefined);
       toast.success("Damage reported to the office");
       onReported();
     } catch (e) { toast.error((e as Error).message); }
@@ -75,6 +106,9 @@ export function DamageSheet({ item, onReported, onClose }: { item: LoadItem; onR
           <p className="text-sm text-muted-foreground">Tap the outline where each new mark is.</p>
           <Button type="button" variant="outline" className="h-12 shrink-0" onClick={() => add(0.5, 0.5)}>Add a mark</Button>
         </div>
+
+        <Button type="button" variant="outline" className="h-12 w-full text-base" onClick={() => setComparing(true)}>Compare with collection photos</Button>
+        {comparing && <CompareSheet orderId={item.order_id} bike={bikeName(item)} onClose={() => setComparing(false)} />}
 
         {earlier.length > 0 && (
           <ul className="space-y-2">

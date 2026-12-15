@@ -4,18 +4,23 @@ import { format } from "date-fns";
 import { ScanLine, Truck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
-  canRequestCheck, filterLoad, groupByHolder, loadProgress, sourceLabel, startRouteBlocked, tickBlocked,
+  canReportMissing, canRequestCheck, filterLoad, groupByHolder, loadProgress, sourceLabel, startRouteBlocked, tickBlocked,
   type EbikeChecks, type LoadFilter, type LoadItem,
 } from "@/lib/driverApp/load";
 import type { YardDay } from "@/services/driverYardService";
 import { bikeName, Chip, EbikeChecklist, ProgressBar, SlotPicker, TickBox } from "./parts";
 
-export function LoadingList({ day, inYard, checks, busy, onChecks, onTick, onSlots, onScan, onDamage, onPlan, onRequestCheck, onStartRoute }: {
+export function LoadingList({ day, inYard, checks, busy, drafts, onChecks, onTick, onSlots, onScan, onDamage, onMissing, onPlan, onRequestCheck, onStartRoute }: {
   day: YardDay; inYard: boolean; checks: Record<string, EbikeChecks>; busy: boolean;
+  /** Bikes with a damage report started on this phone and not yet sent. */
+  drafts: Set<string>;
+  /** Tells the office a bike can't be found in the yard. */
+  onMissing: (item: LoadItem) => void;
   onChecks: (id: string, v: EbikeChecks) => void; onTick: (item: LoadItem) => void; onSlots: (item: LoadItem, slots: string[]) => void;
   onScan: () => void; onDamage: (item: LoadItem) => void; onPlan: () => void; onRequestCheck: () => void; onStartRoute: () => void;
 }) {
   const [filter, setFilter] = useState<LoadFilter>("all");
+  const [asking, setAsking] = useState<string | null>(null);
   const items = day.load ?? [];
   const p = loadProgress(items);
   const signedOff = !!day.signoff;
@@ -46,14 +51,28 @@ export function LoadingList({ day, inYard, checks, busy, onChecks, onTick, onSlo
               {i.driver_checked_via === "manual" && <Chip tone="warn">Ticked by hand</Chip>}
               {i.loader_checked_at && <Chip tone="ok">Loader checked</Chip>}
               {i.new_damage > 0 && <Chip tone="bad">Damage reported</Chip>}
+              {i.missing_reported_at && !ticked && <Chip tone="bad">Can't find it · office told {format(new Date(i.missing_reported_at), "HH:mm")}</Chip>}
             </div>
           </div>
           <SlotPicker items={items} item={i} disabled={busy || signedOff} onChange={(slots) => onSlots(i, slots)} />
         </div>
         {i.is_ebike && !ticked && <EbikeChecklist id={`row-${i.id}`} value={checks[i.id] ?? {}} onChange={(v) => onChecks(i.id, v)} disabled={signedOff} />}
         {!ticked && !signedOff && (
-          <Button variant="outline" className="mt-3 h-12 w-full text-base" onClick={() => onDamage(i)}>Report damage before you load</Button>
+          <Button variant="outline" className="mt-3 h-12 w-full text-base" onClick={() => onDamage(i)}>{drafts.has(i.id) ? "Finish the damage report you started" : "Report damage before you load"}</Button>
         )}
+        {canReportMissing(i, state) && (asking === i.id ? (
+          <div className="mt-2 rounded-lg border-2 border-destructive p-3" role="alertdialog" aria-label={`Can't find ${bikeName(i)}`}>
+            <p className="text-base font-bold">Looked in {i.bay_label ? `bay ${i.bay_label}` : "the yard"} and can't find it?</p>
+            <p className="text-sm text-muted-foreground">The office is told straight away. The bike stays unticked, so the van can't be checked until it turns up or comes off your route.</p>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              <Button variant="outline" className="h-12 text-base" onClick={() => setAsking(null)}>Keep looking</Button>
+              <Button variant="destructive" className="h-12 text-base" disabled={busy} onClick={() => { setAsking(null); onMissing(i); }}>Tell the office</Button>
+            </div>
+          </div>
+        ) : (
+          <Button variant="ghost" className="mt-1 h-12 w-full text-base underline" onClick={() => setAsking(i.id)}>Can't find it</Button>
+        ))}
+        {i.missing_reported_at && !ticked && <p className="mt-2 text-sm text-muted-foreground">If it turns up, scan or tick it as usual.</p>}
       </li>
     );
   };

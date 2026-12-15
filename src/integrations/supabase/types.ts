@@ -5570,6 +5570,7 @@ export type Database = {
       }
       leg_events: {
         Row: {
+          accessories: Json | null
           captured_at: string | null
           created_at: string
           customer_channels: string[]
@@ -5591,6 +5592,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          accessories?: Json | null
           captured_at?: string | null
           created_at?: string
           customer_channels?: string[]
@@ -5611,6 +5613,7 @@ export type Database = {
           vehicle_id?: string | null
         }
         Update: {
+          accessories?: Json | null
           captured_at?: string | null
           created_at?: string
           customer_channels?: string[]

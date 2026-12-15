@@ -16,6 +16,29 @@ export const MAX_STOP_MARKS = 12;
 
 /** Everything that must be with an e-bike when it changes hands. */
 export const STOP_EBIKE_KEYS = ["charger", "battery_keys", "battery_locked", "display"] as const;
+/** Asked for at the stop but never required: not every e-bike comes with it. */
+export const STOP_EBIKE_OPTIONAL = [{ key: "manual", label: "Manual / paperwork" }] as const;
+
+/** What can come with a bike besides the bike itself. The driver ticks these at collection and again at delivery. */
+export const ACCESSORY_PRESETS = ["Pedals", "Thru-axles / skewers", "Loose front wheel", "Saddle & seatpost", "Lights", "Mudguards", "Lock & keys", "Bag of tools or spares"] as const;
+export const MAX_ACCESSORIES = 20;
+export const MAX_ACCESSORY_LENGTH = 60;
+export interface Accessory { label: string; handed?: boolean }
+/** Tidies a list of items: trimmed, no blanks, no repeats (whatever the capitals), never more than the limit. */
+export function cleanAccessories(labels: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of labels) {
+    const label = String(raw ?? "").replace(/\s+/g, " ").trim().slice(0, MAX_ACCESSORY_LENGTH);
+    if (!label || seen.has(label.toLowerCase())) continue;
+    seen.add(label.toLowerCase());
+    out.push(label);
+  }
+  return out.slice(0, MAX_ACCESSORIES);
+}
+/** Items noted at collection that were not ticked as handed over at delivery. */
+export const notHandedOver = (items: Accessory[] | null | undefined) => (items ?? []).filter((i) => i.handed === false).map((i) => i.label);
+
 export const ebikeItemsTicked = (checks?: Record<string, boolean> | null) => STOP_EBIKE_KEYS.every((k) => checks?.[k] === true);
 
 const isEbikeType = (t: unknown) => typeof t === "string" && /electric|e-?bike/i.test(t) && !/non[- ]?electric/i.test(t);
@@ -55,9 +78,11 @@ export interface StopFacts {
   marks: StopMarkFacts[];
   signed: boolean; signerName: string;
   labelChecked: "scan" | "manual" | null;
+  /** Collection only: the driver ticked what came with the bike, or ticked that nothing else did. Left out by older callers. */
+  accessoriesNoted?: boolean;
 }
 
-export type StopStep = "partner" | "payment" | "code" | "label" | "ebike" | "photos" | "damage" | "signature";
+export type StopStep = "partner" | "payment" | "code" | "label" | "ebike" | "photos" | "damage" | "items" | "signature";
 export interface StopProblem { step: StopStep; message: string }
 
 export const missingPhotoSlots = (have: string[]) => REQUIRED_PHOTO_SLOTS.filter((s) => !have.includes(s));
@@ -89,6 +114,7 @@ export function stopProblems(f: StopFacts): StopProblem[] {
   else if (f.marks.length === 0 && !f.damageNone) {
     out.push({ step: "damage", message: f.leg === "pickup" ? "Mark the damage or tick No damage to note" : "Mark any new damage or tick Same condition as at collection" });
   }
+  if (f.leg === "pickup" && f.accessoriesNoted === false) out.push({ step: "items", message: "Tick what's with the bike, or tick Nothing else with the bike" });
   if (!f.signed) out.push({ step: "signature", message: "The customer needs to sign" });
   else if (!f.signerName.trim()) out.push({ step: "signature", message: "Type the name of the person who signed" });
   if (label && f.leg === "pickup") out.push(label);

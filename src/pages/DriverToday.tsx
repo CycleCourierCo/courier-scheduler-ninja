@@ -234,7 +234,7 @@ export default function DriverToday() {
           <Suspense fallback={<div className="mx-auto max-w-xl space-y-3 px-3 py-4" aria-busy="true" aria-label="Loading your stops">{[0, 1, 2].map((i) => <div key={i} className="h-28 animate-pulse rounded-xl bg-muted" />)}</div>}>
           {user && (
             <RoadFlow driverId={user.id} routeName={route.data.route_name} registration={route.data.registration} stops={route.data.stops}
-              load={yard.data?.load ?? []} pending={pending} onShift={onShift} sharingPaused={sharingPaused} savedAt={savedAt}
+              load={yard.data?.load ?? []} yard={yard.data?.yard} pending={pending} onShift={onShift} sharingPaused={sharingPaused} savedAt={savedAt}
               onToggleShift={() => toggleShift(!onShift)} onRestartSharing={() => toggleShift(true)} onRefresh={() => { route.refetch(); yard.refetch(); }} />
           )}
           </Suspense>

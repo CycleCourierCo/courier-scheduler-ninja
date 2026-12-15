@@ -22,7 +22,15 @@ function Leg({ r }: { r: StopRecord }) {
         </Row>
         {r.payment && <Row label="Payment check">Confirmed paid by phone{r.payment.phone ? ` (${r.payment.phone})` : ""}, marked by {r.payment.driver || "the driver"} at {formatWorkshopDateTime(r.payment.at)}</Row>}
         {r.codeGivenAt && <Row label="eBay code">Given to the seller at {formatWorkshopDateTime(r.codeGivenAt)}</Row>}
-        {r.ebikeItems && <Row label="E-bike items">{EBIKE_CHECKS.map((c) => `${c.label} ${r.ebikeItems?.[c.key] ? "✓" : "✗"}`).join(" · ")}</Row>}
+        {r.ebikeItems && <Row label="E-bike items">{EBIKE_CHECKS.map((c) => `${c.label} ${r.ebikeItems?.[c.key] ? "✓" : "✗"}`).join(" · ")}{r.ebikeItems.manual ? " · Manual / paperwork ✓" : ""}</Row>}
+        {r.items && (
+          <Row label={pickup ? "With the bike" : "Handed over"}>
+            {r.items.length === 0 ? "Nothing else with the bike"
+              : pickup ? r.items.map((i) => i.label).join(" · ")
+              : r.items.map((i) => `${i.label} ${i.handed ? "✓" : "✗"}`).join(" · ")}
+            {!pickup && r.items.some((i) => i.handed === false) && <span className="font-medium text-status-waiting"> · not everything was ticked as handed over</span>}
+          </Row>
+        )}
         <Row label="Label">
           {r.label === "scan" ? "Scanned, right bike" : r.label === "manual" ? "Checked by hand (typed or no label)" : "No scan recorded"}
           {r.wrongScans > 0 && <span className="font-medium text-status-waiting"> · {r.wrongScans} wrong label{r.wrongScans > 1 ? "s" : ""} scanned on this booking</span>}

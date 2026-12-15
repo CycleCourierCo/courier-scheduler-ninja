@@ -97,7 +97,7 @@ describe("what the phone has captured", () => {
       scans: [{ id: "s", ref: "CCC000001", via: "scan", at: "2026-12-15T09:10:00Z" }],
     });
     expect(captureFacts(s, c, false)).toMatchObject({ paidConfirmed: true, ebay: true, codeGiven: false, ebike: true, photoSlots: ["drive_side:rear"], labelChecked: "scan" });
-    expect(captureProblems(s, c, false).map((p) => p.step)).toEqual(["code", "ebike", "photos", "damage", "signature"]);
+    expect(captureProblems(s, c, false).map((p) => p.step)).toEqual(["code", "ebike", "photos", "damage", "items", "signature"]);
   });
   it("only asks for the eBay code when the booking has one", () => {
     expect(needsCode(stop({ ebay: true, collectionCode: null }))).toBe(false);
@@ -106,13 +106,13 @@ describe("what the phone has captured", () => {
   });
   it("says what is left in plain words", () => {
     const s = stop();
-    expect(leftToDo(captureProblems(s, capture(s), false))).toBe("6 bike photos, the damage check, the signature and the label scan still to do");
+    expect(leftToDo(captureProblems(s, capture(s), false))).toBe("6 bike photos, the damage check, what's with the bike, the signature and the label scan still to do");
     expect(leftToDo([])).toBe("");
   });
   it("shows the label step first on a delivery and last on a collection", () => {
     const d = stop({ type: "delivery", ebike: true });
     expect(captureSections(d, captureProblems(d, undefined, false)).map((x) => x.label)).toEqual(["Label", "E-bike", "Photos", "Damage", "Sign"]);
-    expect(captureSections(stop(), []).map((x) => x.label)).toEqual(["Photos", "Damage", "Sign", "Label"]);
+    expect(captureSections(stop(), []).map((x) => x.label)).toEqual(["Photos", "Damage", "Items", "Sign", "Label"]);
   });
 });
 

@@ -1,13 +1,14 @@
 // In-house driver app, yard stage: start shift → loading list → loader check → start route.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
 import { useYardPosition } from "@/hooks/useYardPosition";
 import { useAutoRackPlan } from "@/hooks/useAutoRackPlan";
 import { yardState } from "@/lib/driverApp/yard";
-import { tickBlocked, type EbikeChecks, type LoadItem } from "@/lib/driverApp/load";
-import { requestLoaderCheck, setSlots, startRoute, startShift, tickLoaded, type YardDay } from "@/services/driverYardService";
+import { keepChecks, tickBlocked, type EbikeChecks, type LoadItem } from "@/lib/driverApp/load";
+import { listYardDamage } from "@/lib/driverApp/stopStore";
+import { logOffVanScan, reportMissing, requestLoaderCheck, setSlots, startRoute, startShift, tickLoaded, type YardDay } from "@/services/driverYardService";
 import { StartShift } from "@/components/driverApp/StartShift";
 import { LoadingList } from "@/components/driverApp/LoadingList";
 import { ScanSheet } from "@/components/driverApp/ScanSheet";
@@ -20,17 +21,37 @@ export const yardDayKey = (date: string, userId?: string) => ["driver-yard-day",
 export default function YardFlow({ query, onShiftStarted, onRouteStarted }: {
   query: UseQueryResult<YardDay>; onShiftStarted: () => void; onRouteStarted: () => void;
 }) {
-  const { userProfile } = useAuth();
+  const { userProfile, user } = useAuth();
   const qc = useQueryClient();
   const day = query.data!;
   const { pos, error: posError } = useYardPosition(true);
   const [busy, setBusy] = useState(false);
-  const [checks, setChecks] = useState<Record<string, EbikeChecks>>({});
-  const [scanning, setScanning] = useState(false);
-  const [planOpen, setPlanOpen] = useState(false);
-  const [damage, setDamage] = useState<LoadItem | null>(null);
   const load = day.load ?? [];
   const assignment = day.assignment_id!;
+  // E-bike ticks survive a reload: kept on the phone for bikes still waiting to be loaded.
+  const checksKey = `ccc-yard-checks:${assignment}`;
+  const [checks, setChecks] = useState<Record<string, EbikeChecks>>(() => {
+    try { return keepChecks(JSON.parse(localStorage.getItem(checksKey) ?? "null"), load); } catch { return {}; }
+  });
+  useEffect(() => {
+    try {
+      const kept = keepChecks(checks, load);
+      if (Object.keys(kept).length) localStorage.setItem(checksKey, JSON.stringify(kept)); else localStorage.removeItem(checksKey);
+    } catch { /* storage full or off */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [checks, checksKey, load.filter((i) => i.driver_checked_at).length]);
+  const [scanning, setScanning] = useState(false);
+  const [planOpen, setPlanOpen] = useState(false);
+  const [damage, setDamage] = useState<{ item: LoadItem; via: "scan" | "manual" } | null>(null);
+  // Damage reports started on this phone and not yet sent.
+  const [drafts, setDrafts] = useState<Set<string>>(new Set());
+  const userId = user?.id;
+  useEffect(() => {
+    if (!userId || damage) return;
+    let live = true;
+    listYardDamage(userId).then((all) => { if (live) setDrafts(new Set(all.map((d) => d.itemId))); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [userId, damage]);
   const refetch = () => { query.refetch(); };
   useAutoRackPlan(day.shift_started_at ? assignment : undefined, load, !!day.signoff, refetch);
 
@@ -64,7 +85,8 @@ export default function YardFlow({ query, onShiftStarted, onRouteStarted }: {
         onChecks={(id, v) => setChecks((c) => ({ ...c, [id]: v }))}
         onTick={(i) => tick(i, "manual")}
         onSlots={(i, slots) => run(() => setSlots(assignment, [{ id: i.id, slots }]))}
-        onScan={() => setScanning(true)} onDamage={setDamage} onPlan={() => setPlanOpen(true)}
+        drafts={drafts} onMissing={(i) => run(async () => { await reportMissing(i.id); toast.success("The office has been told"); })}
+        onScan={() => setScanning(true)} onDamage={(item) => setDamage({ item, via: "manual" })} onPlan={() => setPlanOpen(true)}
         onRequestCheck={() => run(() => requestLoaderCheck(assignment))}
         onStartRoute={() => run(async () => {
           await startRoute(assignment, pos);
@@ -73,17 +95,19 @@ export default function YardFlow({ query, onShiftStarted, onRouteStarted }: {
         })} />
       {scanning && (
         <ScanSheet items={load} who="driver" checks={checks} onChecks={(id, v) => setChecks((c) => ({ ...c, [id]: v }))}
-          onTick={(i) => tick(i, "scan")} onDamage={(i) => { setScanning(false); setDamage(i); }} onClose={() => setScanning(false)} />
+          onOffVan={(ref) => { void logOffVanScan(assignment, ref); }}
+          onTick={(i) => tick(i, "scan")} onDamage={(item) => { setScanning(false); setDamage({ item, via: "scan" }); }} onClose={() => setScanning(false)} />
       )}
       {planOpen && <Sheet title="Van rack plan" onClose={() => setPlanOpen(false)}><RackPlan items={load} /></Sheet>}
-      {damage && (
-        <DamageSheet item={damage} onClose={() => setDamage(null)}
+      {damage && userId && (
+        <DamageSheet item={damage.item} driverId={userId} via={damage.via} onClose={() => setDamage(null)}
           onReported={async () => {
-            const item = damage; setDamage(null);
+            const { item, via } = damage; setDamage(null);
             if (item.is_ebike && tickBlocked(item, checks[item.id], { shiftStarted: true, signedOff: false })) {
               toast.message("Tick the four e-bike items, then tick the bike as loaded."); query.refetch(); return;
             }
-            await tick(item, "manual");
+            // A bike found by scanning its label stays "scanned", even when damage was reported on the way.
+            await tick(item, via);
           }} />
       )}
     </>

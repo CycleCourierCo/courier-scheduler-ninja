@@ -8,6 +8,7 @@ import type { DriverStop } from "@/lib/driverApp/stops";
 import { navigateUrl } from "@/lib/driverApp/stops";
 import { groupFinished, placeLine, slotWindow, stopTags } from "@/lib/driverApp/road";
 import type { Position } from "@/lib/driverApp/yard";
+import { milesLabel, minutesLabel } from "@/lib/driverApp/timing";
 import { Chip } from "./parts";
 import type { NumberedGroup } from "./StopList";
 
@@ -24,8 +25,13 @@ function MapHandle({ onMap }: { onMap: (m: L.Map) => void }) {
   return null;
 }
 
-export function RouteMap({ groups, nextIndex, proofSaved, pos, left, onNavigate, onOpen }: {
+export function RouteMap({ groups, nextIndex, proofSaved, pos, left, routeName, remaining, drive, onNavigate, onOpen }: {
   groups: NumberedGroup[]; nextIndex: number; proofSaved: (s: DriverStop) => boolean; pos: Position | null; left: number;
+  routeName?: string;
+  /** About how many miles are left and when the van is back at the yard. */
+  remaining?: { miles: number | null; backAt: string | null } | null;
+  /** About how far and how long the drive to the next stop is, from where the phone is now. */
+  drive?: { miles: number; minutes: number } | null;
   onNavigate: (g: NumberedGroup) => void; onOpen: (s: DriverStop) => void;
 }) {
   const [map, setMap] = useState<L.Map | null>(null);
@@ -68,7 +74,12 @@ export function RouteMap({ groups, nextIndex, proofSaved, pos, left, onNavigate,
       </MapContainer>
 
       <div className="absolute inset-x-3 top-3 z-[1000] rounded-xl bg-card px-4 py-2 shadow-md">
-        <p className="text-lg font-extrabold">{left} stop{left === 1 ? "" : "s"} left</p>
+        <p className="text-lg font-extrabold">{routeName ? `${routeName} · ` : ""}{left} stop{left === 1 ? "" : "s"} left</p>
+        {remaining && (remaining.miles != null || remaining.backAt) && (
+          <p className="text-sm text-muted-foreground tabular-nums">
+            {[remaining.miles != null ? `${milesLabel(remaining.miles)} to go` : null, remaining.backAt ? `back at the yard about ${remaining.backAt}` : null].filter(Boolean).join(" · ")}
+          </p>
+        )}
       </div>
       <button type="button" aria-label="Show where I am" disabled={!pos}
         onClick={() => pos && map?.setView([pos.lat, pos.lng], 14, { animate: false })}
@@ -87,10 +98,11 @@ export function RouteMap({ groups, nextIndex, proofSaved, pos, left, onNavigate,
               <p className="text-sm text-muted-foreground">{first.address || placeLine(first)}</p>
             </div>
           </div>
-          {(slotWindow(first.slotStart) || first.estimatedTime) && (
+          {(slotWindow(first.slotStart) || first.estimatedTime || drive) && (
             <p className="mt-3 flex flex-wrap justify-between gap-x-4 rounded-lg bg-muted px-3 py-2 text-base tabular-nums">
               {slotWindow(first.slotStart) && <span>Slot <span className="font-extrabold">{slotWindow(first.slotStart)}</span></span>}
               {first.estimatedTime && <span>ETA <span className="font-extrabold">{first.estimatedTime}</span></span>}
+              {drive && <span className="w-full font-extrabold">{minutesLabel(drive.minutes)} · {milesLabel(drive.miles)}</span>}
             </p>
           )}
           <div className="mt-3 grid grid-cols-2 gap-2">

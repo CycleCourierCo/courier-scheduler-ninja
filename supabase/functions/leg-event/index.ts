@@ -6,6 +6,7 @@
 //   (_shared/failedVisit.ts, failed_visit_rules) is there; the booking is put back by fail_leg, the customer and the office are told.
 // - contact: records a call or WhatsApp the driver started from the app (to the office with no job open: against the route).
 // - arrived: saves when the driver got to a stop, once per stop per day, with the distance from the address worked out here.
+// - collection_photos: short-lived links to the photos taken when a bike on the driver's route today was collected.
 // - out_of_order: the driver chose to do a later stop first; noted on the booking and the office is emailed once per route.
 // Only the driver assigned to that day's started route may call it.
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -24,7 +25,8 @@ import {
 } from "../_shared/legEvents.ts";
 import { DRIVER_PHOTO_BUCKET, parseDriverPhotoPath, slotKey, MAX_PHOTOS_PER_PART } from "../_shared/driverPhotos.ts";
 import {
-  stopBlocked, labelChecked, labelResult, isEbikeOrder, isStopDamagePath, MAX_EXTRA_PHOTOS, MAX_STOP_MARKS,
+  stopBlocked, labelChecked, labelResult, isEbikeOrder, isStopDamagePath, cleanAccessories, notHandedOver,
+  MAX_EXTRA_PHOTOS, MAX_STOP_MARKS, MAX_ACCESSORIES, MAX_ACCESSORY_LENGTH, REQUIRED_PHOTO_SLOTS,
 } from "../_shared/stopCompletion.ts";
 
 import {
@@ -82,8 +84,11 @@ const Body = z.discriminatedUnion("event", [
     paid_confirmed_at: z.string().datetime().nullish(),
     code_given_at: z.string().datetime().nullish(),
     scans: z.array(Scan).max(30),
-    slots: z.array(z.array(z.string().regex(/^[ABC][1-4]$/)).max(4)).max(20).optional(),
+    slots: z.array(z.array(z.string().regex(/^([ABC][1-4]|F[12])$/)).max(4)).max(20).optional(),
+    // What came with the bike (collection), and whether each of those was handed over (delivery).
+    accessories: z.array(z.object({ label: z.string().trim().min(1).max(MAX_ACCESSORY_LENGTH), handed: z.boolean().optional() })).max(MAX_ACCESSORIES).optional(),
   }),
+  z.object({ event: z.literal("collection_photos"), order_id: z.string().uuid() }),
 ]);
 type CompletedBody = Extract<z.infer<typeof Body>, { event: "completed" }>;
 type ScanBody = Extract<z.infer<typeof Body>, { event: "scan" }>;
@@ -91,6 +96,7 @@ type FailedBody = Extract<z.infer<typeof Body>, { event: "failed" }>;
 type ContactBody = Extract<z.infer<typeof Body>, { event: "contact" }>;
 type ArrivedBody = Extract<z.infer<typeof Body>, { event: "arrived" }>;
 type OutOfOrderBody = Extract<z.infer<typeof Body>, { event: "out_of_order" }>;
+type PhotosBody = Extract<z.infer<typeof Body>, { event: "collection_photos" }>;
 const OFFICE = "info@cyclecourierco.com";
 const londonDay = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: "Europe/London" });
 const refuse = (message: string, status = 409) => json({ ok: false, error: message }, status);
@@ -136,6 +142,37 @@ async function recordContacts(db: any, uid: string, prof: any, b: ContactBody) {
   const { error } = await db.from("contact_attempts").upsert(rows, { onConflict: "id" });
   if (error) throw error;
   return json({ ok: true });
+}
+
+/**
+ * The photos taken when a bike was collected, for the driver who has that bike today (in the yard or on the road),
+ * so new damage can be told from old. Links last 15 minutes.
+ */
+async function collectionPhotos(db: any, uid: string, b: PhotosBody) {
+  const { data: a } = await db.from("saved_route_assignments").select("id, saved_route_id")
+    .eq("driver_id", uid).eq("route_date", londonToday()).order("updated_at", { ascending: false }).limit(1).maybeSingle();
+  if (!a) return refuse("That bike isn't on your route today", 403);
+  const [{ data: sr }, { data: item }] = await Promise.all([
+    db.from("saved_routes").select("job_data").eq("id", a.saved_route_id).maybeSingle(),
+    db.from("van_load_items").select("id").eq("saved_route_assignment_id", a.id).eq("order_id", b.order_id).limit(1).maybeSingle(),
+  ]);
+  const onRoute = (Array.isArray(sr?.job_data) ? sr.job_data : []).some((s: any) => s?.orderId === b.order_id);
+  if (!onRoute && !item) return refuse("That bike isn't on your route today", 403);
+  const [{ data: rows, error }, { data: ev }] = await Promise.all([
+    db.from("driver_bike_photos").select("path, section, part, created_at").eq("order_id", b.order_id).eq("stage", "collection").order("created_at").limit(40),
+    db.from("leg_events").select("captured_at, created_at, driver_name, accessories").eq("order_id", b.order_id).eq("leg_type", "pickup").eq("event", "completed")
+      .order("created_at", { ascending: false }).limit(1).maybeSingle(),
+  ]);
+  if (error) throw error;
+  const order = (r: any) => { const i = (REQUIRED_PHOTO_SLOTS as readonly string[]).indexOf(slotKey(r.section, r.part)); return i === -1 ? 99 : i; };
+  const list = [...(rows ?? [])].sort((x: any, y: any) => order(x) - order(y));
+  const { data: signed } = list.length ? await db.storage.from(DRIVER_PHOTO_BUCKET).createSignedUrls(list.map((r: any) => r.path), 900) : { data: [] };
+  const urls = new Map((signed ?? []).filter((s: any) => s.signedUrl).map((s: any) => [s.path, s.signedUrl]));
+  return json({
+    ok: true,
+    photos: list.filter((r: any) => urls.has(r.path)).map((r: any) => ({ slot: slotKey(r.section, r.part), url: urls.get(r.path) })),
+    collected_at: ev?.captured_at ?? ev?.created_at ?? list[0]?.created_at ?? null, collected_by: ev?.driver_name ?? null,
+  });
 }
 
 /** A time sent by the phone is only believed within a day of now. */
@@ -296,6 +333,7 @@ async function complete(db: any, uid: string, prof: any, b: CompletedBody) {
     ebike, ebikeChecks: b.ebike_checks ?? null, photoSlots: Object.keys(perSlot),
     damageNone: b.damage.none, marks: b.damage.marks.map((m) => ({ note: m.note, photos: m.photo_paths.length })),
     signed: !!proof?.signature_path, signerName: proof?.recipient_name ?? "", labelChecked: label,
+    accessoriesNoted: b.accessories !== undefined,
   });
   if (problem) return refuse(problem);
 
@@ -311,11 +349,20 @@ async function complete(db: any, uid: string, prof: any, b: CompletedBody) {
     if (clash) return refuse(`${clash} already has a bike. Pick another rack space.`);
   }
 
+  // ---- What came with the bike: a tidy list at collection, the same list with a handed-over tick at delivery ----
+  let accessories: Array<{ label: string; handed?: boolean }> | null = null;
+  if (b.accessories) {
+    const handed = new Map(b.accessories.map((x) => [x.label.toLowerCase(), x.handed === true]));
+    accessories = cleanAccessories(b.accessories.map((x) => x.label))
+      .map((label) => (b.leg === "pickup" ? { label } : { label, handed: handed.get(label.toLowerCase()) === true }));
+  }
+
   // ---- Claim: one finish per booking leg per day ----
   const { data: ev, error: claimError } = await db.from("leg_events").insert({
     order_id: order.id, leg_type: b.leg, event: "completed", route_date: date, saved_route_assignment_id: a.id,
     driver_id: uid, driver_name: prof.name ?? null, vehicle_id: a.vehicle_id ?? null, proof_id: b.proof_id, captured_at: b.captured_at,
     note: b.damage.marks.length ? null : b.leg === "pickup" ? "No damage to note" : "Same condition as at collection",
+    accessories,
   }).select("id").single();
   if (claimError) {
     if (claimError.code === "23505") return json({ ok: true, status: "already" });
@@ -359,6 +406,16 @@ async function complete(db: any, uid: string, prof: any, b: CompletedBody) {
       })), { onConflict: "saved_route_assignment_id,order_id,bike_index", ignoreDuplicates: true }));
     } else {
       must(await db.from("van_load_items").update({ unloaded_at: b.captured_at }).eq("saved_route_assignment_id", a.id).eq("order_id", order.id).is("unloaded_at", null));
+      // Something noted at collection that wasn't handed over is put on the booking for the office.
+      const kept = notHandedOver(accessories);
+      if (kept.length) {
+        const who = String(prof.name ?? "").trim() || "Driver";
+        const { error: noteError } = await db.from("order_comments").insert({
+          order_id: order.id, admin_id: uid, admin_name: who,
+          comment: `Driver app: not ticked as handed over at delivery: ${kept.join(", ")}.`,
+        });
+        if (noteError) console.error("handover note failed");
+      }
     }
 
     // Booking and timeline change together, by the same rule Shipday's "completed" uses.
@@ -630,6 +687,7 @@ Deno.serve(async (req) => {
     if (parsed.data.event === "contact") return await recordContacts(db, uid, prof, parsed.data);
     if (parsed.data.event === "arrived") return await recordArrival(db, uid, prof, parsed.data);
     if (parsed.data.event === "out_of_order") return await recordOutOfOrder(db, uid, prof, parsed.data);
+    if (parsed.data.event === "collection_photos") return await collectionPhotos(db, uid, parsed.data);
     const { data: a } = await db.from("saved_route_assignments").select("id, saved_route_id, vehicle_id, registration, started_at")
       .eq("driver_id", uid).eq("route_date", today).order("updated_at", { ascending: false }).limit(1).maybeSingle();
     if (!a) return json({ error: "You have no route today" }, 403);
