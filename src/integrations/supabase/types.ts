@@ -140,6 +140,10 @@ export type Database = {
           approval_email_sent_at: string | null
           approval_recipient: string | null
           approval_sent_to_at: string | null
+          assigned_at: string | null
+          assigned_by_id: string | null
+          assigned_mechanic_id: string | null
+          assigned_mechanic_name: string | null
           bike_brand: string | null
           bike_model: string | null
           bike_type: string | null
@@ -210,6 +214,10 @@ export type Database = {
           approval_email_sent_at?: string | null
           approval_recipient?: string | null
           approval_sent_to_at?: string | null
+          assigned_at?: string | null
+          assigned_by_id?: string | null
+          assigned_mechanic_id?: string | null
+          assigned_mechanic_name?: string | null
           bike_brand?: string | null
           bike_model?: string | null
           bike_type?: string | null
@@ -278,6 +286,10 @@ export type Database = {
           approval_email_sent_at?: string | null
           approval_recipient?: string | null
           approval_sent_to_at?: string | null
+          assigned_at?: string | null
+          assigned_by_id?: string | null
+          assigned_mechanic_id?: string | null
+          assigned_mechanic_name?: string | null
           bike_brand?: string | null
           bike_model?: string | null
           bike_type?: string | null
@@ -9970,6 +9982,7 @@ export type Database = {
         }
         Returns: string
       }
+      _is_workshop_staff: { Args: { _uid: string }; Returns: boolean }
       _label_staff_role: { Args: { _uid: string }; Returns: string }
       _normalise_postcode: { Args: { p: string }; Returns: string }
       _order_repair_payment_hold: {
@@ -10246,6 +10259,10 @@ export type Database = {
           p_pickup_id?: string
           p_set_created_at?: boolean
         }
+        Returns: undefined
+      }
+      assign_inspection_mechanic: {
+        Args: { p_inspection_id: string; p_mechanic_id: string }
         Returns: undefined
       }
       can_manage_review: { Args: { _cycle_id: string }; Returns: boolean }
@@ -10718,6 +10735,14 @@ export type Database = {
           _user_id: string
         }
         Returns: boolean
+      }
+      inspection_mechanics: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          id: string
+          name: string
+          on_shift: boolean
+        }[]
       }
       invoice_check_cutoff: {
         Args: Record<PropertyKey, never>
