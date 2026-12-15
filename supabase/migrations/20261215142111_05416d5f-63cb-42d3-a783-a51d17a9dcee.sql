@@ -1,0 +1,1 @@
+REVOKE EXECUTE ON FUNCTION public._is_workshop_staff(uuid) FROM authenticated;
