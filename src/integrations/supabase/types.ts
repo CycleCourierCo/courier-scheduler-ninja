@@ -5348,6 +5348,7 @@ export type Database = {
       }
       leg_events: {
         Row: {
+          captured_at: string | null
           created_at: string
           customer_channels: string[]
           customer_notified_at: string | null
@@ -5359,6 +5360,7 @@ export type Database = {
           leg_type: string
           note: string | null
           order_id: string
+          proof_id: string | null
           reason: string | null
           route_date: string
           saved_route_assignment_id: string | null
@@ -5366,6 +5368,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          captured_at?: string | null
           created_at?: string
           customer_channels?: string[]
           customer_notified_at?: string | null
@@ -5377,12 +5380,14 @@ export type Database = {
           leg_type: string
           note?: string | null
           order_id: string
+          proof_id?: string | null
           reason?: string | null
           route_date: string
           saved_route_assignment_id?: string | null
           vehicle_id?: string | null
         }
         Update: {
+          captured_at?: string | null
           created_at?: string
           customer_channels?: string[]
           customer_notified_at?: string | null
@@ -5394,6 +5399,7 @@ export type Database = {
           leg_type?: string
           note?: string | null
           order_id?: string
+          proof_id?: string | null
           reason?: string | null
           route_date?: string
           saved_route_assignment_id?: string | null
@@ -6321,6 +6327,8 @@ export type Database = {
           cancelled_at: string | null
           cancelled_by: string | null
           collection_code: string | null
+          collection_code_given_at: string | null
+          collection_code_given_by: string | null
           collection_confirmation_sent_at: string | null
           collection_driver_name: string | null
           collection_driver_shipday_id: string | null
@@ -6400,6 +6408,7 @@ export type Database = {
           misallocated_original_by_name: string | null
           needs_inspection: boolean | null
           needs_payment_on_collection: boolean | null
+          needs_payment_on_delivery: boolean
           ni_bfs_number: string | null
           ni_bfs_updated_at: string | null
           ni_direction: string | null
@@ -6413,6 +6422,7 @@ export type Database = {
           order_collected: boolean | null
           order_delivered: boolean | null
           payment_collection_phone: string | null
+          payment_delivery_phone: string | null
           pickup_date: Json | null
           pickup_timeslot: string | null
           quickbooks_invoice_public_url: string | null
@@ -6438,6 +6448,7 @@ export type Database = {
           shopify_order_id: string | null
           status: Database["public"]["Enums"]["order_status"]
           storage_locations: Json | null
+          swap_partner_order_id: string | null
           tracking_events: Json | null
           tracking_number: string | null
           updated_at: string
@@ -6476,6 +6487,8 @@ export type Database = {
           cancelled_at?: string | null
           cancelled_by?: string | null
           collection_code?: string | null
+          collection_code_given_at?: string | null
+          collection_code_given_by?: string | null
           collection_confirmation_sent_at?: string | null
           collection_driver_name?: string | null
           collection_driver_shipday_id?: string | null
@@ -6555,6 +6568,7 @@ export type Database = {
           misallocated_original_by_name?: string | null
           needs_inspection?: boolean | null
           needs_payment_on_collection?: boolean | null
+          needs_payment_on_delivery?: boolean
           ni_bfs_number?: string | null
           ni_bfs_updated_at?: string | null
           ni_direction?: string | null
@@ -6568,6 +6582,7 @@ export type Database = {
           order_collected?: boolean | null
           order_delivered?: boolean | null
           payment_collection_phone?: string | null
+          payment_delivery_phone?: string | null
           pickup_date?: Json | null
           pickup_timeslot?: string | null
           quickbooks_invoice_public_url?: string | null
@@ -6593,6 +6608,7 @@ export type Database = {
           shopify_order_id?: string | null
           status: Database["public"]["Enums"]["order_status"]
           storage_locations?: Json | null
+          swap_partner_order_id?: string | null
           tracking_events?: Json | null
           tracking_number?: string | null
           updated_at?: string
@@ -6630,6 +6646,8 @@ export type Database = {
           cancelled_at?: string | null
           cancelled_by?: string | null
           collection_code?: string | null
+          collection_code_given_at?: string | null
+          collection_code_given_by?: string | null
           collection_confirmation_sent_at?: string | null
           collection_driver_name?: string | null
           collection_driver_shipday_id?: string | null
@@ -6709,6 +6727,7 @@ export type Database = {
           misallocated_original_by_name?: string | null
           needs_inspection?: boolean | null
           needs_payment_on_collection?: boolean | null
+          needs_payment_on_delivery?: boolean
           ni_bfs_number?: string | null
           ni_bfs_updated_at?: string | null
           ni_direction?: string | null
@@ -6722,6 +6741,7 @@ export type Database = {
           order_collected?: boolean | null
           order_delivered?: boolean | null
           payment_collection_phone?: string | null
+          payment_delivery_phone?: string | null
           pickup_date?: Json | null
           pickup_timeslot?: string | null
           quickbooks_invoice_public_url?: string | null
@@ -6747,6 +6767,7 @@ export type Database = {
           shopify_order_id?: string | null
           status?: Database["public"]["Enums"]["order_status"]
           storage_locations?: Json | null
+          swap_partner_order_id?: string | null
           tracking_events?: Json | null
           tracking_number?: string | null
           updated_at?: string
@@ -7308,6 +7329,51 @@ export type Database = {
           updated_at?: string
         }
         Relationships: []
+      }
+      payment_confirmations: {
+        Row: {
+          confirmed_at: string
+          created_at: string
+          driver_id: string | null
+          driver_name: string | null
+          id: string
+          leg_type: string
+          method: string
+          order_id: string
+          phone: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          confirmed_at: string
+          created_at?: string
+          driver_id?: string | null
+          driver_name?: string | null
+          id?: string
+          leg_type: string
+          method?: string
+          order_id: string
+          phone?: string | null
+        }
+        Update: {
+          confirmed_at?: string
+          created_at?: string
+          driver_id?: string | null
+          driver_name?: string | null
+          id?: string
+          leg_type?: string
+          method?: string
+          order_id?: string
+          phone?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payment_confirmations_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       payroll_runs: {
         Row: {
@@ -10363,6 +10429,7 @@ export type Database = {
         }
         Returns: Json
       }
+      _driver_stop_file_ok: { Args: { _name: string }; Returns: boolean }
       _forecast_area: { Args: { p_addr: Json }; Returns: string }
       _free_bay_slots: {
         Args: { p_locs: Json; p_order_id: string }
@@ -10653,6 +10720,10 @@ export type Database = {
         Args: { status: string; user_id: string }
         Returns: boolean
       }
+      apply_leg_completion: {
+        Args: { p_event: Json; p_order_id: string; p_patch: Json }
+        Returns: undefined
+      }
       apply_shipday_tracking: {
         Args: {
           p_delivery_id?: string
@@ -10748,6 +10819,10 @@ export type Database = {
           p_payer: string
           p_type: string
         }
+        Returns: Json
+      }
+      cs_set_pay_on_delivery: {
+        Args: { p_needed: boolean; p_order_id: string; p_phone: string }
         Returns: Json
       }
       cs_update_order_bikes: {
