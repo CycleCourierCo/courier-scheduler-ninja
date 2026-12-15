@@ -28,7 +28,10 @@ function InhouseAppSwitch({ user }: { user: UserProfile }) {
     setSaving(true);
     const { data, error } = await (supabase as any).from("profiles").update({ uses_inhouse_app: next }).eq("id", user.id).select("uses_inhouse_app").maybeSingle();
     setSaving(false);
-    if (error || data?.uses_inhouse_app !== next) { toast.error("Couldn't change the driver app setting. Try again."); return; }
+    if (error || data?.uses_inhouse_app !== next) {
+      toast.error(/Shipday number/i.test(error?.message ?? "") ? error!.message : "Couldn't change the driver app setting. Try again.");
+      return;
+    }
     setOn(next);
     user.uses_inhouse_app = next;
     toast.success(next ? "This driver now uses the new driver app" : "This driver is back on Shipday only");
