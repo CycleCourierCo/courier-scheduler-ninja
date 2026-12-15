@@ -112,6 +112,8 @@ import InspectionFilters, {
   EMPTY_INSPECTION_FILTERS,
   type InspectionFilterState,
 } from "@/components/inspections/InspectionFilters";
+import InspectionWorkspace, { type InspectionSort } from "@/components/inspections/InspectionWorkspace";
+import { filtersFromParams, filtersToParams, isQuickView, matchesQuickView, type QuickView } from "@/lib/inspectionStages";
 import { uuid } from "@/lib/uuid";
 import { useWorkshopSettings } from "@/lib/labourPricing";
 import { customerApproval, canUndoCustomerApproval } from "@/lib/repairApproval";
@@ -308,7 +310,6 @@ const BicycleInspections = () => {
   const [newIssueDraft, setNewIssueDraft] = useState<{ description: string; cost: string; partsCost: string; labourCost: string; partName: string; partSpec: string; partNumber: string; partsInStock: boolean; repairId: string | null; payer: "customer" | "receiver"; inventoryItemId?: string | null; inventoryQty?: number; supplierPart?: SupplierChoice | null }>({ description: "", cost: "", partsCost: "", labourCost: "", partName: "", partSpec: "", partNumber: "", partsInStock: false, repairId: null, payer: "customer" });
 
   const [customerResponses, setCustomerResponses] = useState<Record<string, string>>({});
-  const [sortBy, setSortBy] = useState<"oldest_collected" | "newest_collected" | "tracking_asc">("oldest_collected");
 
   // Workshop time limits for the Overdue tab and badges.
   const { data: overdueLimits = DEFAULT_OVERDUE_LIMITS } = useQuery({
@@ -363,10 +364,28 @@ const BicycleInspections = () => {
   });
 
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
-  const [searchQuery, setSearchQuery] = useState(searchParams.get("q") || "");
-
-  const [filters, setFilters] = useState<InspectionFilterState>({ ...EMPTY_INSPECTION_FILTERS });
+  // Search, sort, filters and quick view live in the address bar so a link or a refresh keeps them.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const patchParam = (key: string, value: string | null) =>
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (value) next.set(key, value); else next.delete(key);
+      return next;
+    }, { replace: true });
+  const searchQuery = searchParams.get("q") || "";
+  const setSearchQuery = (value: string) => patchParam("q", value || null);
+  const sortParam = searchParams.get("sort");
+  const sortBy: InspectionSort = sortParam === "newest_collected" || sortParam === "tracking_asc" ? sortParam : "oldest_collected";
+  const setSortBy = (value: InspectionSort) => patchParam("sort", value === "oldest_collected" ? null : value);
+  const quickViewParam = searchParams.get("qv");
+  const quickView: QuickView | null = isQuickView(quickViewParam) ? quickViewParam : null;
+  const filterKey = filtersToParams(new URLSearchParams(), filtersFromParams(searchParams, EMPTY_INSPECTION_FILTERS)).toString();
+  const filters = useMemo<InspectionFilterState>(
+    () => filtersFromParams(new URLSearchParams(filterKey), EMPTY_INSPECTION_FILTERS),
+    [filterKey],
+  );
+  const setFilters = (next: InspectionFilterState) =>
+    setSearchParams((prev) => filtersToParams(prev, next), { replace: true });
 
   
   // Inspection checklist dialog state
@@ -1762,6 +1781,7 @@ const BicycleInspections = () => {
     }
 
     return sortedInspections.filter((o: any) => {
+      if (quickView && !matchesQuickView(quickView, o, getInspectionCollectedAt(o), user?.id)) return false;
       if (q) {
         const haystack = [
           o.tracking_number,
@@ -1806,7 +1826,7 @@ const BicycleInspections = () => {
 
       return true;
     });
-  }, [sortedInspections, searchQuery, filters]);
+  }, [sortedInspections, searchQuery, filters, quickView, user?.id]);
 
 
   // Bucket inspections by status in a single pass — filtering the whole list
@@ -3844,12 +3864,6 @@ const BicycleInspections = () => {
                   : "View inspection status for your bikes"}
               </p>
             </div>
-            {canManageInspections && (
-              <Button onClick={() => setNewWorkshopOpen(true)} className="w-full sm:w-auto">
-                <Plus className="h-4 w-4 mr-1" />
-                New workshop inspection
-              </Button>
-            )}
           </div>
         </DashboardHeader>
 
@@ -3863,7 +3877,62 @@ const BicycleInspections = () => {
           />
         )}
 
-        {isLoading ? (
+        {canManageInspections ? (
+          <InspectionWorkspace
+            buckets={{
+              awaiting: awaitingInspection,
+              collected,
+              pricing: awaitingPricing,
+              issues: withIssues,
+              "pending-receiver": pendingReceiver,
+              "awaiting-parts": awaitingParts,
+              "awaiting-repair": awaitingRepair,
+              "inspected-serviced": inspectedAndServiced,
+              "repairs-declined": repairsDeclined,
+              invoiced: invoicedList,
+            }}
+            overdue={overdueList}
+            loading={isLoading}
+            userId={user?.id}
+            isAdmin={isAdmin}
+            search={searchQuery}
+            onSearch={setSearchQuery}
+            sort={sortBy}
+            onSort={setSortBy}
+            filters={filters}
+            onFilters={setFilters}
+            filterOptions={filterOptions}
+            quickView={quickView}
+            onQuickView={(v) => patchParam("qv", v)}
+            bikeTime={(bike) => {
+              const stage = bike.inspection?.status;
+              if (!canSeeBikeTimes || !(timeReady || !stage || stage === "pending")) return null;
+              return timeLabel(bikeRepairTime(bike.issues || [], stage, minutesByRepair, repairHourlyRate));
+            }}
+            pendingTime={(bikes) => {
+              const inspectionOnly = bikes.every((bike) => !bike.inspection?.status || bike.inspection.status === "pending");
+              if (!(timeReady || inspectionOnly)) return null;
+              const pending = stageRepairTimeBreakdown(bikes, minutesByRepair, repairHourlyRate).pending;
+              return { label: timeLabel(pending), minutes: pending.minutes };
+            }}
+            collectedAt={(bike) => getInspectionCollectedAt(bike)}
+            overdueDays={(bike) => {
+              const od = getWorkshopOverdue(bike, overdueLimits);
+              return od?.overdue ? od.workingDays : 0;
+            }}
+            unread={(bike) => unreadReplies?.get(bike.workshop_only ? bike.inspection?.id : bike.id) || 0}
+            renderBike={renderInspectionCard}
+            onStart={(bike) => handleOpenInspectionChecklist(bike.id)}
+            onNew={() => setNewWorkshopOpen(true)}
+            schedule={<WorkshopScheduleTab canManage={isAdmin} />}
+            notice={(repairTimes.isError || workshopSettings.isError) ? (
+              <div role="alert" className="flex flex-wrap items-center gap-2 py-2 text-sm">
+                Repair times didn’t load.
+                <Button variant="outline" size="sm" onClick={() => { void repairTimes.refetch(); void workshopSettings.refetch(); }}>Retry</Button>
+              </div>
+            ) : undefined}
+          />
+        ) : isLoading ? (
           <div className="flex items-center justify-center h-64">
             <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
           </div>
