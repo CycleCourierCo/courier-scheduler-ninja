@@ -19,7 +19,8 @@ Built from the brief, the 15 screens, the journey map and the design pack, in th
 - Yard: Birmingham Depot, B10 0AD, using its saved map position.
 - Look: the designs' font and darker sage, on the driver screens only. The rest of the app keeps today's look.
 - Racks: A, B and C with 4 spaces each on every van, no floor spots. Boxes and similar items load without a rack space. Bigger bikes take more than one space.
-- Pay on delivery: bookings gain a pay-on-delivery tick and phone number. The driver gets a confirmed YES before handing over. We still never take money.
+- Pay on delivery: creating a booking gains a pay-on-delivery tick, and ticking it asks for the phone number to call. The driver calls that number and gets a confirmed YES before handing over. We still never take money.
+- Heavy e-bikes take one rack space.
 
 ## Phase 1: in the yard (screens 01, 02, 02b, 02c, 03)
 
@@ -29,7 +30,7 @@ Can go live while Shipday still runs the stops.
 2. Start shift: route name, van, counts of deliveries, collections and part-exchanges, first slot, heads-up tags. The button only works inside the yard. Outside it, the driver sees how far away they are.
 3. Loading list: "loaded by you" and "checked by loader" progress; All, Depot and Drivers filters; depot bikes show their bay; bikes from other drivers are grouped by driver and van. E-bikes need charger, two keys, battery fitted and locked, and display ticked before they can be loaded.
 4. Scan label: camera scanner with torch and "Type code". A match ticks the bike and shows its rack space in large type. Ticking by hand still works and is flagged to the office.
-5. Rack spaces: suggested automatically so the last delivery goes in first; the driver or loader can change one. Bikes use the existing spaces list, rounded up to whole rack spaces. Items under one space show as "No rack space".
+5. Rack spaces: suggested automatically so the last delivery goes in first; the driver or loader can change one. Bikes use the existing spaces list, rounded up to whole rack spaces, except heavy e-bikes, which take one. Items under one space show as "No rack space".
 6. Damage on receipt: tap the bike outline to add a mark. A new mark needs a close-up, a whole-bike photo and a note. Earlier marks show as "Noted at collection". A "who had this bike" timeline. A new mark notifies the office and the previous holder.
 7. Loader check, on the loader's own login: top-down van plan with the three racks, each bike with the driver's tick and the loader's tick, scan to check, then "Sign off & release van". The driver's phone updates live.
 8. The route cannot be started until every bike has both ticks and the loader has signed off.
@@ -49,7 +50,7 @@ Can go live while Shipday still runs the stops.
 4. Delivery: scan first, the payment check when needed, e-bike items ticked one by one, six photos, "same condition as at collection", signature and name.
 5. Wrong bike: a wrong label blocks the handover, shows what was scanned beside what the stop needs, and is logged as a near-miss.
 6. Part-exchange: one stop, deliver the first bike, then collect the second with the "valued at £X, subject to condition" warning.
-7. Pay-on-delivery tick and phone added to the booking form and the staff order page.
+7. Pay-on-delivery tick added to the create-booking form. Ticking it makes the pay-on-delivery phone number required. Staff can change both on the order page.
 
 ## Phase 4: customer tracking and cutover (screen 12)
 
@@ -63,10 +64,8 @@ Failed or refused stops, end-of-shift summary, the driver's van walk-round and f
 
 ## To settle before the phase that needs it
 
-- Phase 1: heavy e-bikes count as 1.5 spaces today. Rounded up they take two rack spaces; say if they should take one.
 - Phase 3: the accessories wording (the brief suggests "Pedals bagged · Accessories bag attached · Wheels/thru-axles fitted · Lights/computer removed").
 - Phase 3: the WhatsApp YES/NO message has to be created and approved in SendZen before it can send.
-- Phase 3: who is called on a pay-on-delivery job. I will assume the phone number entered on the booking.
 
 ## How each phase is checked
 
