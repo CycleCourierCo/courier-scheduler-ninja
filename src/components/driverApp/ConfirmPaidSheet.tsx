@@ -8,18 +8,18 @@ import { whatsappUrl } from "@/lib/driverApp/road";
 import { DEPOT_RECEIVER } from "@/constants/depot";
 import { Sheet } from "./parts";
 
-function Contact({ label, name, phone, note }: { label: string; name: string; phone?: string | null; note?: string }) {
+function Contact({ label, name, phone, note, who = name }: { label: string; name: string; phone?: string | null; note?: string; who?: string }) {
   return (
     <div className="flex items-center gap-3 rounded-xl bg-muted p-3">
       <div className="min-w-0 flex-1">
         <p className="text-xs font-extrabold uppercase tracking-wider text-muted-foreground">{label}</p>
         <p className="text-xl font-extrabold leading-tight">{name}</p>
-        <p className="text-base text-muted-foreground">{[phone, note].filter(Boolean).join(" · ") || "No phone number on the booking"}</p>
+        <p className="text-base text-muted-foreground">{[phone !== name ? phone : null, note].filter(Boolean).join(" · ") || "No phone number on the booking"}</p>
       </div>
       {phone && (
         <>
-          <a href={telUrl(phone)} aria-label={`Call ${name}`} className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground"><Phone className="h-6 w-6" aria-hidden /></a>
-          <a href={whatsappUrl(phone)} target="_blank" rel="noreferrer" aria-label={`WhatsApp ${name}`} className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-secondary text-primary"><MessageCircle className="h-6 w-6" aria-hidden /></a>
+          <a href={telUrl(phone)} aria-label={`Call ${who}`} className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground"><Phone className="h-6 w-6" aria-hidden /></a>
+          <a href={whatsappUrl(phone)} target="_blank" rel="noreferrer" aria-label={`WhatsApp ${who}`} className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-secondary text-primary"><MessageCircle className="h-6 w-6" aria-hidden /></a>
         </>
       )}
     </div>
@@ -42,7 +42,7 @@ export function ConfirmPaidSheet({ stop, confirmedAt, onConfirm, onClose }: {
       ) : (
         <div className="space-y-2">
           <button type="button" onClick={onConfirm} className="h-14 w-full rounded-xl bg-primary text-lg font-extrabold text-primary-foreground">
-            {seller} confirmed they've been paid
+            Confirmed · paid in full
           </button>
           <div className="grid grid-cols-2 gap-2">
             <a href={telUrl(DEPOT_RECEIVER.phone)} className="flex h-14 items-center justify-center rounded-xl bg-muted text-base font-extrabold">Wait / call office</a>
@@ -61,7 +61,7 @@ export function ConfirmPaidSheet({ stop, confirmedAt, onConfirm, onClose }: {
 
         <section aria-label="Call the payment contact" className="space-y-2">
           <h3 className="text-xl font-extrabold">Call the payment contact</h3>
-          <Contact label="Payment contact" name={stop.paymentPhone ? (pickup ? seller : "Number on the booking") : seller} phone={stop.paymentPhone} note="payment number on the booking" />
+          <Contact label="Payment contact" name={stop.paymentPhone || seller} who="the payment contact" phone={stop.paymentPhone} note={stop.paymentPhone ? "the payment number on the booking" : undefined} />
           {other?.name && <Contact label={pickup ? "Buyer · receiver" : "Seller · sender"} name={other.name} phone={other.phone} />}
         </section>
 
@@ -81,7 +81,7 @@ export function ConfirmPaidSheet({ stop, confirmedAt, onConfirm, onClose }: {
             </a>
           </div>
         )}
-        {!confirmedAt && <p className="text-base text-muted-foreground">Only mark it once you've heard a clear yes. Your name and the time are saved on the booking.</p>}
+        {!confirmedAt && <p className="text-base text-muted-foreground">Only mark it once {seller} has given you a clear yes. Your name and the time are saved on the booking.</p>}
       </div>
     </Sheet>
   );

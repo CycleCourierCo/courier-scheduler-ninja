@@ -56,6 +56,7 @@ export default function RoadFlow({ driverId, routeName, registration, stops: raw
   const startProblem = openStop ? captureStartProblems(openStop, capture, pendingPartner)[0]?.message ?? null : null;
   const problems = openStop ? captureProblems(openStop, capture, pendingPartner) : [];
   const waiting = pending + captures.queued;
+  const capturing = (step === "capture" || step === "scan") && !openDone && !startProblem;
 
   // Navigate opens the maps app straight away; telling the customer happens behind it, once per job.
   const sending = useRef(new Set<string>());
@@ -141,7 +142,7 @@ export default function RoadFlow({ driverId, routeName, registration, stops: raw
         </ul>
       </nav>
 
-      {openStop && openGroup && (
+      {openStop && openGroup && !capturing && (
         <JobPage stop={openStop} number={openGroup.number} total={groups.length} done={stopFinished(openStop)} capture={capture}
           startBlocked={startProblem} partner={partner} partnerDone={partner ? stopFinished(partner, proofSaved) : undefined}
           onBack={() => set({ job: null, step: null })} onNavigate={() => navigate(openGroup)}
@@ -155,7 +156,7 @@ export default function RoadFlow({ driverId, routeName, registration, stops: raw
           onConfirm={() => captures.update(openStop, () => ({ paidConfirmedAt: new Date().toISOString() }))}
           onClose={() => set({ step: null })} />
       )}
-      {openStop && openGroup && (step === "capture" || step === "scan") && !openDone && !startProblem && (
+      {openStop && openGroup && capturing && (
         <StopCapture stop={openStop} number={openGroup.number} capture={capture} problems={problems} load={load} saving={saving}
           onChange={(change) => captures.update(openStop, change)}
           onScan={(into) => { setScanInto(into); set({ step: "scan" }); }}
@@ -167,7 +168,7 @@ export default function RoadFlow({ driverId, routeName, registration, stops: raw
           }}
           onBack={() => set({ step: null })} />
       )}
-      {openStop && openGroup && step === "scan" && !openDone && !startProblem && (
+      {openStop && openGroup && capturing && step === "scan" && (
         <StopScanSheet stop={openStop} number={openGroup.number} groups={groups} load={load} intoSlot={scanInto}
           onScan={(scan) => { captures.update(openStop, (c) => ({ scans: [...c.scans, scan] })); void captures.flush(); }}
           onClose={() => set({ step: "capture" })} />
