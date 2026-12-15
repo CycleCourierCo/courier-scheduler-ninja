@@ -59,6 +59,7 @@ import { isPollingPaused } from "@/lib/pollingPause";
 import { supabase } from "@/integrations/supabase/client";
 import { hasRole, getRoles } from "@/lib/roles";
 import DriverPhotosSection from "@/components/orders/DriverPhotosSection";
+import StopRecordSection from "@/components/orders/StopRecordSection";
 import { mapDbOrderToOrderType } from "@/services/orderServiceUtils";
 import { generateSingleOrderLabel } from "@/utils/labelUtils";
 import { formatTimeslotWindow } from "@/utils/timeslotUtils";
@@ -1944,6 +1945,8 @@ const OrderDetail = () => {
                 <DriverPhotosSection orderId={order.id} canDelete={isAdmin} />
               </>
             )}
+
+            {(isAdminOrRoutePlanner || hasRole(userProfile, 'cs_agent')) && <div className="mt-6"><StopRecordSection orderId={order.id} /></div>}
 
             <Separator className="my-6" />
 

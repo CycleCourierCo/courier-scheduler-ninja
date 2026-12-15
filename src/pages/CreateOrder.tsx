@@ -1,4 +1,5 @@
 import React from "react";
+import { payOnDeliveryError } from "@/lib/payOnDelivery";
 import { useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -107,6 +108,8 @@ const orderSchema = z.object({
   customerOrderNumber: z.string().optional(),
   needsPaymentOnCollection: z.boolean().default(false),
   paymentCollectionPhone: z.string().optional(),
+  needsPaymentOnDelivery: z.boolean().default(false),
+  paymentDeliveryPhone: z.string().optional(),
   isBikeSwap: z.boolean().default(false),
   partExchangeBikeBrand: z.string().optional(),
   partExchangeBikeModel: z.string().optional(),
@@ -180,6 +183,12 @@ const orderSchema = z.object({
     });
   }
   
+  // Pay on delivery: ticking it makes the phone number required
+  const payOnDeliveryProblem = payOnDeliveryError(!!data.needsPaymentOnDelivery, data.paymentDeliveryPhone);
+  if (payOnDeliveryProblem) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: payOnDeliveryProblem, path: ["paymentDeliveryPhone"] });
+  }
+
   // Check part exchange bike details
   if (data.isBikeSwap) {
     if (!data.partExchangeBikeBrand?.trim()) {
@@ -253,6 +262,8 @@ const CreateOrder = () => {
       customerOrderNumber: "",
       needsPaymentOnCollection: false,
       paymentCollectionPhone: "",
+      needsPaymentOnDelivery: false,
+      paymentDeliveryPhone: "",
       isBikeSwap: false,
       partExchangeBikeBrand: "",
       partExchangeBikeModel: "",
@@ -304,6 +315,8 @@ const CreateOrder = () => {
     "collectionCode",
     "needsPaymentOnCollection",
     "paymentCollectionPhone",
+    "needsPaymentOnDelivery",
+    "paymentDeliveryPhone",
     "isBikeSwap",
     "partExchangeBikeBrand",
     "partExchangeBikeModel",
@@ -351,7 +364,8 @@ const CreateOrder = () => {
     const ebayValid = !isEbayOrder || (collectionCode && collectionCode.trim() !== '');
     
     // Payment collection validation
-    const paymentValid = !needsPaymentOnCollection || (paymentCollectionPhone && paymentCollectionPhone.trim() !== '');
+    const paymentValid = (!needsPaymentOnCollection || (paymentCollectionPhone && paymentCollectionPhone.trim() !== ''))
+      && !payOnDeliveryError(!!form.getValues("needsPaymentOnDelivery"), form.getValues("paymentDeliveryPhone"));
     
     // Part exchange validation
     const swapValid = !isBikeSwap || (
@@ -411,6 +425,11 @@ const CreateOrder = () => {
         deliveryInstructions += `\n\nPayment required when collecting, please call ${data.paymentCollectionPhone}`;
       }
       
+      // Pay on delivery: shown to the driver before the bike is handed over
+      if (data.needsPaymentOnDelivery && data.paymentDeliveryPhone) {
+        deliveryInstructions += `\n\nDo not hand over until payment is confirmed, please call ${data.paymentDeliveryPhone}`;
+      }
+
       const transformedData = {
         ...data,
         bikeBrand: data.bikes.length > 1 ? 'Multiple bikes' : (data.bikes[0]?.brand || ''),
@@ -608,7 +627,7 @@ const CreateOrder = () => {
                 // Check which tab has errors and navigate there
                 const hasDetailsErrors = errors.bikes || errors.bikeQuantity || errors.isEbayOrder || 
                   errors.collectionCode || errors.needsPaymentOnCollection || 
-                  errors.paymentCollectionPhone || errors.isBikeSwap || 
+                  errors.paymentCollectionPhone || errors.paymentDeliveryPhone || errors.isBikeSwap || 
                   errors.partExchangeBikeBrand || errors.partExchangeBikeModel || errors.partExchangeBikeType;
                 
                 const hasSenderErrors = errors.sender;

@@ -94,7 +94,8 @@ async function ensureProofFile(path: string, blob: Blob, contentType: string) {
   }
 }
 
-async function uploadProof(p: QueuedProof, driverId: string) {
+/** Reserves the file paths, uploads, then records the proof. Safe to repeat with the same proof. */
+export async function uploadProof(p: QueuedProof, driverId: string) {
   const base = `${driverId}/${p.orderId}/${p.id}`;
   const photoPaths = p.photos.map((_, i) => `${base}/photo-${i + 1}.jpg`);
   const signaturePath = p.signature ? `${base}/signature.png` : null;

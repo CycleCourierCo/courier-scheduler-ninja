@@ -22,6 +22,11 @@ const OrderOptions: React.FC<OrderOptionsProps> = ({ control }) => {
     name: "needsPaymentOnCollection",
   });
 
+  const needsPaymentOnDelivery = useWatch({
+    control,
+    name: "needsPaymentOnDelivery",
+  });
+
   const isEbayOrder = useWatch({
     control,
     name: "isEbayOrder",
@@ -56,6 +61,14 @@ const OrderOptions: React.FC<OrderOptionsProps> = ({ control }) => {
       clearErrors("paymentCollectionPhone");
     }
   }, [needsPaymentOnCollection, setValue, clearErrors]);
+
+  // Clear the pay-on-delivery phone when the toggle is turned off
+  React.useEffect(() => {
+    if (!needsPaymentOnDelivery) {
+      setValue("paymentDeliveryPhone", "");
+      clearErrors("paymentDeliveryPhone");
+    }
+  }, [needsPaymentOnDelivery, setValue, clearErrors]);
 
   // Clear part exchange fields when toggle is turned off
   React.useEffect(() => {
@@ -152,6 +165,43 @@ const OrderOptions: React.FC<OrderOptionsProps> = ({ control }) => {
                 </FormControl>
                 <FormDescription>
                   Phone number for the driver to call to process payment on collection.
+                </FormDescription>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+        )}
+
+        <FormField
+          control={control}
+          name="needsPaymentOnDelivery"
+          render={({ field }) => (
+            <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
+              <div className="space-y-0.5">
+                <FormLabel className="text-base">Pay on Delivery</FormLabel>
+                <FormDescription>
+                  Toggle if the bike must be paid for before it is handed over. The buyer pays the seller directly; our driver never takes money.
+                </FormDescription>
+              </div>
+              <FormControl>
+                <Switch checked={!!field.value} onCheckedChange={field.onChange} />
+              </FormControl>
+            </FormItem>
+          )}
+        />
+
+        {needsPaymentOnDelivery && (
+          <FormField
+            control={control}
+            name="paymentDeliveryPhone"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Pay on Delivery Phone Number *</FormLabel>
+                <FormControl>
+                  <Input type="tel" autoComplete="off" placeholder="Enter phone number" {...field} value={field.value ?? ""} />
+                </FormControl>
+                <FormDescription>
+                  The driver calls this number and needs a clear yes that the bike has been paid for before handing it over.
                 </FormDescription>
                 <FormMessage />
               </FormItem>

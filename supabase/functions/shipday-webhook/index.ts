@@ -4,7 +4,7 @@ import { initSentry, captureException } from "../_shared/sentry.ts";
 import { niDirectionOf, isFerryLeg } from "../_shared/northernIreland.ts";
 import { logInboundWebhook } from "../_shared/integrationLog.ts";
 import { fetchShipdayProof, saveShipdayProof } from "../_shared/shipdayProof.ts";
-import { onTheWayOutcome } from "../_shared/legEvents.ts";
+import { onTheWayOutcome, completedOutcome, statusFlags } from "../_shared/legEvents.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -268,15 +268,10 @@ serve(async (req) => {
         });
       }
 
-      if (isPickup) {
-        newStatus = "collected";
-        statusDescription = "Driver has collected the bike";
-      } else {
-        newStatus = (niFerryLeg && isDelivery) ? "delivered_to_ferry" : "delivered";
-        statusDescription = (niFerryLeg && isDelivery)
-          ? "Delivered to Port - awaiting transport across the Irish Sea"
-          : "Driver has delivered the bike";
-      }
+      // Same rule as the in-house driver app (leg-event).
+      const outcome = completedOutcome(isPickup ? "pickup" : "delivery", niFerryLeg && isDelivery);
+      newStatus = outcome.status;
+      statusDescription = outcome.description;
     } else if (event === "ORDER_FAILED") {
       const pickupDates = (dbOrder as any).pickup_date;
       const deliveryDates = (dbOrder as any).delivery_date;
@@ -514,51 +509,11 @@ serve(async (req) => {
       updated_at: new Date().toISOString(),
     };
 
-    // Foam My Bike stage helpers — never move a foam order backwards.
-    const currentFoamStatus = (dbOrder as any).foam_status as string | null;
-    const foamOrder = !!currentFoamStatus;
-    const nowIso = new Date().toISOString();
-
-    // Set collection/delivery booleans based on status
-    if (newStatus === 'collected' && (isPickup || (dbOrder as any).order_collected === true)) {
-      updateData.order_collected = true;
-      // Collected foam bikes are on their way to the depot for foaming.
-      if (foamOrder && currentFoamStatus === 'pending_collection') {
-        updateData.foam_status = 'pending_foaming';
-        if (!(dbOrder as any).foam_pending_foaming_at) {
-          updateData.foam_pending_foaming_at = nowIso;
-        }
-      }
-    }
-    if (newStatus === 'delivered') {
-      updateData.order_collected = true;  // Must be collected to be delivered
-      updateData.order_delivered = true;
-    }
-    // Inbound NI: the collection at the ferry hand-off point means our ferry
-    // partner has handed the bike over, so advance the inbound stage. Stages only
-    // ever move forward.
-    if (
-      isInboundFerryPickup &&
-      (newStatus === 'collected' || newStatus === 'driver_to_delivery')
-    ) {
-      if ((dbOrder as any).ni_inbound_status !== 'collected_from_partner') {
-        updateData.ni_inbound_status = 'collected_from_partner';
-      }
-      if (!(dbOrder as any).ni_inbound_received_at) {
-        updateData.ni_inbound_received_at = nowIso;
-      }
-    }
-
-    if (newStatus === 'delivered_to_ferry') {
-      // Bike has reached the Irish Sea carrier but not the customer yet
-      updateData.order_collected = true;
-      if (foamOrder && currentFoamStatus !== 'delivered_to_ferry' && currentFoamStatus !== 'delivered_ni') {
-        updateData.foam_status = 'delivered_to_ferry';
-      }
-      if (foamOrder && !(dbOrder as any).foam_delivered_to_ferry_at) {
-        updateData.foam_delivered_to_ferry_at = nowIso;
-      }
-    }
+    // Collected/delivered flags and ferry or foam stages follow the new status.
+    // Same rule as the in-house driver app (leg-event); stages never move backwards.
+    Object.assign(updateData, statusFlags(newStatus, {
+      isPickup, inboundFerryPickup: isInboundFerryPickup, order: dbOrder as any, nowIso: new Date().toISOString(),
+    }));
 
     // On ORDER_FAILED, clear scheduled date/timeslot and shipday id for the failed leg
     // so the operator can re-schedule; staff then send a fresh Shipday job.

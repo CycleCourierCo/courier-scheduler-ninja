@@ -21,6 +21,7 @@ import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
+import PayOnDeliveryEditor from "./PayOnDeliveryEditor";
 import { getGroupedBikes } from "@/utils/bikeSummary";
 import { hasAnyRole } from "@/lib/roles";
 import { MAX_STAFF_BIKES, bikeValueError, bikesForEdit, duplicateBike, bikesToSave, parseBikeQuantity, resizeBikes } from "@/lib/bikeEdit";
@@ -179,6 +180,7 @@ const ItemDetails: React.FC<ItemDetailsProps> = ({ order, onRefresh }) => {
         {order.needsPaymentOnCollection && (
           <p className="text-primary font-medium">Payment required on collection</p>
         )}
+        <PayOnDeliveryEditor order={order} canEdit={canEditBikes} onSaved={onRefresh} />
         {order.needsInspection && (
           <div className="flex items-center gap-2 text-status-waiting font-medium mt-2">
             <Wrench className="h-4 w-4" />

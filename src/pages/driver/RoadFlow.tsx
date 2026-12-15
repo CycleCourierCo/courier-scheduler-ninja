@@ -1,10 +1,15 @@
 // In-house driver app, on the road: stop list, route map, job page, van load and office.
-import { useMemo, useRef } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { List, Map as MapIcon, MessageCircle, Package, Phone, Radio } from "lucide-react";
 import { groupStops, normaliseStops, telUrl, type DriverStop } from "@/lib/driverApp/stops";
 import { canMarkOnTheWay, nextGroupIndex, onTheWayMessage, routeProgress, stopFinished, whatsappUrl } from "@/lib/driverApp/road";
+import { captureProblems, captureStartProblems, onVan, partnerPending, swapPartnerAt } from "@/lib/driverApp/atStop";
+import { useStopCaptures } from "@/hooks/useStopCaptures";
+import { ConfirmPaidSheet } from "@/components/driverApp/ConfirmPaidSheet";
+import { StopScanSheet } from "@/components/driverApp/StopScanSheet";
+import { StopCapture } from "@/components/driverApp/StopCapture";
 import type { LoadItem } from "@/lib/driverApp/load";
 import { markOnTheWay } from "@/services/driverRoadService";
 import { useYardPosition } from "@/hooks/useYardPosition";
@@ -19,10 +24,9 @@ type View = "stops" | "map" | "van" | "office";
 const VIEWS: Array<[View, string, typeof List]> = [["stops", "Stops", List], ["map", "Map", MapIcon], ["van", "Van load", Package], ["office", "Office", MessageCircle]];
 const jobKey = (s: DriverStop) => `${s.orderId}:${s.type}`;
 
-export default function RoadFlow({ routeName, registration, stops: rawStops, load, proofSaved, pending, onShift, onToggleShift, onProof, onRefresh }: {
-  routeName?: string; registration?: string | null; stops: unknown; load: LoadItem[];
-  proofSaved: (s: DriverStop) => boolean; pending: number; onShift: boolean;
-  onToggleShift: () => void; onProof: (s: DriverStop) => void; onRefresh: () => void;
+export default function RoadFlow({ driverId, routeName, registration, stops: rawStops, load, pending, onShift, onToggleShift, onRefresh }: {
+  driverId: string; routeName?: string; registration?: string | null; stops: unknown; load: LoadItem[];
+  pending: number; onShift: boolean; onToggleShift: () => void; onRefresh: () => void;
 }) {
   const [params, setParams] = useSearchParams();
   const view = (VIEWS.find(([v]) => v === params.get("view"))?.[0] ?? "stops") as View;
@@ -34,11 +38,24 @@ export default function RoadFlow({ routeName, registration, stops: rawStops, loa
   const { pos } = useYardPosition(view === "map");
   const stops = useMemo(() => normaliseStops(rawStops), [rawStops]);
   const groups: NumberedGroup[] = useMemo(() => groupStops(stops).map((g, i) => ({ ...g, number: i + 1 })), [stops]);
+  // A stop finished on the phone counts as done straight away, even before it has reached the office.
+  const captures = useStopCaptures(driverId, onRefresh);
+  const proofSaved = (s: DriverStop) => captures.get(s)?.state === "queued";
   const nextIndex = nextGroupIndex(groups, proofSaved);
   const progress = routeProgress(groups, proofSaved);
   const open = params.get("job");
   const openStop = open ? stops.find((s) => jobKey(s) === open) : undefined;
   const openGroup = openStop ? groups.find((g) => g.stops.includes(openStop)) : undefined;
+  const step = openStop ? params.get("step") : null;
+  const [scanInto, setScanInto] = useState("");
+  const [saving, setSaving] = useState(false);
+  const capture = openStop ? captures.get(openStop) : undefined;
+  const openDone = openStop ? stopFinished(openStop, proofSaved) : false;
+  const partner = openStop && openGroup ? swapPartnerAt(openStop, openGroup) : undefined;
+  const pendingPartner = openStop && openGroup ? partnerPending(openStop, openGroup, (x) => stopFinished(x, proofSaved)) : false;
+  const startProblem = openStop ? captureStartProblems(openStop, capture, pendingPartner)[0]?.message ?? null : null;
+  const problems = openStop ? captureProblems(openStop, capture, pendingPartner) : [];
+  const waiting = pending + captures.queued;
 
   // Navigate opens the maps app straight away; telling the customer happens behind it, once per job.
   const sending = useRef(new Set<string>());
@@ -67,7 +84,12 @@ export default function RoadFlow({ routeName, registration, stops: rawStops, loa
         </div>
       </header>
 
-      {pending > 0 && <p className="mt-3 rounded-xl bg-muted p-3 text-base">{pending} proof{pending > 1 ? "s" : ""} waiting to upload. They'll send when you're back online.</p>}
+      {waiting > 0 && (
+        <p className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-muted p-3 text-base">
+          <span>{waiting} finished stop{waiting > 1 ? "s" : ""} saved on your phone. {waiting > 1 ? "They'll" : "It'll"} send when you have signal.</span>
+          <button type="button" onClick={() => captures.flush()} className="min-h-11 shrink-0 font-bold underline">Send now</button>
+        </p>
+      )}
 
       <main className="mt-3">
         {view === "stops" && <StopList groups={groups} nextIndex={nextIndex} proofSaved={proofSaved} onOpen={(s) => set({ job: jobKey(s) })} />}
@@ -80,7 +102,7 @@ export default function RoadFlow({ routeName, registration, stops: rawStops, loa
             <div className="rounded-2xl border bg-card p-4">
               <ProgressBar label="Delivered off the van" done={stops.filter((s) => s.type === "delivery" && stopFinished(s, proofSaved)).length} total={stops.filter((s) => s.type === "delivery").length} />
             </div>
-            {load.length ? <RackPlan items={load} /> : <p className="rounded-2xl border bg-card p-4 text-base">Nothing was loaded in the yard for this route.</p>}
+            {onVan(load).length ? <RackPlan items={onVan(load)} /> : <p className="rounded-2xl border bg-card p-4 text-base">Nothing is on the van.</p>}
           </section>
         )}
         {view === "office" && (
@@ -120,8 +142,35 @@ export default function RoadFlow({ routeName, registration, stops: rawStops, loa
       </nav>
 
       {openStop && openGroup && (
-        <JobPage stop={openStop} number={openGroup.number} total={groups.length} done={stopFinished(openStop, proofSaved)}
-          onBack={() => set({ job: null })} onNavigate={() => navigate(openGroup)} onProof={() => onProof(openStop)} />
+        <JobPage stop={openStop} number={openGroup.number} total={groups.length} done={stopFinished(openStop)} capture={capture}
+          startBlocked={startProblem} partner={partner} partnerDone={partner ? stopFinished(partner, proofSaved) : undefined}
+          onBack={() => set({ job: null, step: null })} onNavigate={() => navigate(openGroup)}
+          onPaid={() => set({ step: "paid" })}
+          onCodeGiven={(given) => captures.update(openStop, () => ({ codeGivenAt: given ? new Date().toISOString() : null }))}
+          onStart={() => { captures.update(openStop, () => ({})); set({ step: "capture" }); }}
+          onOpenJob={(s) => set({ job: jobKey(s), step: null })} />
+      )}
+      {openStop && step === "paid" && !openDone && (
+        <ConfirmPaidSheet stop={openStop} confirmedAt={capture?.paidConfirmedAt ?? null}
+          onConfirm={() => captures.update(openStop, () => ({ paidConfirmedAt: new Date().toISOString() }))}
+          onClose={() => set({ step: null })} />
+      )}
+      {openStop && openGroup && (step === "capture" || step === "scan") && !openDone && !startProblem && (
+        <StopCapture stop={openStop} number={openGroup.number} capture={capture} problems={problems} load={load} saving={saving}
+          onChange={(change) => captures.update(openStop, change)}
+          onScan={(into) => { setScanInto(into); set({ step: "scan" }); }}
+          onFinish={async (slots) => {
+            setSaving(true);
+            await captures.finish(openStop, { slots });
+            setSaving(false);
+            set({ step: null });
+          }}
+          onBack={() => set({ step: null })} />
+      )}
+      {openStop && openGroup && step === "scan" && !openDone && !startProblem && (
+        <StopScanSheet stop={openStop} number={openGroup.number} groups={groups} load={load} intoSlot={scanInto}
+          onScan={(scan) => { captures.update(openStop, (c) => ({ scans: [...c.scans, scan] })); void captures.flush(); }}
+          onClose={() => set({ step: "capture" })} />
       )}
     </div>
   );

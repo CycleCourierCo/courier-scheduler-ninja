@@ -33,6 +33,8 @@ export const mapDbOrderToOrderType = (dbOrder: any): Order => {
     customerOrderNumber: dbOrder.customer_order_number,
     needsPaymentOnCollection: dbOrder.needs_payment_on_collection,
     paymentCollectionPhone: dbOrder.payment_collection_phone,
+    needsPaymentOnDelivery: dbOrder.needs_payment_on_delivery === true,
+    paymentDeliveryPhone: dbOrder.payment_delivery_phone ?? undefined,
     isBikeSwap: dbOrder.is_bike_swap,
     isEbayOrder: dbOrder.is_ebay_order || false,
     useLargeBikeRate: dbOrder.use_large_bike_rate || false,

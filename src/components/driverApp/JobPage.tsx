@@ -1,6 +1,8 @@
-// 06 Job: everything about one collection or delivery: who, where, notes, bike, and Navigate.
-import { ChevronLeft, Lock, MessageCircle, Navigation, Phone, PoundSterling } from "lucide-react";
+// 06 Job, 08 eBay collection and 09 Part-ex swap: everything about one collection or delivery, and the checks before it starts.
+import { format } from "date-fns";
+import { ArrowDownUp, Check, ChevronLeft, Lock, MessageCircle, Navigation, Phone, PoundSterling } from "lucide-react";
 import type { DriverStop, StopParty } from "@/lib/driverApp/stops";
+import type { StopCapture } from "@/lib/driverApp/atStop";
 import { navigateUrl, telUrl } from "@/lib/driverApp/stops";
 import { bikeLine, noteBlocks, slotWindow, stopTags, wazeUrl, whatsappUrl } from "@/lib/driverApp/road";
 import { Chip } from "./parts";
@@ -26,13 +28,22 @@ function Party({ label, party, sub }: { label: string; party?: StopParty; sub?: 
 
 const where = (p?: StopParty) => [p?.town, p?.postcode?.split(/\s+/)[0]].filter(Boolean).join(" ");
 
-export function JobPage({ stop, number, total, done, onBack, onNavigate, onProof }: {
-  stop: DriverStop; number: number; total: number; done: boolean; onBack: () => void; onNavigate: () => void; onProof: () => void;
+const money = (v?: number | null) => (v != null && Number(v) > 0 ? `£${Number(v).toLocaleString("en-GB", { maximumFractionDigits: 2 })}` : null);
+
+export function JobPage({ stop, number, total, done, capture, startBlocked, partner, partnerDone, onBack, onNavigate, onPaid, onCodeGiven, onStart, onOpenJob }: {
+  stop: DriverStop; number: number; total: number; done: boolean; capture?: StopCapture;
+  /** Why the collection or delivery can't start yet, or null when it can. */
+  startBlocked: string | null;
+  /** The other booking of a part-exchange at this stop, and whether it is finished. */
+  partner?: DriverStop; partnerDone?: boolean;
+  onBack: () => void; onNavigate: () => void; onPaid: () => void; onCodeGiven: (given: boolean) => void; onStart: () => void; onOpenJob: (s: DriverStop) => void;
 }) {
   const pickup = stop.type === "pickup";
   const slot = slotWindow(stop.slotStart);
   const notes = noteBlocks(stop);
   const sale = stop.needsPayment || stop.ebay;
+  const queued = capture?.state === "queued";
+  const started = !!capture && (capture.photos.length > 0 || capture.scans.length > 0 || !!capture.signature);
   const rows: Array<[string, string]> = [
     ["Bike", bikeLine(stop)],
     ...(stop.customerOrderNumber ? [["Customer's order number", stop.customerOrderNumber] as [string, string]] : []),
@@ -61,26 +72,77 @@ export function JobPage({ stop, number, total, done, onBack, onNavigate, onProof
           {stop.onTheWayAt && !done && <Chip tone="plain">Customer told you're on the way</Chip>}
         </div>
 
-        {stop.needsPayment && (
+        {stop.needsPayment && !done && (capture?.paidConfirmedAt ? (
+          <p className="flex items-center gap-3 rounded-2xl border-2 border-primary bg-secondary p-4" role="status">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground"><Check className="h-6 w-6" aria-hidden /></span>
+            <span><span className="block text-xl font-extrabold">Seller confirmed paid in full</span>
+              <span className="block text-base text-muted-foreground">Marked by you at {format(new Date(capture.paidConfirmedAt), "HH:mm")}</span></span>
+          </p>
+        ) : (
           <section className="rounded-2xl border-2 border-driver-warn-foreground bg-driver-warn p-4 text-driver-warn-foreground" aria-label="Payment check">
             <div className="flex gap-3">
               <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-driver-warn-foreground text-driver-warn"><PoundSterling className="h-6 w-6" aria-hidden /></span>
               <div>
                 <h3 className="text-xl font-extrabold leading-tight">Check the bike has been paid for</h3>
-                <p className="text-base">The buyer pays the seller directly. We never take money. Call the payment contact{stop.paymentPhone ? ` (${stop.paymentPhone})` : " on the booking"} before you collect.</p>
+                <p className="text-base">The buyer pays the seller directly. We never take money. {pickup ? "Don't collect" : "Don't hand the bike over"} until the seller confirms they've been paid.</p>
               </div>
             </div>
-            {stop.paymentPhone && (
-              <a href={telUrl(stop.paymentPhone)} className="mt-3 flex h-14 items-center justify-center gap-2 rounded-xl bg-driver-warn-foreground text-lg font-extrabold text-driver-warn">
-                <Phone className="h-5 w-5" aria-hidden />Call payment contact
-              </a>
-            )}
+            <button type="button" onClick={onPaid} className="mt-3 flex h-14 w-full items-center justify-center gap-2 rounded-xl bg-driver-warn-foreground text-lg font-extrabold text-driver-warn">
+              <Phone className="h-5 w-5" aria-hidden />Confirm with seller
+            </button>
+          </section>
+        ))}
+
+        {pickup && stop.collectionCode && !done && (
+          <section className="rounded-2xl border-2 border-driver-warn-foreground bg-driver-warn p-4 text-center text-driver-warn-foreground" aria-label="eBay collection code">
+            <span className="inline-block rounded-full bg-driver-warn-foreground px-3 py-1 text-sm font-extrabold text-driver-warn">eBay order</span>
+            <h3 className="mt-2 text-2xl font-extrabold">Give this code to the seller</h3>
+            <p className="mt-3 flex flex-wrap justify-center gap-1.5" aria-label={`Collection code ${stop.collectionCode.split("").join(" ")}`}>
+              {stop.collectionCode.trim().split("").map((ch, i) => (
+                <span key={i} aria-hidden className="flex h-16 w-12 items-center justify-center rounded-xl border-2 border-foreground bg-card font-mono text-4xl font-extrabold text-foreground">{ch}</span>
+              ))}
+            </p>
+            <p className="mt-3 text-base">Read it out or show the screen before you take the bike. The seller enters it on eBay to confirm the buyer's courier has collected.</p>
+            <label htmlFor="ebay-code-given" className="mt-3 flex min-h-14 cursor-pointer items-center gap-3 rounded-xl bg-card px-4 text-left text-lg font-extrabold text-foreground">
+              <input id="ebay-code-given" type="checkbox" className="h-7 w-7 shrink-0 accent-[hsl(var(--primary))]" disabled={capture?.state === "queued"}
+                checked={!!capture?.codeGivenAt} onChange={(e) => onCodeGiven(e.target.checked)} />
+              I've given the code to {stop.sender?.name?.trim().split(/\s+/)[0] || "the seller"}
+            </label>
           </section>
         )}
-        {stop.ebay && (
+        {pickup && stop.ebay && !stop.collectionCode && !done && (
           <p className="rounded-2xl border-2 border-driver-warn-foreground bg-driver-warn p-4 text-base font-semibold text-driver-warn-foreground">
-            eBay collection: the seller must be given the collection code before you take the bike.
+            eBay order with no collection code on the booking. Call the office if the seller asks for one.
           </p>
+        )}
+
+        {partner && (
+          <section aria-label="Part-exchange at this stop" className="space-y-2 rounded-2xl border-2 border-primary bg-card p-4">
+            <h3 className="text-xs font-extrabold uppercase tracking-wider text-primary">Part-exchange · 2 linked bookings, one address</h3>
+            {[pickup ? partner : stop, pickup ? stop : partner].map((job, i) => {
+              const finished = job === stop ? done : !!partnerDone;
+              const value = i === 1 ? money(job.bikeValue) : null;
+              return (
+                <div key={job.orderId}>
+                  {i === 1 && <ArrowDownUp className="mx-auto my-1 h-5 w-5 text-muted-foreground" aria-hidden />}
+                  <button type="button" disabled={job === stop} onClick={() => onOpenJob(job)}
+                    className={`block w-full rounded-xl p-3 text-left ${job === stop ? "bg-secondary" : "bg-muted"}`}>
+                    <span className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-extrabold uppercase tracking-wider text-muted-foreground">{i + 1} · {i === 0 ? "Deliver" : "Collect part-ex"}</span>
+                      <span className="rounded-full bg-card px-2.5 py-1 text-xs font-extrabold">{finished ? "Done" : "To do"}</span>
+                    </span>
+                    <span className="block text-xl font-extrabold leading-tight">{bikeLine(job)}</span>
+                    <span className="block font-mono text-sm">{job.trackingNumber}{job !== stop ? " · tap to open" : ""}</span>
+                  </button>
+                  {i === 1 && (
+                    <p className="mt-2 rounded-xl bg-driver-warn p-3 text-base text-driver-warn-foreground">
+                      <strong>{value ? `Valued at ${value}, subject to condition.` : "The value is subject to condition."}</strong> Photograph every mark. The office checks your photos before the value is final.
+                    </p>
+                  )}
+                </div>
+              );
+            })}
+          </section>
         )}
 
         <section className="divide-y divide-border rounded-2xl border bg-card px-4" aria-label="Contacts">
@@ -109,18 +171,21 @@ export function JobPage({ stop, number, total, done, onBack, onNavigate, onProof
       <footer className="space-y-2 border-t bg-card p-4">
         <div className="grid grid-cols-[1fr_1.4fr] gap-2">
           <a href={navigateUrl(stop)} target="_blank" rel="noreferrer" onClick={onNavigate}
-            className="flex h-14 items-center justify-center gap-2 rounded-xl bg-primary text-lg font-extrabold text-primary-foreground">
+            className="flex h-14 items-center justify-center gap-2 rounded-xl bg-secondary text-lg font-extrabold text-primary">
             <Navigation className="h-5 w-5" aria-hidden />Navigate
           </a>
-          <button type="button" disabled className="flex h-14 items-center justify-center gap-2 rounded-xl bg-muted text-lg font-extrabold text-muted-foreground">
-            <Lock className="h-5 w-5" aria-hidden />{pickup ? "Start collection" : "Start delivery"}
+          <button type="button" disabled={done || queued || !!startBlocked} onClick={onStart}
+            className="flex h-14 items-center justify-center gap-2 rounded-xl bg-primary px-2 text-lg font-extrabold text-primary-foreground disabled:bg-muted disabled:text-muted-foreground">
+            {done ? <Check className="h-5 w-5" aria-hidden /> : (queued || startBlocked) && <Lock className="h-5 w-5" aria-hidden />}
+            {done ? (stop.cancelled ? "Cancelled" : pickup ? "Collected" : "Delivered")
+              : queued ? "Saved on your phone"
+              : `${started ? "Continue" : "Start"} ${partner && pickup ? "part-ex collection" : pickup ? "collection" : "delivery"}`}
           </button>
         </div>
-        <p className="text-sm text-muted-foreground">Finish this stop in Shipday for now. Finishing it here is the next stage of the new app.</p>
-        <div className="flex flex-wrap gap-x-5 gap-y-1 text-base font-bold">
-          <a href={wazeUrl(stop)} target="_blank" rel="noreferrer" onClick={onNavigate} className="flex min-h-11 items-center underline">Open in Waze</a>
-          <button type="button" onClick={onProof} className="min-h-11 underline">Save a photo proof</button>
-        </div>
+        {!done && queued && <p className="text-sm text-muted-foreground">This stop is finished. It will reach the office as soon as you have signal.</p>}
+        {!done && !queued && startBlocked && <p className="text-sm font-semibold text-driver-warn-foreground">{startBlocked}</p>}
+        {!done && !queued && capture?.refused && <p className="text-sm font-semibold text-destructive">Not accepted: {capture.refused}</p>}
+        <a href={wazeUrl(stop)} target="_blank" rel="noreferrer" onClick={onNavigate} className="flex min-h-11 items-center text-base font-bold underline">Open in Waze</a>
       </footer>
     </div>
   );

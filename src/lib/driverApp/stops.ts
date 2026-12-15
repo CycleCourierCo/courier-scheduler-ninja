@@ -19,7 +19,7 @@ export interface DriverStop {
   sender?: StopParty;
   receiver?: StopParty;
   notes?: { sender?: string | null; receiver?: string | null; delivery?: string | null; office?: Array<{ by: string | null; at: string; text: string | null }> };
-  bikes?: Array<{ name: string | null; type: string | null }>;
+  bikes?: Array<{ name: string | null; type: string | null; spaces?: number | null }>;
   ebike?: boolean;
   needsPayment?: boolean;
   paymentPhone?: string | null;
@@ -27,6 +27,13 @@ export interface DriverStop {
   swap?: boolean;
   guaranteed?: boolean;
   slots?: string[];
+  /** eBay collection code, given to the seller before the bike is taken. */
+  collectionCode?: string | null;
+  /** The other booking of a part-exchange (deliver one bike, collect the other at the same stop). */
+  swapPartner?: string | null;
+  bikeValue?: number | null;
+  /** Marks noted when the bike was collected or changed hands, shown at delivery. */
+  earlierMarks?: Array<{ x: number; y: number; note: string | null }>;
 }
 export interface StopParty { name?: string | null; phone?: string | null; town?: string | null; postcode?: string | null }
 

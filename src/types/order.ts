@@ -179,6 +179,9 @@ export type Order = {
   customerOrderNumber?: string;
   needsPaymentOnCollection?: boolean;
   paymentCollectionPhone?: string;
+  /** Pay on delivery: the driver calls this number before handing the bike over. We never take money. */
+  needsPaymentOnDelivery?: boolean;
+  paymentDeliveryPhone?: string;
   /** Invoice this job at the account's agreed big-bike rate instead of their normal rate */
   useLargeBikeRate?: boolean;
   isBikeSwap?: boolean;
@@ -342,6 +345,8 @@ export type CreateOrderFormData = {
   customerOrderNumber?: string;
   needsPaymentOnCollection: boolean;
   paymentCollectionPhone?: string;
+  needsPaymentOnDelivery?: boolean;
+  paymentDeliveryPhone?: string;
   isBikeSwap: boolean;
   partExchangeBikeBrand?: string;
   partExchangeBikeModel?: string;

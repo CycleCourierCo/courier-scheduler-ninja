@@ -178,15 +178,13 @@ export default function DriverToday() {
       <Layout>
         <div className="driver-app min-h-screen">
           <Suspense fallback={<div className="mx-auto max-w-xl space-y-3 px-3 py-4" aria-busy="true" aria-label="Loading your stops">{[0, 1, 2].map((i) => <div key={i} className="h-28 animate-pulse rounded-xl bg-muted" />)}</div>}>
-          <RoadFlow routeName={route.data.route_name} registration={route.data.registration} stops={route.data.stops}
-            load={yard.data?.load ?? []} proofSaved={(s) => !!isDone(s)} pending={pending} onShift={onShift}
-            onToggleShift={() => toggleShift(!onShift)} onProof={setProofStop} onRefresh={() => route.refetch()} />
+          {user && (
+            <RoadFlow driverId={user.id} routeName={route.data.route_name} registration={route.data.registration} stops={route.data.stops}
+              load={yard.data?.load ?? []} pending={pending} onShift={onShift}
+              onToggleShift={() => toggleShift(!onShift)} onRefresh={() => { route.refetch(); yard.refetch(); }} />
+          )}
           </Suspense>
         </div>
-        {user && (
-          <ProofDialog stop={proofStop} driverId={user.id} open={!!proofStop} onOpenChange={(o) => !o && setProofStop(null)}
-            onSaved={() => { refreshQueue(); done.refetch(); }} />
-        )}
       </Layout>
     );
   }

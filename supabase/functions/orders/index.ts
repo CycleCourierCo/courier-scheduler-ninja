@@ -549,6 +549,13 @@ const handleRequest = async (req: Request, ctx: { userId: string | null }) => {
       const orderError = insertError
         || (!order || (returnData && !returnOrder) ? { message: 'Order was not saved' } : null)
 
+      // Link the return leg to its outbound booking so drivers see the two as one swap stop.
+      // The swap itself is already saved; a failed link only means the driver sees two ordinary jobs.
+      if (!orderError && order && returnOrder) {
+        const { error: linkError } = await supabase.from('orders').update({ swap_partner_order_id: order.id }).eq('id', returnOrder.id)
+        if (linkError) console.error('Part exchange link failed')
+      }
+
       if (orderError) {
         console.error('Order creation failed:', orderError)
         return new Response(

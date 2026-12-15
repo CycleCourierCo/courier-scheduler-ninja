@@ -388,7 +388,7 @@ export const updateOrderBikes = async (
 
 export const createOrder = async (data: CreateOrderFormData): Promise<Order> => {
   try {
-    const { sender, receiver, bikeBrand, bikeModel, bikeType, bikeQuantity, bikes, customerOrderNumber, needsPaymentOnCollection, paymentCollectionPhone, isBikeSwap, partExchangeBikeBrand, partExchangeBikeModel, partExchangeBikeType, partExchangeBikeValue, isEbayOrder, collectionCode, deliveryInstructions, needsInspection, inspectionType, isBoxMyBike, boxBuyer, isWarehouseStorage } = data as any;
+    const { sender, receiver, bikeBrand, bikeModel, bikeType, bikeQuantity, bikes, customerOrderNumber, needsPaymentOnCollection, paymentCollectionPhone, needsPaymentOnDelivery, paymentDeliveryPhone, isBikeSwap, partExchangeBikeBrand, partExchangeBikeModel, partExchangeBikeType, partExchangeBikeValue, isEbayOrder, collectionCode, deliveryInstructions, needsInspection, inspectionType, isBoxMyBike, boxBuyer, isWarehouseStorage } = data as any;
 
     const {
       street: senderStreet,
@@ -570,6 +570,8 @@ export const createOrder = async (data: CreateOrderFormData): Promise<Order> => 
         customer_order_number: customerOrderNumber,
         needs_payment_on_collection: needsPaymentOnCollection,
         payment_collection_phone: paymentCollectionPhone,
+        needs_payment_on_delivery: needsPaymentOnDelivery === true,
+        payment_delivery_phone: needsPaymentOnDelivery ? (paymentDeliveryPhone || "").trim() || null : null,
         is_bike_swap: isBikeSwap,
         is_ebay_order: isEbayOrder,
         collection_code: collectionCode,
@@ -703,6 +705,7 @@ export const createOrder = async (data: CreateOrderFormData): Promise<Order> => 
             customer_order_number: customerOrderNumber ? `${customerOrderNumber}-RETURN` : undefined,
             needs_payment_on_collection: false,
             is_bike_swap: false, // The reverse order is not itself a swap
+            swap_partner_order_id: order.id, // drivers see the two bookings as one swap stop
             is_ebay_order: false,
             delivery_instructions: `Part exchange return for order ${trackingNumber}`,
             status: 'created',

@@ -9,6 +9,8 @@ export interface LoadItem extends RackItem {
   driver_checked_at: string | null; driver_checked_via: "scan" | "manual" | null;
   loader_checked_at: string | null; loader_checked_via: "scan" | "manual" | null;
   ebike_checks: Record<string, boolean> | null; new_damage: number;
+  /** Set once the bike has been delivered off the van. */
+  unloaded_at?: string | null;
 }
 
 /** Everything that must be with an e-bike before it is loaded. */
