@@ -4,6 +4,7 @@ import { initSentry, captureException } from "../_shared/sentry.ts";
 import { niDirectionOf, isFerryLeg } from "../_shared/northernIreland.ts";
 import { logInboundWebhook } from "../_shared/integrationLog.ts";
 import { fetchShipdayProof, saveShipdayProof } from "../_shared/shipdayProof.ts";
+import { onTheWayOutcome } from "../_shared/legEvents.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -184,17 +185,12 @@ serve(async (req) => {
 
     // Process ORDER_ONTHEWAY, ORDER_COMPLETED, ORDER_FAILED, and ORDER_POD_UPLOAD events
     if (event === "ORDER_ONTHEWAY") {
-      if (isPickup) {
-        newStatus = "driver_to_collection";
-        statusDescription = "Driver is on the way to collect the bike";
-      } else if ((dbOrder as any).order_collected === true || dbOrder.status === "collected") {
-        newStatus = "driver_to_delivery";
-        statusDescription = "Driver is on the way to deliver the bike";
-      } else {
-        // Delivery started before the bike was actually collected (e.g. the
-        // collection failed). Keep the current status — never imply collection.
-        statusDescription = "Delivery job started before collection - status unchanged";
-      }
+      // Same rule as the in-house driver app (leg-event).
+      const outcome = onTheWayOutcome(isPickup ? "pickup" : "delivery", {
+        status: dbOrder.status, order_collected: (dbOrder as any).order_collected,
+      });
+      newStatus = outcome.status;
+      statusDescription = outcome.description;
     } else if (event === "ORDER_COMPLETED") {
       // Verify against Shipday before treating this as a real completion.
       // Shipday occasionally sends ORDER_COMPLETED immediately followed by ORDER_FAILED

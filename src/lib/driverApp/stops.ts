@@ -9,7 +9,26 @@ export interface DriverStop {
   lat?: number;
   lon?: number;
   trackingNumber?: string | null;
+  customerName?: string | null;
+  // The fields below are only sent to drivers switched to the in-house app.
+  slotStart?: string | null;
+  done?: boolean;
+  cancelled?: boolean;
+  onTheWayAt?: string | null;
+  customerOrderNumber?: string | null;
+  sender?: StopParty;
+  receiver?: StopParty;
+  notes?: { sender?: string | null; receiver?: string | null; delivery?: string | null; office?: Array<{ by: string | null; at: string; text: string | null }> };
+  bikes?: Array<{ name: string | null; type: string | null }>;
+  ebike?: boolean;
+  needsPayment?: boolean;
+  paymentPhone?: string | null;
+  ebay?: boolean;
+  swap?: boolean;
+  guaranteed?: boolean;
+  slots?: string[];
 }
+export interface StopParty { name?: string | null; phone?: string | null; town?: string | null; postcode?: string | null }
 
 /** Jobs done at one address, shown to the driver as a single stop. */
 export interface StopGroup {

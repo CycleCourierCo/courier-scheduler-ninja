@@ -1,0 +1,128 @@
+// In-house driver app, on the road: stop list, route map, job page, van load and office.
+import { useMemo, useRef } from "react";
+import { useSearchParams } from "react-router-dom";
+import { toast } from "sonner";
+import { List, Map as MapIcon, MessageCircle, Package, Phone, Radio } from "lucide-react";
+import { groupStops, normaliseStops, telUrl, type DriverStop } from "@/lib/driverApp/stops";
+import { canMarkOnTheWay, nextGroupIndex, onTheWayMessage, routeProgress, stopFinished, whatsappUrl } from "@/lib/driverApp/road";
+import type { LoadItem } from "@/lib/driverApp/load";
+import { markOnTheWay } from "@/services/driverRoadService";
+import { useYardPosition } from "@/hooks/useYardPosition";
+import { DEPOT_RECEIVER } from "@/constants/depot";
+import { StopList, type NumberedGroup } from "@/components/driverApp/StopList";
+import { RouteMap } from "@/components/driverApp/RouteMap";
+import { JobPage } from "@/components/driverApp/JobPage";
+import { RackPlan } from "@/components/driverApp/RackPlan";
+import { ProgressBar } from "@/components/driverApp/parts";
+
+type View = "stops" | "map" | "van" | "office";
+const VIEWS: Array<[View, string, typeof List]> = [["stops", "Stops", List], ["map", "Map", MapIcon], ["van", "Van load", Package], ["office", "Office", MessageCircle]];
+const jobKey = (s: DriverStop) => `${s.orderId}:${s.type}`;
+
+export default function RoadFlow({ routeName, registration, stops: rawStops, load, proofSaved, pending, onShift, onToggleShift, onProof, onRefresh }: {
+  routeName?: string; registration?: string | null; stops: unknown; load: LoadItem[];
+  proofSaved: (s: DriverStop) => boolean; pending: number; onShift: boolean;
+  onToggleShift: () => void; onProof: (s: DriverStop) => void; onRefresh: () => void;
+}) {
+  const [params, setParams] = useSearchParams();
+  const view = (VIEWS.find(([v]) => v === params.get("view"))?.[0] ?? "stops") as View;
+  const set = (patch: Record<string, string | null>) => setParams((prev) => {
+    const next = new URLSearchParams(prev);
+    for (const [k, v] of Object.entries(patch)) { if (v == null) next.delete(k); else next.set(k, v); }
+    return next;
+  });
+  const { pos } = useYardPosition(view === "map");
+  const stops = useMemo(() => normaliseStops(rawStops), [rawStops]);
+  const groups: NumberedGroup[] = useMemo(() => groupStops(stops).map((g, i) => ({ ...g, number: i + 1 })), [stops]);
+  const nextIndex = nextGroupIndex(groups, proofSaved);
+  const progress = routeProgress(groups, proofSaved);
+  const open = params.get("job");
+  const openStop = open ? stops.find((s) => jobKey(s) === open) : undefined;
+  const openGroup = openStop ? groups.find((g) => g.stops.includes(openStop)) : undefined;
+
+  // Navigate opens the maps app straight away; telling the customer happens behind it, once per job.
+  const sending = useRef(new Set<string>());
+  const navigate = async (group: NumberedGroup) => {
+    const todo = group.stops.filter((s) => canMarkOnTheWay(s) && !sending.current.has(jobKey(s)));
+    if (!todo.length) return;
+    todo.forEach((s) => sending.current.add(jobKey(s)));
+    try {
+      const msg = onTheWayMessage((await markOnTheWay(todo)).map((r) => r.status));
+      if (!msg.ok) toast.error(msg.text); else if (msg.text) toast.success(msg.text);
+      onRefresh();
+    } catch (e) {
+      toast.error((e as Error).message);
+    } finally {
+      todo.forEach((s) => sending.current.delete(jobKey(s)));
+    }
+  };
+
+  return (
+    <div className="mx-auto max-w-xl px-3 pb-28 pt-3">
+      <header className="rounded-2xl bg-primary p-4 text-primary-foreground">
+        <p className="text-sm font-semibold opacity-90">{routeName}{registration ? ` · Van ${registration}` : ""}</p>
+        <h1 className="text-3xl font-extrabold">{progress.done} of {progress.total} stops done</h1>
+        <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-primary-foreground/25" role="progressbar" aria-label="Stops done" aria-valuemin={0} aria-valuemax={progress.total} aria-valuenow={progress.done}>
+          <div className="h-full rounded-full bg-primary-foreground" style={{ width: progress.total ? `${(progress.done / progress.total) * 100}%` : "0%" }} />
+        </div>
+      </header>
+
+      {pending > 0 && <p className="mt-3 rounded-xl bg-muted p-3 text-base">{pending} proof{pending > 1 ? "s" : ""} waiting to upload. They'll send when you're back online.</p>}
+
+      <main className="mt-3">
+        {view === "stops" && <StopList groups={groups} nextIndex={nextIndex} proofSaved={proofSaved} onOpen={(s) => set({ job: jobKey(s) })} />}
+        {view === "map" && (
+          <RouteMap groups={groups} nextIndex={nextIndex} proofSaved={proofSaved} pos={pos} left={progress.total - progress.done}
+            onNavigate={navigate} onOpen={(s) => set({ job: jobKey(s) })} />
+        )}
+        {view === "van" && (
+          <section className="space-y-3" aria-label="Van load">
+            <div className="rounded-2xl border bg-card p-4">
+              <ProgressBar label="Delivered off the van" done={stops.filter((s) => s.type === "delivery" && stopFinished(s, proofSaved)).length} total={stops.filter((s) => s.type === "delivery").length} />
+            </div>
+            {load.length ? <RackPlan items={load} /> : <p className="rounded-2xl border bg-card p-4 text-base">Nothing was loaded in the yard for this route.</p>}
+          </section>
+        )}
+        {view === "office" && (
+          <section className="space-y-3" aria-label="Office">
+            <div className="rounded-2xl border bg-card p-4">
+              <h2 className="text-xl font-extrabold">Need the office?</h2>
+              <p className="text-base text-muted-foreground">Call or message if a customer isn't in, a bike isn't as described, or you're running late.</p>
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <a href={telUrl(DEPOT_RECEIVER.phone)} className="flex h-14 items-center justify-center gap-2 rounded-xl bg-primary text-lg font-extrabold text-primary-foreground"><Phone className="h-5 w-5" aria-hidden />Call</a>
+                <a href={whatsappUrl(DEPOT_RECEIVER.phone)} target="_blank" rel="noreferrer" className="flex h-14 items-center justify-center gap-2 rounded-xl bg-secondary text-lg font-extrabold"><MessageCircle className="h-5 w-5" aria-hidden />WhatsApp</a>
+              </div>
+            </div>
+            <div className="rounded-2xl border bg-card p-4">
+              <p className="flex items-center gap-2 text-base font-semibold">
+                <Radio className={`h-5 w-5 ${onShift ? "animate-pulse text-primary" : "text-muted-foreground"}`} aria-hidden />
+                {onShift ? "Sharing your location with the office and with customers you're heading to." : "Location sharing is off. Customers can't see you on their live link."}
+              </p>
+              <button type="button" onClick={onToggleShift} className={`mt-3 h-14 w-full rounded-xl text-lg font-extrabold ${onShift ? "bg-destructive text-destructive-foreground" : "bg-primary text-primary-foreground"}`}>
+                {onShift ? "End shift" : "Share my location"}
+              </button>
+            </div>
+          </section>
+        )}
+      </main>
+
+      <nav aria-label="Driver app" className="fixed inset-x-0 bottom-0 z-40 border-t bg-card pb-[env(safe-area-inset-bottom)]">
+        <ul className="mx-auto grid max-w-xl grid-cols-4">
+          {VIEWS.map(([v, label, Icon]) => (
+            <li key={v}>
+              <button type="button" aria-current={view === v ? "page" : undefined} onClick={() => set({ view: v === "stops" ? null : v, job: null })}
+                className={`flex h-16 w-full flex-col items-center justify-center gap-0.5 text-sm font-bold ${view === v ? "text-primary" : "text-muted-foreground"}`}>
+                <Icon className="h-6 w-6" aria-hidden />{label}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </nav>
+
+      {openStop && openGroup && (
+        <JobPage stop={openStop} number={openGroup.number} total={groups.length} done={stopFinished(openStop, proofSaved)}
+          onBack={() => set({ job: null })} onNavigate={() => navigate(openGroup)} onProof={() => onProof(openStop)} />
+      )}
+    </div>
+  );
+}

@@ -85,6 +85,7 @@
     --driver-warn-foreground: 29 100% 27%;
     --driver-ebike: 254 35% 35%;
     --driver-ebike-tint: 254 40% 93%;
+    --driver-me: 212 62% 45%;
   }
 
   /* In-house driver app screens: the design pack's own look, in light and dark mode alike (used in daylight). */
@@ -112,6 +113,7 @@
     --driver-warn-foreground: 29 100% 27%;
     --driver-ebike: 254 35% 35%;
     --driver-ebike-tint: 254 40% 93%;
+    --driver-me: 212 62% 45%;
     font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
     background-color: hsl(var(--background));
     color: hsl(var(--foreground));
@@ -184,6 +186,17 @@
 }
 
 @layer components {
+  /* Driver app route map: numbered stop pins and the driver's own position. */
+  .driver-pin {
+    @apply flex h-9 w-9 items-center justify-center rounded-full border-[3px] border-card bg-foreground font-mono text-sm font-extrabold text-background shadow-md;
+  }
+  .driver-pin-next { @apply h-11 w-11 bg-primary text-base text-primary-foreground; }
+  .driver-pin-done { @apply bg-muted-foreground opacity-70; }
+  .driver-pin-ebike { @apply bg-driver-ebike; }
+  .driver-me-dot {
+    @apply h-5 w-5 rounded-full border-[3px] border-card bg-driver-me;
+    box-shadow: 0 0 0 8px hsl(var(--driver-me) / 0.25);
+  }
   /* Phone cards for record tables: add `table-stack` to <Table> and data-label="Column" to each cell
      that needs its heading shown. Cells without a label (identity, actions) take the full width. */
   @media (max-width: 767px) {

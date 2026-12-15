@@ -52,3 +52,22 @@ export function stopCompletion(type: string | undefined, o?: { order_collected: 
   if (/deliver|drop/i.test(type ?? "")) return o.order_delivered ? "Delivered" : null;
   return o.order_collected ? "Collected" : null;
 }
+
+export interface PlannedStop { lat: number; lon: number; type: string; orderId: string | null }
+
+/** A route's stops that have a map position, in running order. ETA links count stops by their place in this list. */
+export function plannedStops(raw: unknown): PlannedStop[] {
+  return (Array.isArray(raw) ? raw : []).filter((s: any) => s?.lat != null && s?.lon != null)
+    .sort((a: any, b: any) => (a.order ?? 0) - (b.order ?? 0))
+    .map((s: any) => ({ lat: Number(s.lat), lon: Number(s.lon), type: String(s.type ?? "stop"), orderId: typeof s.orderId === "string" ? s.orderId : null }));
+}
+
+/** Place of one booking leg in plannedStops, or -1 when it has no map position. */
+export function stopIndexOf(stops: PlannedStop[], orderId: string, leg: "pickup" | "delivery"): number {
+  return stops.findIndex((s) => s.orderId === orderId && (/deliver|drop/i.test(s.type) ? "delivery" : "pickup") === leg);
+}
+
+/** The most recent of several positions (van tracker, driver's phone); null when there is none. */
+export function freshestPosition<T extends { at: string }>(...list: Array<T | null | undefined>): T | null {
+  return list.filter((p): p is T => !!p).sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime())[0] ?? null;
+}

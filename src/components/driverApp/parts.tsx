@@ -19,10 +19,10 @@ export function Sheet({ title, onClose, dark, children, footer }: { title: strin
   );
 }
 
-export const Chip = ({ tone = "plain", children }: { tone?: "plain" | "warn" | "ebike" | "ok" | "bad"; children: ReactNode }) => {
+export const Chip = ({ tone = "plain", children }: { tone?: "plain" | "warn" | "ebike" | "ok" | "bad" | "dark"; children: ReactNode }) => {
   const tones = {
     plain: "bg-muted text-foreground", warn: "bg-driver-warn text-driver-warn-foreground",
-    ebike: "bg-driver-ebike-tint text-driver-ebike", ok: "bg-secondary text-primary", bad: "bg-destructive text-destructive-foreground",
+    ebike: "bg-driver-ebike-tint text-driver-ebike", ok: "bg-secondary text-primary", bad: "bg-destructive text-destructive-foreground", dark: "bg-foreground text-background",
   };
   return <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-bold ${tones[tone]}`}>{children}</span>;
 };

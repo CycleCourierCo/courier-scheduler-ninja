@@ -87,7 +87,7 @@ export default {
 					transit: 'hsl(var(--status-transit))', done: 'hsl(var(--status-done))', failed: 'hsl(var(--status-failed))',
 					'waiting-foreground': 'hsl(var(--status-waiting-foreground))', ni: 'hsl(var(--status-ni))', trunk: 'hsl(var(--status-trunk))', inspection: 'hsl(var(--status-inspection))',
 				},
-				driver: { warn: 'hsl(var(--driver-warn))', 'warn-foreground': 'hsl(var(--driver-warn-foreground))', ebike: 'hsl(var(--driver-ebike))', 'ebike-tint': 'hsl(var(--driver-ebike-tint))' },
+				driver: { warn: 'hsl(var(--driver-warn))', 'warn-foreground': 'hsl(var(--driver-warn-foreground))', ebike: 'hsl(var(--driver-ebike))', 'ebike-tint': 'hsl(var(--driver-ebike-tint))', me: 'hsl(var(--driver-me))' },
 				cream: 'hsl(var(--cream))',
 				'sage-deep': 'hsl(var(--sage-deep))',
 				highlight: { DEFAULT: 'hsl(var(--highlight))', foreground: 'hsl(var(--highlight-foreground))' },

@@ -16,6 +16,7 @@ import { useRoutePermissions } from "@/hooks/useRoutePermissions";
 import { flushProofs, queuedCount, queuedStopKeys, startShiftTracking, stopShiftTracking } from "@/lib/driverApp/native";
 import { ProofDialog } from "@/components/driver/ProofDialog";
 import YardFlow, { yardDayKey } from "./driver/YardFlow";
+import RoadFlow from "./driver/RoadFlow";
 import { getYardDay } from "@/services/driverYardService";
 
 const SHIFT_KEY = "driver-on-shift-date";
@@ -72,6 +73,8 @@ export default function DriverToday() {
       if (error) throw error;
       return data as DriverDay;
     },
+    // Switched-on drivers see finished stops and office changes without reloading.
+    refetchInterval: (q) => (userProfile?.uses_inhouse_app && q.state.data?.started_at ? 60_000 : false),
   });
   // Drivers switched to the in-house app do the yard stage (start shift, loading, loader check) before their stops unlock.
   const inhouse = !!userProfile?.uses_inhouse_app;
@@ -164,6 +167,23 @@ export default function DriverToday() {
             )}
           </div>
         </div>
+      </Layout>
+    );
+  }
+
+  // On the road: drivers switched to the in-house app get the stop list, map and job pages.
+  if (inhouse && started && route.data) {
+    return (
+      <Layout>
+        <div className="driver-app min-h-screen">
+          <RoadFlow routeName={route.data.route_name} registration={route.data.registration} stops={route.data.stops}
+            load={yard.data?.load ?? []} proofSaved={(s) => !!isDone(s)} pending={pending} onShift={onShift}
+            onToggleShift={() => toggleShift(!onShift)} onProof={setProofStop} onRefresh={() => route.refetch()} />
+        </div>
+        {user && (
+          <ProofDialog stop={proofStop} driverId={user.id} open={!!proofStop} onOpenChange={(o) => !o && setProofStop(null)}
+            onSaved={() => { refreshQueue(); done.refetch(); }} />
+        )}
       </Layout>
     );
   }

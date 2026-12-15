@@ -4,7 +4,8 @@
 import { createClient } from "npm:@supabase/supabase-js@2.45.0";
 import { Resend } from "npm:resend@2.0.0";
 import { emailShell, EMAIL_BRAND } from "../_shared/emailLayout.ts";
-import { computeStopEtas, isPositionFresh, wasVisited, stopCompletion, type Leg } from "../_shared/stopEta.ts";
+import { computeStopEtas, isPositionFresh, wasVisited, stopCompletion, freshestPosition, type Leg } from "../_shared/stopEta.ts";
+import { routeStops, driverPhonePosition } from "../_shared/etaStops.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -58,26 +59,6 @@ async function latestPosition(db: any, registration: string) {
   return data ? { lat: Number(data.lat), lon: Number(data.lon), at: data.recorded_at as string } : null;
 }
 
-/** Planned stops for a saved route on a date (timeslip snapshot first, else the saved route). */
-async function routeStops(db: any, savedRouteId: string, date: string) {
-  const { data: ts } = await db.from("timeslips").select("planned_snapshot, driver_id")
-    .eq("saved_route_id", savedRouteId).eq("date", date).limit(1).maybeSingle();
-  let raw: any[] | null = Array.isArray(ts?.planned_snapshot?.stops) ? ts.planned_snapshot.stops : null;
-  if (!raw) {
-    const { data: sr } = await db.from("saved_routes").select("job_data").eq("id", savedRouteId).maybeSingle();
-    raw = Array.isArray(sr?.job_data) ? sr.job_data : [];
-  }
-  const stops = (raw ?? []).filter((s) => s?.lat != null && s?.lon != null)
-    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
-    .map((s) => ({ lat: Number(s.lat), lon: Number(s.lon), type: String(s.type ?? "stop"), orderId: typeof s.orderId === "string" ? s.orderId : null }));
-  let driverFirst: string | null = null;
-  if (ts?.driver_id) {
-    const { data: p } = await db.from("profiles").select("name").eq("id", ts.driver_id).maybeSingle();
-    driverFirst = (p?.name ?? "").trim().split(/\s+/)[0] || null;
-  }
-  return { stops, driverFirst };
-}
-
 async function sendWhatsApp(phone: string, text: string) {
   const apiKey = Deno.env.get("SENDZEN_API_KEY");
   if (!apiKey) return false;
@@ -107,7 +88,8 @@ async function completedStops(db: any, stops: { type: string; orderId: string | 
 }
 
 async function viewStopLink(db: any, link: any, token: string) {
-  const pos = await latestPosition(db, link.registration);
+  // The van's tracker or the driver's phone, whichever reported last: vans without a tracker still show live.
+  const pos = freshestPosition(await latestPosition(db, link.registration), await driverPhonePosition(db, link.saved_route_id, link.route_date));
   const { stops, driverFirst } = await routeStops(db, link.saved_route_id, link.route_date);
   const target = stops[link.stop_index];
   if (!target) return { status: 404, body: { error: "This stop is no longer on the route" } };
