@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { toast } from "sonner";
-import { Calendar, Columns3, List, ListFilter, Loader2, Plus, Search, User, X } from "lucide-react";
+import { AlertTriangle, Calendar, ChevronRight, Columns3, List, ListFilter, Loader2, Package, Phone, Plus, Search, User, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -28,6 +28,7 @@ import InspectionFilters, {
 import { StageCards } from "./workspace/StageCards";
 import { AttentionStrip } from "./workspace/AttentionStrip";
 import { InspectionBoard } from "./workspace/InspectionBoard";
+import { StageBar } from "./record/StageBar";
 import { MechanicAvatar, MechanicPicker } from "./workspace/MechanicPicker";
 import type { RowInfo } from "./workspace/types";
 
@@ -62,8 +63,14 @@ interface Props {
   collectedAt: (bike: any) => string | null;
   overdueDays: (bike: any) => number;
   unread: (bike: any) => number;
-  /** The full record for one bike (the existing card). */
-  renderBike: (bike: any) => React.ReactNode;
+  /** Opens the bike's own page; focusControls jumps to its detailed actions. */
+  onOpen: (bike: any, focusControls?: boolean) => void;
+  /** Runs the bike's next step, or opens the bike when the step needs a choice. */
+  onStep: (bike: any, status: StatusKey) => void;
+  stepLabel: (bike: any, status: StatusKey) => string;
+  stepBusy: (bike: any) => boolean;
+  onMessage?: (bike: any) => void;
+  onReportIssue: (bike: any) => void;
   onStart: (bike: any) => void;
   onNew: () => void;
   schedule: React.ReactNode;
@@ -79,7 +86,7 @@ const PRESET_TEXT: Record<string, string> = { "7d": "last 7 days", "30d": "last 
 export default function InspectionWorkspace(props: Props) {
   const {
     buckets, overdue, loading, userId, isAdmin, search, onSearch, sort, onSort, filters, onFilters, filterOptions,
-    quickView, onQuickView, bikeTime, pendingTime, collectedAt, overdueDays, unread, renderBike, onStart, onNew, schedule, notice,
+    quickView, onQuickView, bikeTime, pendingTime, collectedAt, overdueDays, unread, onOpen, onStep, stepLabel, stepBusy, onMessage, onReportIssue, onStart, onNew, schedule, notice,
   } = props;
   const isMobile = useIsMobile();
   const queryClient = useQueryClient();
@@ -194,7 +201,8 @@ export default function InspectionWorkspace(props: Props) {
     ? `Work waiting: ${workshopTime.label}${onShift ? ` · ${onShift * CAPACITY_HOURS_PER_MECHANIC}h capacity today` : ""}`
     : null;
 
-  const openBike = (bike: any) => setParam({ bike: bike.id });
+  // A phone shows quick actions first; a desktop goes straight to the bike's page.
+  const openBike = (bike: any) => { if (isMobile) setParam({ bike: bike.id }); else onOpen(bike); };
   const selectScope = (s: ListScope) => { setSelected(new Set()); onSearch(""); setParam({ s, v: view === "list" || view === "stages" ? null : view, q: null }); };
   const activeFilters = countActiveInspectionFilters(filters) + (quickView ? 1 : 0);
   const opened = openId ? byId.get(openId) : null;
@@ -276,31 +284,78 @@ export default function InspectionWorkspace(props: Props) {
     </span>
   ));
 
-  const nextButton = (bike: any, i: RowInfo, full = false) => {
-    const action = nextAction(i.status, bike);
-    return (
-      <Button
-        variant="outline"
-        className={cn("min-h-11 whitespace-nowrap", full && "w-full")}
-        onClick={(e) => { e.stopPropagation(); if (action.kind === "start") onStart(bike); else openBike(bike); }}
-      >
-        {action.label}
-      </Button>
-    );
-  };
+  const nextButton = (bike: any, i: RowInfo, full = false) => (
+    <Button
+      variant="outline"
+      className={cn("min-h-11 whitespace-nowrap", full && "w-full")}
+      disabled={stepBusy(bike)}
+      onClick={(e) => { e.stopPropagation(); onStep(bike, i.status); }}
+    >
+      {stepBusy(bike) && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}{stepLabel(bike, i.status)}
+    </Button>
+  );
 
   const emptyText = searching
     ? `No bike matches “${search.trim()}”.`
     : activeFilters > 0 ? `No ${heading.toLowerCase()} bikes match these filters.` : `No bikes in ${heading}.`;
 
+  const closeSheet = () => setParam({ bike: null });
+  const openedInfo = opened ? { ...info(opened), status: statusOf.get(opened.id) ?? "awaiting" } as RowInfo : null;
+  const tile = "flex min-h-24 flex-col items-start gap-1 rounded-xl border bg-card p-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+  // Phone: the handful of things a mechanic does at the bike, with the full page one tap further.
   const bikeSheet = (
-    <Sheet open={!!opened} onOpenChange={(o) => { if (!o) setParam({ bike: null }); }}>
-      <SheetContent side="right" className="w-full overflow-y-auto p-3 sm:max-w-3xl sm:p-6">
-        <SheetHeader className="mb-3 text-left">
-          <SheetTitle>{opened ? bikeName(opened) : "Bike"}</SheetTitle>
-          <SheetDescription>{opened ? STATUS_LABELS[statusOf.get(opened.id) ?? "awaiting"] : ""}</SheetDescription>
-        </SheetHeader>
-        {opened && renderBike(opened)}
+    <Sheet open={!!opened} onOpenChange={(o) => { if (!o) closeSheet(); }}>
+      <SheetContent side="bottom" className="max-h-[90dvh] overflow-y-auto rounded-t-2xl pb-[max(1rem,env(safe-area-inset-bottom))]">
+        {opened && openedInfo && (
+          <div className="space-y-4">
+            <div className="flex flex-wrap gap-2">
+              {openedInfo.overdue && <Badge variant="destructive">Overdue · {openedInfo.overdueDays} day{openedInfo.overdueDays === 1 ? "" : "s"}</Badge>}
+              <Badge variant="secondary">{STATUS_LABELS[openedInfo.status]}</Badge>
+              {openedInfo.unread > 0 && <Badge>New reply</Badge>}
+            </div>
+            <SheetHeader className="space-y-1 text-left">
+              <SheetTitle className="break-words text-2xl">{bikeName(opened)}</SheetTitle>
+              <SheetDescription className="break-words text-base">
+                {[openedInfo.bay && `Bay ${openedInfo.bay}`, openedInfo.category, openedInfo.customer, openedInfo.time && `est. ${openedInfo.time}`].filter(Boolean).join(" · ") || openedInfo.tracking}
+              </SheetDescription>
+            </SheetHeader>
+            <StageBar status={openedInfo.status} />
+            <Button className="h-14 w-full text-base" disabled={stepBusy(opened)} onClick={() => { closeSheet(); onStep(opened, openedInfo.status); }}>
+              {stepBusy(opened) && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{stepLabel(opened, openedInfo.status)}
+            </Button>
+            <div className="grid grid-cols-2 gap-3">
+              <MechanicPicker unavailable={mechanicsUnavailable} mechanics={mechanics} currentId={openedInfo.mechanicId} currentName={openedInfo.mechanicName} bikeLabel={bikeName(opened)}
+                onPick={(id) => assign.mutate({ bikes: [opened], mechanicId: id })}
+                trigger={
+                  <button type="button" className={tile}>
+                    <User className="h-5 w-5 text-primary" aria-hidden />
+                    <span className="font-semibold">Assign mechanic</span>
+                    <span className="text-sm text-muted-foreground">{assign.isPending ? "Saving…" : openedInfo.mechanicName || "Nobody yet"}</span>
+                  </button>
+                } />
+              <button type="button" className={tile} onClick={() => { closeSheet(); onReportIssue(opened); }}>
+                <AlertTriangle className="h-5 w-5 text-primary" aria-hidden />
+                <span className="font-semibold">Report issue</span>
+                <span className="text-sm text-muted-foreground">Photo + note</span>
+              </button>
+              {onMessage && (
+                <button type="button" className={tile} onClick={() => { closeSheet(); onMessage(opened); }}>
+                  <Phone className="h-5 w-5 text-primary" aria-hidden />
+                  <span className="font-semibold">Contact customer</span>
+                  <span className="text-sm text-muted-foreground">WhatsApp or email</span>
+                </button>
+              )}
+              <button type="button" className={tile} onClick={() => onOpen(opened, true)}>
+                <Package className="h-5 w-5 text-primary" aria-hidden />
+                <span className="font-semibold">Order parts</span>
+                <span className="text-sm text-muted-foreground">Parts and prices on the bike</span>
+              </button>
+            </div>
+            <button type="button" className="flex min-h-12 w-full items-center justify-center gap-1 font-semibold text-primary" onClick={() => onOpen(opened)}>
+              Open full record<ChevronRight className="h-4 w-4" aria-hidden />
+            </button>
+          </div>
+        )}
       </SheetContent>
     </Sheet>
   );
@@ -602,7 +657,6 @@ export default function InspectionWorkspace(props: Props) {
           <Button variant="ghost" className="ml-auto min-h-11 text-background hover:bg-background/10 hover:text-background" onClick={() => setSelected(new Set())}>Clear</Button>
         </div>
       )}
-      {bikeSheet}
     </div>
   );
 }

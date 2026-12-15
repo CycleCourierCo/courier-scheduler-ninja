@@ -2,7 +2,7 @@ import React, { useState, useMemo, useEffect } from "react";
 import { isInspectionOrderCollected, getInspectionCollectedAt } from "@/lib/inspectionCollection";
 import { getPublicAppUrl } from "@/lib/publicAppUrl";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { toast } from "sonner";
 import { notify } from "@/lib/notify";
@@ -14,7 +14,7 @@ import { ChangeStorageLocationDialog } from "@/components/loading/ChangeStorageL
 import InspectionComments from "@/components/inspections/InspectionComments";
 import StageHistory from "@/components/inspections/StageHistory";
 import IssuePhotos from "@/components/inspections/IssuePhotos";
-import MessageCustomerDialog, { UNREAD_WORKSHOP_REPLIES_KEY, type MessageRecipientOption } from "@/components/inspections/MessageCustomerDialog";
+import MessageCustomerDialog, { workshopQuickReplies, type QuickReply, UNREAD_WORKSHOP_REPLIES_KEY, type MessageRecipientOption } from "@/components/inspections/MessageCustomerDialog";
 import { canSendWorkshopMessage } from "@/lib/workshopMessage";
 import { actionStamp, bikeWorkshopTime, formatWorkshopDateTime, repairWorkshopTime } from "@/lib/workshopDates";
 import NewWorkshopInspectionDialog from "@/components/inspections/NewWorkshopInspectionDialog";
@@ -113,7 +113,7 @@ import InspectionFilters, {
   type InspectionFilterState,
 } from "@/components/inspections/InspectionFilters";
 import InspectionWorkspace, { type InspectionSort } from "@/components/inspections/InspectionWorkspace";
-import { filtersFromParams, filtersToParams, isQuickView, matchesQuickView, type QuickView } from "@/lib/inspectionStages";
+import { STATUS_ORDER, bayLabel, bikeName, filtersFromParams, filtersToParams, isQuickView, matchesQuickView, nextAction, type QuickView, type StatusKey } from "@/lib/inspectionStages";
 import { uuid } from "@/lib/uuid";
 import { useWorkshopSettings } from "@/lib/labourPricing";
 import { customerApproval, canUndoCustomerApproval } from "@/lib/repairApproval";
@@ -123,35 +123,16 @@ import { getWorkshopOverdue, DEFAULT_OVERDUE_LIMITS, STAGE_LABELS, type OverdueL
 // (workshop settings/labour pricing consumed inside RepairPicker)
 
 
-interface IssueEntry {
-  description: string;
-  estimatedCost: string;
-  partsCost: string;
-  labourCost: string;
-  partName: string;
-  partSpec: string;
-  partNumber: string;
-  partsInStock: boolean;
-  repairId: string | null;
-  inventoryItemId?: string | null;
-  inventoryQty?: number;
-  /** Supplier part (not stocked): undefined = untouched on this form, null = cleared. */
-  supplierPart?: SupplierChoice | null;
-}
-
-interface ChecklistIssue extends IssueEntry {}
-
-/** Fields a stock part fills in on an issue form: name, part number, parts price and "in stock". */
-const stockPartPatch = (item: PartItem | null, qty: number) => item
-  ? { supplierPart: null, inventoryItemId: item.id, inventoryQty: qty, partName: item.name, partNumber: item.part_number ?? "", partsInStock: true,
-      ...(item.sell_price != null ? { partsCost: String(stockPartPrice(item, qty)) } : {}) }
-  : { inventoryItemId: null, inventoryQty: 1 };
-
-/** Fields a supplier part (not stocked) fills in: name, code and the halfway customer price. It replaces any stock part. */
-const supplierPartPatch = (c: SupplierChoice | null) => c
-  ? { supplierPart: c, inventoryItemId: null, inventoryQty: 1, partName: c.name.slice(0, 200), partNumber: c.code, partsInStock: false,
-      ...supplierPricePatch(c) }
-  : { supplierPart: null };
+import {
+  EMPTY_ISSUE, canMarkRepaired, directStep, emptyChecklist, pdiNotes, reportedIssues, stockPartPatch, supplierPartPatch,
+  type ChecklistState, type IssueEntry,
+} from "@/lib/inspectionChecklist";
+import { deleteChecklistDraft, getChecklistDraft, listChecklistDrafts, saveChecklistDraft } from "@/services/checklistDraftService";
+import { uploadIssuePhoto } from "@/services/issuePhotoService";
+import ChecklistFlow from "@/components/inspections/checklist/ChecklistFlow";
+import IssueSheet from "@/components/inspections/checklist/IssueSheet";
+import BikeRecord from "@/components/inspections/record/BikeRecord";
+import { CardListSkeleton } from "@/components/ui/table-states";
 
 /** Record the supplier part against a saved issue. The issue is already saved, so a failure here only warns. */
 const linkSupplierPart = async (issueId: string | undefined, choice: SupplierChoice | null | undefined, isNew = false) => {
@@ -160,110 +141,15 @@ const linkSupplierPart = async (issueId: string | undefined, choice: SupplierCho
   catch (e) { toast.warning(`Issue saved, but the supplier part wasn't recorded: ${(e as Error).message}`); }
 };
 
-// PDI-style inspection sheet — grouped sections, each item rated pass/advisory/fail
-type ItemResult = 'pass' | 'advisory' | 'fail';
-
-interface InspectionSection {
-  id: string;
-  title: string;
-  electricOnly?: boolean;
-  items: { id: string; label: string }[];
-}
-
-const INSPECTION_SECTIONS: InspectionSection[] = [
-  {
-    id: 'frame',
-    title: 'Frame & forks',
-    items: [
-      { id: 'frame_condition', label: 'Frame condition (cracks, dents, alignment)' },
-      { id: 'forks_headset', label: 'Forks & headset (play, movement, seals)' },
-      { id: 'paint_damage', label: 'Paint / crash damage' },
-    ],
-  },
-  {
-    id: 'wheels',
-    title: 'Wheels & tyres',
-    items: [
-      { id: 'wheel_true', label: 'Wheels true, spokes tensioned' },
-      { id: 'hubs_bearings', label: 'Hubs & bearings (play, roughness)' },
-      { id: 'tyre_tread', label: 'Tyre tread & sidewalls' },
-      { id: 'tyre_pressure', label: 'Tyre pressure set' },
-    ],
-  },
-  {
-    id: 'brakes',
-    title: 'Brakes',
-    items: [
-      { id: 'brake_pads', label: 'Pads & rotors (or blocks & rims)' },
-      { id: 'brake_lever', label: 'Lever feel & bite point' },
-      { id: 'brake_cables', label: 'Cables / hoses condition' },
-    ],
-  },
-  {
-    id: 'drivetrain',
-    title: 'Drivetrain',
-    items: [
-      { id: 'chain_wear', label: 'Chain wear' },
-      { id: 'cassette_chainrings', label: 'Cassette & chainrings' },
-      { id: 'gear_shifting', label: 'Gear shifting & indexing' },
-      { id: 'cranks_bb', label: 'Cranks & bottom bracket' },
-    ],
-  },
-  {
-    id: 'contact',
-    title: 'Contact points',
-    items: [
-      { id: 'bars_stem', label: 'Bars & stem secure' },
-      { id: 'seatpost_saddle', label: 'Seatpost & saddle' },
-      { id: 'pedals', label: 'Pedals' },
-      { id: 'bolts_torqued', label: 'All bolts torqued' },
-    ],
-  },
-  {
-    id: 'extras',
-    title: 'Extras & accessories',
-    items: [
-      { id: 'lights_guards', label: 'Lights, mudguards, rack' },
-      { id: 'accessories_present', label: 'Accessories present as listed' },
-      { id: 'bell_reflectors', label: 'Bell & reflectors' },
-    ],
-  },
-  {
-    id: 'electric',
-    title: 'Electric system',
-    electricOnly: true,
-    items: [
-      { id: 'ebike_battery', label: 'Battery condition & holds charge' },
-      { id: 'ebike_mount', label: 'Battery mount / latch secure' },
-      { id: 'ebike_motor', label: 'Motor & assist levels' },
-      { id: 'ebike_display', label: 'Display / no error codes' },
-      { id: 'ebike_key', label: 'Key present' },
-      { id: 'ebike_charger', label: 'Charger supplied' },
-    ],
-  },
-  {
-    id: 'finishing',
-    title: 'Finishing',
-    items: [
-      { id: 'lubed', label: 'Drivetrain lubed' },
-      { id: 'cleaned', label: 'Bike cleaned' },
-      { id: 'test_ridden', label: 'Test ridden' },
-    ],
-  },
-];
-
-const ELECTRIC_ITEM_IDS = INSPECTION_SECTIONS
-  .filter((s) => s.electricOnly)
-  .flatMap((s) => s.items.map((i) => i.id));
-
-const isElectricCategory = (category?: string | null) => {
-  const v = (category || "").toLowerCase();
-  return v.includes("electric") || v.includes("e-bike") || v.includes("ebike");
-};
-
-const EMPTY_ISSUE: IssueEntry = {
-  description: "", estimatedCost: "", partsCost: "", labourCost: "",
-  partName: "", partSpec: "", partNumber: "", partsInStock: false, repairId: null,
+/** Photos taken on the issue form go up once the issue exists. The issue is already saved, so a failure only warns. */
+const uploadQueuedPhotos = async (issue: { id?: string; inspection_id?: string | null } | null | undefined, photos: File[] | undefined, by: string | null) => {
+  if (!issue?.id || !photos?.length) return;
+  let failed = 0;
+  for (const [n, file] of photos.entries()) {
+    try { await uploadIssuePhoto({ issueId: issue.id, inspectionId: issue.inspection_id ?? null, file, existingCount: n - failed, uploadedByName: by }); }
+    catch { failed += 1; }
+  }
+  if (failed) toast.warning(`Issue saved, but ${failed} photo${failed === 1 ? "" : "s"} didn't upload. Add ${failed === 1 ? "it" : "them"} from the bike.`);
 };
 
 
@@ -343,6 +229,7 @@ const BicycleInspections = () => {
   // Message the customer about a bike (WhatsApp first, email as the fallback)
   const [messageDialog, setMessageDialog] = useState<{
     inspectionId: string | null; orderId: string | null; bikeLabel: string; recipients: MessageRecipientOption[];
+    quickReplies?: (name: string) => QuickReply[];
   } | null>(null);
   const canMessageCustomers = canSendWorkshopMessage(getRoles(userProfile));
   // Bikes whose customer has replied on WhatsApp and nobody has opened it yet.
@@ -388,22 +275,16 @@ const BicycleInspections = () => {
     setSearchParams((prev) => filtersToParams(prev, next), { replace: true });
 
   
-  // Inspection checklist dialog state
-  const [inspectionChecklistOpen, setInspectionChecklistOpen] = useState(false);
-  const [selectedOrderForInspection, setSelectedOrderForInspection] = useState<string | null>(null);
-  const [inspectionChecklist, setInspectionChecklist] = useState<Record<string, ItemResult>>({});
-  const [inspectionComments, setInspectionComments] = useState<Record<string, string>>({});
+  // The inspection checklist being filled in, and the bike whose saved checklist is loading
+  const [checklist, setChecklist] = useState<{ orderId: string; initial: ChecklistState; resumed: { savedAt: string; savedBy: string | null } | null } | null>(null);
+  const [checklistOpening, setChecklistOpening] = useState<string | null>(null);
+  // "Add issue" on the bike page
+  const [recordIssue, setRecordIssue] = useState<{ inspectionId: string; orderId: string | null; bikeType: string | null; postApproval: boolean; label: string } | null>(null);
+  const [recordDetailsOpen, setRecordDetailsOpen] = useState<boolean | null>(null);
+  const { id: recordId } = useParams();
+  const location = useLocation();
+  useEffect(() => { setRecordDetailsOpen(new URLSearchParams(window.location.search).get("do") ? true : null); }, [recordId]);
   const [newWorkshopOpen, setNewWorkshopOpen] = useState(false);
-  const [checklistIssues, setChecklistIssues] = useState<Record<string, ChecklistIssue[]>>({});
-  const [checklistBikeType, setChecklistBikeType] = useState<string | null>(null);
-  const [checklistGeneralNotes, setChecklistGeneralNotes] = useState("");
-  // Bike identity verification (brand / model / frame size vs the booking)
-  const [identityResult, setIdentityResult] = useState<"match" | "mismatch" | null>(null);
-  const [identityBrand, setIdentityBrand] = useState("");
-  const [identityModel, setIdentityModel] = useState("");
-  const [identityFrameSize, setIdentityFrameSize] = useState("");
-  const [identityNotes, setIdentityNotes] = useState("");
-
   // Workshop settings are consumed inside RepairPicker for live labour pricing.
 
 
@@ -518,6 +399,7 @@ const BicycleInspections = () => {
       const results = [];
       for (const issue of issues) {
         if (issue.description.trim()) {
+         try {
           const parts = issue.partsCost.trim() ? parseFloat(issue.partsCost) : null;
           const labour = issue.labourCost.trim() ? parseFloat(issue.labourCost) : null;
           const fallback = issue.estimatedCost.trim() ? parseFloat(issue.estimatedCost) : null;
@@ -547,7 +429,12 @@ const BicycleInspections = () => {
             }
           );
           await linkSupplierPart((result as any)?.id, issue.supplierPart, true);
+          await uploadQueuedPhotos(result as any, issue.photos, userProfile.name || null);
           results.push(result);
+         } catch (e) {
+          // Tells the checklist how many were already saved, so a retry can't report them twice.
+          throw Object.assign(e instanceof Error ? e : new Error(String((e as any)?.message || e)), { savedCount: results.length });
+         }
         }
       }
       return results;
@@ -717,6 +604,7 @@ const BicycleInspections = () => {
       );
 
       await linkSupplierPart(issue?.id, draft.supplierPart, true);
+      await uploadQueuedPhotos(issue as any, (draft as any).photos, userProfile?.name || null);
       if (billsReceiver && issue?.id) {
         try {
           const invoice = await createReceiverInspectionInvoice(issue.id);
@@ -1336,249 +1224,136 @@ const BicycleInspections = () => {
     setIssueDialogOpen(true);
   };
 
-  // Inspection checklist handlers
-  const handleOpenInspectionChecklist = (orderId: string) => {
-    setSelectedOrderForInspection(orderId);
-    setInspectionChecklist({});
-    setInspectionComments({});
-    setChecklistIssues({});
-    setChecklistGeneralNotes("");
-    // Prefill bike category from any existing inspection, else leave blank so
-    // the mechanic classifies it before pricing/labour lookup.
-    const order = (inspections as any[]).find((o) => o.id === orderId);
-    const existing = order?.inspection?.bike_type as string | null | undefined;
-    setChecklistBikeType(existing ?? null);
-    // Identity check starts unanswered; actual fields prefill from the booking.
-    setIdentityResult(null);
-    setIdentityBrand(order?.bike_brand || "");
-    setIdentityModel(order?.bike_model || "");
-    setIdentityFrameSize(order?.inspection?.actual_frame_size || "");
-    setIdentityNotes("");
-    setInspectionChecklistOpen(true);
-
-  };
-
-
-  const handleChecklistItemResult = (itemId: string, result: ItemResult) => {
-    setInspectionChecklist(prev => ({
-      ...prev,
-      [itemId]: result,
-    }));
-  };
-
-  const handleSectionQuickPass = (section: InspectionSection) => {
-    setInspectionChecklist(prev => {
-      const next = { ...prev };
-      section.items.forEach((item) => {
-        if (!next[item.id]) next[item.id] = 'pass';
-      });
-      return next;
-    });
-  };
-
-  const handleChecklistCommentChange = (itemId: string, comment: string) => {
-    setInspectionComments(prev => ({
-      ...prev,
-      [itemId]: comment
-    }));
-  };
-
-  const handleAddChecklistIssue = (itemId: string) => {
-    setChecklistIssues(prev => ({
-      ...prev,
-      [itemId]: [...(prev[itemId] || []), { ...EMPTY_ISSUE }]
-    }));
-  };
-
-  const handleRemoveChecklistIssue = (itemId: string, index: number) => {
-    setChecklistIssues(prev => ({
-      ...prev,
-      [itemId]: (prev[itemId] || []).filter((_, i) => i !== index)
-    }));
-  };
-
-  const handleUpdateChecklistIssue = (itemId: string, index: number, field: 'description' | 'estimatedCost' | 'partsCost' | 'labourCost' | 'partName' | 'partSpec' | 'partNumber', value: string) => {
-    setChecklistIssues(prev => ({
-      ...prev,
-      [itemId]: (prev[itemId] || []).map((issue, i) =>
-        i === index ? { ...issue, [field]: value } : issue
-      )
-    }));
-  };
-
-  const patchChecklistIssue = (itemId: string, index: number, patch: Partial<ChecklistIssue>) => {
-    setChecklistIssues(prev => ({
-      ...prev,
-      [itemId]: (prev[itemId] || []).map((issue, i) =>
-        i === index ? { ...issue, ...patch } : issue
-      )
-    }));
-  };
-
-
-  const isElectricChecklist = isElectricCategory(checklistBikeType);
-  const activeSections = useMemo(
-    () => INSPECTION_SECTIONS.filter((s) => !s.electricOnly || isElectricChecklist),
-    [isElectricChecklist]
-  );
-  const activeInspectionItems = useMemo(
-    () => activeSections.flatMap((s) => s.items),
-    [activeSections]
-  );
-
-  // Drop any electric-only answers if the category is switched away from electric
-  useEffect(() => {
-    if (isElectricChecklist) return;
-    const strip = <T,>(obj: Record<string, T>) => {
-      if (!ELECTRIC_ITEM_IDS.some((id) => id in obj)) return obj;
-      const next = { ...obj };
-      ELECTRIC_ITEM_IDS.forEach((id) => delete next[id]);
-      return next;
-    };
-    setInspectionChecklist((prev) => strip(prev));
-    setInspectionComments((prev) => strip(prev));
-    setChecklistIssues((prev) => strip(prev));
-  }, [isElectricChecklist]);
-
-  const ratedCount = activeInspectionItems.filter((item) => inspectionChecklist[item.id]).length;
-  const allItemsChecked = ratedCount === activeInspectionItems.length;
-
-  const sectionCounts = (section: InspectionSection) => {
-    const results = section.items.map((i) => inspectionChecklist[i.id]);
-    return {
-      pass: results.filter((r) => r === 'pass').length,
-      advisory: results.filter((r) => r === 'advisory').length,
-      fail: results.filter((r) => r === 'fail').length,
-      unrated: results.filter((r) => !r).length,
-    };
-  };
-
-  // Collect all issues across all checklist items
-  const allChecklistIssues: IssueEntry[] = Object.entries(checklistIssues).flatMap(([itemId, issues]) => {
-    const itemLabel = activeInspectionItems.find(i => i.id === itemId)?.label || itemId;
-    return issues
-      .filter(issue => issue.description.trim())
-      .map(issue => ({
-        ...issue,
-        description: `[${itemLabel}] ${issue.description}`,
-      }));
+  // Inspection checklist: open (picking up a saved one), save & exit, submit
+  const checklistDrafts = useQuery({
+    queryKey: ["inspection-checklist-drafts"],
+    enabled: canManageInspections && !!user,
+    staleTime: 30_000,
+    queryFn: listChecklistDrafts,
+  });
+  const bookedOf = (order: any) => ({
+    brand: (order?.bike_brand || "").trim(),
+    model: (order?.bike_model || "").trim(),
+    frameSize: (order?.inspection?.frame_size || order?.frame_size || "").trim(),
   });
 
-
-  const hasIssues = allChecklistIssues.length > 0;
-
-  // Booked bike details for the order being inspected (used by the identity check)
-  const inspectionOrder = (inspections as any[]).find((o) => o.id === selectedOrderForInspection);
-  const bookedBrand = (inspectionOrder?.bike_brand || "").trim();
-  const bookedModel = (inspectionOrder?.bike_model || "").trim();
-  const bookedFrameSize = (inspectionOrder?.inspection?.frame_size || inspectionOrder?.frame_size || "").trim();
-
-  const identityAnswered =
-    identityResult === "match"
-      ? !!identityFrameSize.trim()
-      : identityResult === "mismatch"
-        ? (identityBrand.trim() || "") !== bookedBrand ||
-          (identityModel.trim() || "") !== bookedModel ||
-          (identityFrameSize.trim() || "") !== bookedFrameSize
-        : false;
-
-  const buildIdentityLine = () => {
-    const booked = `${bookedBrand || "—"} ${bookedModel || "—"} / size ${bookedFrameSize || "—"}`.trim();
-    const found = `${(identityBrand.trim() || bookedBrand) || "—"} ${(identityModel.trim() || bookedModel) || "—"} / ${identityFrameSize.trim() || "—"}`.trim();
-    const verdict = identityResult === "mismatch" ? "MISMATCH" : "MATCHES BOOKING";
-    const note = identityNotes.trim() ? ` · ${identityNotes.trim()}` : "";
-    return `IDENTITY (${verdict})  Booked: ${booked} · Found: ${found}${note}`;
-  };
-
-  const buildPdiNotes = () => {
-    const lines: string[] = [];
-    if (identityResult) {
-      lines.push(buildIdentityLine(), '');
-    }
-    activeSections.forEach((section) => {
-      lines.push(`— ${section.title} —`);
-      section.items.forEach((item) => {
-        const result = (inspectionChecklist[item.id] || 'pass').toUpperCase();
-        const comment = inspectionComments[item.id]?.trim();
-        lines.push(comment ? `${result}  ${item.label}: ${comment}` : `${result}  ${item.label}`);
-      });
-    });
-    const general = checklistGeneralNotes.trim();
-    if (general) {
-      lines.push('', `Notes: ${general}`);
-    }
-    return lines.join('\n');
-  };
-
-  const handleConfirmInspection = async () => {
-    if (!selectedOrderForInspection || !allItemsChecked) return;
-    if (!identityAnswered) {
-      toast.error(
-        identityResult === null
-          ? "Confirm whether the bike matches the booking"
-          : identityResult === "match"
-            ? "Enter the frame size found on the bike"
-            : "Change at least one detail so the mismatch is recorded"
-      );
-      return;
-    }
-
-    // Record the identity check first so it's stored even if issue saving fails.
+  const handleOpenInspectionChecklist = async (orderId: string) => {
+    if (checklistOpening) return;
+    const order = (inspections as any[]).find((o) => o.id === orderId);
+    setChecklistOpening(orderId);
     try {
-      await saveInspectionIdentity(
-        selectedOrderForInspection,
-        {
-          matches: identityResult === "match",
-          actualBrand: identityBrand.trim() || bookedBrand || null,
-          actualModel: identityModel.trim() || bookedModel || null,
-          actualFrameSize: identityFrameSize.trim() || null,
-          notes: identityNotes.trim() || null,
-        },
-        checklistBikeType
-      );
-    } catch (error) {
-      console.error(error);
-      const reason = (error as any)?.message || (error as any)?.details || "";
-      toast.error(
-        reason
-          ? `Failed to save the bike identity check: ${reason}`
-          : "Failed to save the bike identity check"
-      );
-      return;
-    }
-
-    if (hasIssues) {
-      if (!checklistBikeType) {
-        toast.error("Choose the bike category before reporting issues");
-        return;
-      }
-      const uncoded = allChecklistIssues.filter((i) => !i.repairId).length;
-      if (
-        uncoded > 0 &&
-        !window.confirm(
-          `${uncoded} issue${uncoded === 1 ? " has" : "s have"} no repair picked from the catalogue, so no job code or labour price will be saved. Submit anyway?`
-        )
-      ) {
-        return;
-      }
-      addMultipleIssuesMutation.mutate({
-        orderId: selectedOrderForInspection,
-        issues: allChecklistIssues,
-        bikeType: checklistBikeType,
-        pdiNotes: buildPdiNotes(),
+      const saved = await getChecklistDraft(orderId);
+      setChecklist({
+        orderId,
+        // The category prefills from any existing inspection; identity starts unanswered with the booked details.
+        initial: saved?.state ?? emptyChecklist({
+          bikeType: (order?.inspection?.bike_type as string | null | undefined) ?? null,
+          brand: order?.bike_brand || "", model: order?.bike_model || "", frameSize: order?.inspection?.actual_frame_size || "",
+        }),
+        resumed: saved ? { savedAt: saved.savedAt, savedBy: saved.savedBy } : null,
       });
-      setInspectionChecklistOpen(false);
-    } else {
-      // No issues - mark as inspected with the full PDI summary
-      markInspectedMutation.mutate({
-        orderId: selectedOrderForInspection,
-        notes: buildPdiNotes(),
-      });
-      setInspectionChecklistOpen(false);
+    } catch (e) {
+      // Opening a blank checklist here could overwrite one a mechanic saved earlier.
+      toast.error("The inspection didn't open. Check the connection and try again.");
+      console.error(e);
+    } finally {
+      setChecklistOpening(null);
     }
   };
 
+  const saveChecklistDraftMutation = useMutation({
+    mutationFn: async (state: ChecklistState) => {
+      if (!checklist || !user?.id) throw new Error("Not signed in");
+      await saveChecklistDraft(checklist.orderId, state, user.id, userProfile?.name || user.email || null);
+    },
+    onSuccess: () => {
+      setChecklist(null);
+      queryClient.invalidateQueries({ queryKey: ["inspection-checklist-drafts"] });
+      toast.success("Inspection saved. Open the bike to carry on where you left off.");
+    },
+    onError: (e: Error) => toast.error(`The inspection wasn't saved. ${e.message}`),
+  });
 
+  const submitChecklistMutation = useMutation({
+    mutationFn: async ({ orderId, state }: { orderId: string; state: ChecklistState }) => {
+      const booked = bookedOf((inspections as any[]).find((o) => o.id === orderId));
+      // Record the identity check first so it's stored even if issue saving fails.
+      try {
+        await saveInspectionIdentity(orderId, {
+          matches: state.identity.result === "match",
+          actualBrand: state.identity.brand.trim() || booked.brand || null,
+          actualModel: state.identity.model.trim() || booked.model || null,
+          actualFrameSize: state.identity.frameSize.trim() || null,
+          notes: state.identity.notes.trim() || null,
+        }, state.bikeType);
+      } catch (error) {
+        const reason = (error as any)?.message || (error as any)?.details || "";
+        throw Object.assign(new Error(reason ? `The bike identity check wasn't saved: ${reason}` : "The bike identity check wasn't saved"), { tell: true });
+      }
+      const issues = reportedIssues(state);
+      const notes = pdiNotes(state, booked);
+      // Both of these report their own failures.
+      if (issues.length > 0) await addMultipleIssuesMutation.mutateAsync({ orderId, issues, bikeType: state.bikeType, pdiNotes: notes });
+      else await markInspectedMutation.mutateAsync({ orderId, notes });
+      await deleteChecklistDraft(orderId).catch(() => undefined);
+    },
+    onSuccess: () => {
+      setChecklist(null);
+      queryClient.invalidateQueries({ queryKey: ["inspection-checklist-drafts"] });
+    },
+    onError: (error: any) => {
+      if (error?.tell) toast.error(error.message);
+      // Some issues already went in: close so a second try can't report them twice.
+      if (error?.savedCount > 0) {
+        setChecklist(null);
+        queryClient.invalidateQueries({ queryKey: ["bicycle-inspections"] });
+        toast.warning(`${error.savedCount} issue${error.savedCount === 1 ? " was" : "s were"} saved before it failed. Open the bike to add the rest.`, { duration: 15000 });
+      }
+    },
+  });
+
+  const handleSubmitChecklist = (state: ChecklistState) => {
+    if (!checklist) return;
+    const uncoded = reportedIssues(state).filter((i) => !i.repairId).length;
+    if (uncoded > 0 && !window.confirm(
+      `${uncoded} issue${uncoded === 1 ? " has" : "s have"} no repair picked from the catalogue, so no job code or labour price will be saved. Submit anyway?`,
+    )) return;
+    submitChecklistMutation.mutate({ orderId: checklist.orderId, state });
+  };
+
+  // Message the customer about a bike, with openers written for it
+  const openMessageFor = (order: any) => {
+    const inspection = order.inspection;
+    const isWorkshopOnly = !!order.workshop_only;
+    const contact = (kind: "sender" | "receiver"): MessageRecipientOption[] => {
+      const c = (order as any)[kind];
+      return c?.name || c?.phone || c?.email
+        ? [{ kind, name: c.name || "", phone: c.phone || null, email: c.email || null, detailsKnown: true }]
+        : [];
+    };
+    const recipients: MessageRecipientOption[] = isWorkshopOnly
+      ? [{ kind: "walkin", name: inspection?.customer_name || "", phone: inspection?.customer_phone || null, email: inspection?.customer_email || null, detailsKnown: true }]
+      : [
+          ...contact("receiver"),
+          ...contact("sender"),
+          ...((order as any).booking_customer_name
+            ? [{ kind: "customer" as const, name: (order as any).booking_customer_name, detailsKnown: false }]
+            : []),
+        ];
+    const bike = `${order.bike_brand || ""} ${order.bike_model || ""}`.trim();
+    // The approval page only exists once the quote has been sent to the customer.
+    const approvalLink = inspection?.id && inspection?.released_to_customer_at && ["issues_found", "pending_receiver_approval", "repairs_declined"].includes(inspection.status)
+      ? buildApprovalLink(inspection.id, order) : null;
+    setMessageDialog({
+      inspectionId: inspection?.id ?? null,
+      orderId: isWorkshopOnly ? null : order.id,
+      bikeLabel: isWorkshopOnly
+        ? bike || inspection?.reference || "Workshop bike"
+        : `${bike || "Bike"} · #${order.tracking_number}`,
+      recipients,
+      quickReplies: workshopQuickReplies({ bike: bike || "bike", approvalLink, frameSize: inspection?.actual_frame_size || null }),
+    });
+  };
 
   const handleIssueCountChange = (count: string) => {
     const newCount = parseInt(count);
@@ -1829,20 +1604,9 @@ const BicycleInspections = () => {
   }, [sortedInspections, searchQuery, filters, quickView, user?.id]);
 
 
-  // Bucket inspections by status in a single pass — filtering the whole list
+  // One pass puts each bike in its status lists — filtering the whole list
   // once per tab on every render made this page hang on large datasets.
-  const {
-    awaitingInspection,
-    collected,
-    awaitingPricing,
-    withIssues,
-    repairsDeclined,
-    pendingReceiver,
-    awaitingParts,
-    awaitingRepair,
-    inspectedAndServiced,
-    invoicedList,
-  } = useMemo(() => {
+  const bucketInspections = (list: any[]) => {
     const awaitingInspection: any[] = [];
     const collected: any[] = [];
     const awaitingPricing: any[] = [];
@@ -1854,7 +1618,7 @@ const BicycleInspections = () => {
     const inspectedAndServiced: any[] = [];
     const invoicedList: any[] = [];
 
-    for (const i of filteredInspections as any[]) {
+    for (const i of list) {
       const status = i.inspection?.status;
       const settled = isBillingSettled(i);
 
@@ -1927,7 +1691,19 @@ const BicycleInspections = () => {
       inspectedAndServiced,
       invoicedList,
     };
-  }, [filteredInspections]);
+  };
+  const {
+    awaitingInspection,
+    collected,
+    awaitingPricing,
+    withIssues,
+    repairsDeclined,
+    pendingReceiver,
+    awaitingParts,
+    awaitingRepair,
+    inspectedAndServiced,
+    invoicedList,
+  } = useMemo(() => bucketInspections(filteredInspections as any[]), [filteredInspections]);
 
   const overdueList = useMemo(() => {
     if (!canManageInspections) return [];
@@ -2103,31 +1879,7 @@ const BicycleInspections = () => {
                     variant="outline"
                     size="sm"
                     className="flex items-center gap-1"
-                    onClick={() => {
-                      const contact = (kind: "sender" | "receiver"): MessageRecipientOption[] => {
-                        const c = (order as any)[kind];
-                        return c?.name || c?.phone || c?.email
-                          ? [{ kind, name: c.name || "", phone: c.phone || null, email: c.email || null, detailsKnown: true }]
-                          : [];
-                      };
-                      const recipients: MessageRecipientOption[] = isWorkshopOnly
-                        ? [{ kind: "walkin", name: inspection?.customer_name || "", phone: inspection?.customer_phone || null, email: inspection?.customer_email || null, detailsKnown: true }]
-                        : [
-                            ...contact("receiver"),
-                            ...contact("sender"),
-                            ...((order as any).booking_customer_name
-                              ? [{ kind: "customer" as const, name: (order as any).booking_customer_name, detailsKnown: false }]
-                              : []),
-                          ];
-                      setMessageDialog({
-                        inspectionId: inspection?.id ?? null,
-                        orderId: isWorkshopOnly ? null : order.id,
-                        bikeLabel: isWorkshopOnly
-                          ? `${order.bike_brand || ""} ${order.bike_model || ""}`.trim() || inspection?.reference || "Workshop bike"
-                          : `${`${order.bike_brand || ""} ${order.bike_model || ""}`.trim() || "Bike"} · #${order.tracking_number}`,
-                        recipients,
-                      });
-                    }}
+                    onClick={() => openMessageFor(order)}
                   >
                     <MessageCircle className="h-3.5 w-3.5" />
                     Message customer
@@ -3091,10 +2843,7 @@ const BicycleInspections = () => {
                   )}
 
                   {/* Mark as Repaired Button — awaiting_repair, OR awaiting_parts once this issue's parts have arrived */}
-                  {(isAdmin || isMechanic) && issue.status === "approved" && (
-                    isAwaitingRepair ||
-                    (isAwaitingParts && issue.parts_ordered && issue.parts_arrived)
-                  ) && (
+                  {(isAdmin || isMechanic) && canMarkRepaired(inspection?.status, issue as any) && (
                     <div className="mt-3">
                       <Button
                         size="sm"
@@ -3848,10 +3597,151 @@ const BicycleInspections = () => {
     );
   };
 
+  const toStatusBuckets = (b: ReturnType<typeof bucketInspections>): Record<StatusKey, any[]> => ({
+    awaiting: b.awaitingInspection,
+    collected: b.collected,
+    pricing: b.awaitingPricing,
+    issues: b.withIssues,
+    "pending-receiver": b.pendingReceiver,
+    "awaiting-parts": b.awaitingParts,
+    "awaiting-repair": b.awaitingRepair,
+    "inspected-serviced": b.inspectedAndServiced,
+    "repairs-declined": b.repairsDeclined,
+    invoiced: b.invoicedList,
+  });
+  /** A bike's main status, whatever filters the list has on: the first status list it sits in, in workflow order. */
+  const statusOfBike = (bike: any): StatusKey => {
+    const one = toStatusBuckets(bucketInspections([bike]));
+    return STATUS_ORDER.find((st) => one[st].length > 0) ?? "awaiting";
+  };
+  const bikeTimeLabel = (bike: any) => {
+    const stage = bike.inspection?.status;
+    if (!canSeeBikeTimes || !(timeReady || !stage || stage === "pending")) return null;
+    return timeLabel(bikeRepairTime(bike.issues || [], stage, minutesByRepair, repairHourlyRate));
+  };
+  const hasChecklistDraft = (bike: any) => !!checklistDrafts.data?.has(bike.id);
+  const stepLabel = (bike: any, status: StatusKey) =>
+    (status === "awaiting" || status === "collected") && hasChecklistDraft(bike) ? "Continue inspection" : nextAction(status, bike).label;
+  /** Runs a bike's next step when it has one clear target; false means the bike has to be opened for it. */
+  const runStep = (bike: any, status: StatusKey): boolean => {
+    const step = directStep(status, bike);
+    if (step.kind === "start") void handleOpenInspectionChecklist(bike.id);
+    else if (step.kind === "repair") markRepairedMutation.mutate(step.issueId);
+    else if (step.kind === "parts") togglePartsArrivedMutation.mutate({ issueId: step.issueId, arrived: true });
+    else if (step.kind === "report") reportMutation.mutate(bike.inspection.id);
+    else return false;
+    return true;
+  };
+  const listSearch = (() => { const q = new URLSearchParams(location.search); q.delete("do"); q.delete("bike"); const t = q.toString(); return t ? `?${t}` : ""; })();
+  const openRecord = (bike: any, focusControls = false) =>
+    navigate(`/bicycle-inspections/${bike.id}${focusControls ? `${listSearch ? `${listSearch}&` : "?"}do=1` : listSearch}`);
+  const canAddIssueTo = (bike: any) => {
+    const st = bike.inspection?.status ?? "";
+    return canManageInspections && !!bike.inspection?.id
+      && ["awaiting_pricing", "awaiting_parts", "awaiting_repair", "in_repair", "cleaning", "repaired", "ship_as_is"].includes(st);
+  };
+  const addIssueTo = (bike: any) => setRecordIssue({
+    inspectionId: bike.inspection.id, orderId: bike.workshop_only ? null : bike.id, bikeType: bike.inspection.bike_type ?? null,
+    postApproval: bike.inspection.status !== "awaiting_pricing", label: bikeName(bike),
+  });
+  /** Phone "Report issue": the checklist before the inspection, the issue form after it, else the bike. */
+  const reportIssueOn = (bike: any) => {
+    if (!bike.inspection || bike.inspection.status === "pending") void handleOpenInspectionChecklist(bike.id);
+    else if (canAddIssueTo(bike)) addIssueTo(bike);
+    else openRecord(bike, true);
+  };
+
+  const recordBike = recordId && canManageInspections ? (inspections as any[]).find((o) => o.id === recordId) ?? null : null;
+  const renderRecord = () => {
+    if (isLoading) return <CardListSkeleton rows={4} label="Loading bike" />;
+    if (!recordBike) {
+      return (
+        <div className="space-y-3 py-10 text-center">
+          <p className="text-lg font-semibold">This bike isn't in the inspections list.</p>
+          <p className="text-muted-foreground">It may have been removed, or the link is wrong.</p>
+          <Button variant="outline" className="min-h-11" onClick={() => navigate(`/bicycle-inspections${listSearch}`)}>Back to inspections</Button>
+        </div>
+      );
+    }
+    const bike = recordBike;
+    const inspection = bike.inspection;
+    const status = statusOfBike(bike);
+    const od = getWorkshopOverdue(bike, overdueLimits);
+    const collectedAt = getInspectionCollectedAt(bike);
+    const inWorkshop = bikeWorkshopTime(bike, collectedAt);
+    const photos = getCollectionPhotos(bike.tracking_events, bike.shipday_pickup_id);
+    const showCleaning = inspection && inspection.service_decision === "accepted" && !["repaired", "ship_as_is", "inspected"].includes(inspection.status);
+    const defaultOpen = ["pricing", "issues", "pending-receiver", "repairs-declined", "inspected-serviced", "awaiting-parts"].includes(status);
+    const detailsOpen = recordDetailsOpen ?? defaultOpen;
+    const showControls = () => {
+      setRecordDetailsOpen(true);
+      requestAnimationFrame(() => document.getElementById("bike-controls")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+    };
+    const step = directStep(status, bike);
+    return (
+      <BikeRecord
+        bike={bike}
+        status={status}
+        backTo={`/bicycle-inspections${listSearch}`}
+        canManage={canManageInspections}
+        overdue={od?.overdue ? { workingDays: od.workingDays } : null}
+        workshopTime={inWorkshop?.label ?? null}
+        collectedAt={collectedAt}
+        bikeTime={bikeTimeLabel(bike)}
+        issueMinutes={canSeeBikeTimes && timeReady ? (issue) => repairMinutes(issue, minutesByRepair, repairHourlyRate) : undefined}
+        photos={photos}
+        onPhotos={() => setPhotoDialog({ title: bikeName(bike), urls: photos })}
+        unread={unreadReplies?.get(bike.workshop_only ? inspection?.id : bike.id) || 0}
+        onMessage={canMessageCustomers ? () => openMessageFor(bike) : undefined}
+        onViewOrder={bike.workshop_only ? undefined : () => window.open(`/orders/${bike.id}`, "_blank", "noopener")}
+        onReport={inspection?.id && inspection.status !== "pending" ? () => reportMutation.mutate(inspection.id) : undefined}
+        reportBusy={reportMutation.isPending}
+        inspectaBike={{
+          linked: !!inspection?.external_inspection_id,
+          reportUrl: inspection?.external_report_url ? toPublicFileUrl(inspection.external_report_url) : null,
+          busy: sendToInspectaBikeMutation.isPending && sendingInspectaBikeOrderId === bike.id,
+          onSend: () => sendToInspectaBikeMutation.mutate({ orderId: bike.id }),
+        }}
+        onChase={bike.workshop_only ? undefined : () => chaseMutation.mutate(bike.id)}
+        chaseBusy={chaseMutation.isPending}
+        primary={{
+          label: stepLabel(bike, status),
+          busy: checklistOpening === bike.id
+            || (step.kind === "repair" && markRepairedMutation.isPending)
+            || (step.kind === "parts" && togglePartsArrivedMutation.isPending)
+            || (step.kind === "report" && reportMutation.isPending),
+          onClick: () => { if (!runStep(bike, status)) showControls(); },
+        }}
+        onEditBay={() => setStorageDialogOrder(bike)}
+        onCategory={inspection?.id ? (v) => updateBikeTypeMutation.mutate({ inspectionId: inspection.id, bikeType: v }) : undefined}
+        onRepairDone={(issueId) => markRepairedMutation.mutate(issueId)}
+        repairBusy={markRepairedMutation.isPending}
+        onAddIssue={canAddIssueTo(bike) ? () => addIssueTo(bike) : undefined}
+        cleaning={showCleaning ? {
+          busy: cleaningMutation.isPending,
+          tasks: [
+            { key: "frame", label: "Clean frame", done: !!inspection.frame_cleaned_at, by: inspection.frame_cleaned_by_name },
+            { key: "drivetrain", label: "Degrease drivetrain", done: !!inspection.drivetrain_degreased_at, by: inspection.drivetrain_degreased_by_name },
+          ],
+          onToggle: (key, done) => cleaningMutation.mutate({ inspectionId: inspection.id, task: key as "frame" | "drivetrain", done }),
+        } : undefined}
+        notes={bike.workshop_only
+          ? <p className="text-sm text-muted-foreground">Notes are kept on bookings. This bike was brought straight to the workshop.</p>
+          : <InspectionComments inspectionId={inspection?.id ?? null} orderId={bike.id} />}
+        history={inspection?.inspection_stage_history ?? []}
+        stageLabel={(st) => getInspectionBadge(st).label}
+        detailsOpen={detailsOpen}
+        onDetailsOpen={setRecordDetailsOpen}
+      >
+        {renderInspectionCard(bike)}
+      </BikeRecord>
+    );
+  };
+
   return (
     <Layout>
       <div className="container py-4 sm:py-6 overflow-x-hidden">
-        <DashboardHeader>
+        {!(recordId && canManageInspections) && <DashboardHeader>
           <div className="flex w-full flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div>
               <h1 className="text-2xl sm:text-3xl font-bold tracking-tight flex items-center gap-2">
@@ -3865,7 +3755,7 @@ const BicycleInspections = () => {
               </p>
             </div>
           </div>
-        </DashboardHeader>
+        </DashboardHeader>}
 
         {canManageInspections && user?.id && (
           <NewWorkshopInspectionDialog
@@ -3877,20 +3767,9 @@ const BicycleInspections = () => {
           />
         )}
 
-        {canManageInspections ? (
+        {canManageInspections && recordId ? renderRecord() : canManageInspections ? (
           <InspectionWorkspace
-            buckets={{
-              awaiting: awaitingInspection,
-              collected,
-              pricing: awaitingPricing,
-              issues: withIssues,
-              "pending-receiver": pendingReceiver,
-              "awaiting-parts": awaitingParts,
-              "awaiting-repair": awaitingRepair,
-              "inspected-serviced": inspectedAndServiced,
-              "repairs-declined": repairsDeclined,
-              invoiced: invoicedList,
-            }}
+            buckets={toStatusBuckets({ awaitingInspection, collected, awaitingPricing, withIssues, repairsDeclined, pendingReceiver, awaitingParts, awaitingRepair, inspectedAndServiced, invoicedList })}
             overdue={overdueList}
             loading={isLoading}
             userId={user?.id}
@@ -3904,11 +3783,7 @@ const BicycleInspections = () => {
             filterOptions={filterOptions}
             quickView={quickView}
             onQuickView={(v) => patchParam("qv", v)}
-            bikeTime={(bike) => {
-              const stage = bike.inspection?.status;
-              if (!canSeeBikeTimes || !(timeReady || !stage || stage === "pending")) return null;
-              return timeLabel(bikeRepairTime(bike.issues || [], stage, minutesByRepair, repairHourlyRate));
-            }}
+            bikeTime={bikeTimeLabel}
             pendingTime={(bikes) => {
               const inspectionOnly = bikes.every((bike) => !bike.inspection?.status || bike.inspection.status === "pending");
               if (!(timeReady || inspectionOnly)) return null;
@@ -3921,8 +3796,13 @@ const BicycleInspections = () => {
               return od?.overdue ? od.workingDays : 0;
             }}
             unread={(bike) => unreadReplies?.get(bike.workshop_only ? bike.inspection?.id : bike.id) || 0}
-            renderBike={renderInspectionCard}
-            onStart={(bike) => handleOpenInspectionChecklist(bike.id)}
+            onOpen={openRecord}
+            onStep={(bike, status) => { if (!runStep(bike, status)) openRecord(bike, true); }}
+            stepLabel={stepLabel}
+            stepBusy={(bike) => checklistOpening === bike.id}
+            onMessage={canMessageCustomers ? openMessageFor : undefined}
+            onReportIssue={reportIssueOn}
+            onStart={(bike) => void handleOpenInspectionChecklist(bike.id)}
             onNew={() => setNewWorkshopOpen(true)}
             schedule={<WorkshopScheduleTab canManage={isAdmin} />}
             notice={(repairTimes.isError || workshopSettings.isError) ? (
@@ -4225,361 +4105,46 @@ const BicycleInspections = () => {
         )}
 
 
-        {/* Inspection Checklist Dialog */}
-        <Dialog open={inspectionChecklistOpen} onOpenChange={setInspectionChecklistOpen}>
-          <DialogContent className="w-[calc(100vw-1rem)] sm:w-full max-w-lg p-4 sm:p-6 max-h-[85vh] overflow-y-auto [&>*]:min-w-0">
-            <DialogHeader>
-              <DialogTitle className="flex items-center gap-2">
-                <Wrench className="h-5 w-5" />
-                Bike Inspection
-              </DialogTitle>
-            </DialogHeader>
-            <div className="space-y-4 py-4 min-w-0">
-              <p className="text-sm text-muted-foreground">
-                Complete each inspection item. Report any issues found under each section.
-              </p>
+        {/* Inspection checklist, one section at a time */}
+        {checklist && (() => {
+          const order = (inspections as any[]).find((o) => o.id === checklist.orderId);
+          return (
+            <ChecklistFlow
+              key={checklist.orderId}
+              open
+              bikeLabel={order ? bikeName(order) : "Bike"}
+              bay={bayLabel(order?.storage_locations)}
+              booked={bookedOf(order)}
+              initial={checklist.initial}
+              resumed={checklist.resumed}
+              canPickParts={canManageInspections}
+              submitting={submitChecklistMutation.isPending}
+              savingDraft={saveChecklistDraftMutation.isPending}
+              onClose={() => setChecklist(null)}
+              onSaveDraft={(state) => saveChecklistDraftMutation.mutate(state)}
+              onSubmit={handleSubmitChecklist}
+            />
+          );
+        })()}
 
-              {/* Bike identity — confirm the bike matches what was booked */}
-              <div className="p-3 border rounded-lg space-y-3 bg-muted/30 min-w-0">
-                <Label className="text-sm font-medium">Bike identity</Label>
-                <div className="text-xs text-muted-foreground space-y-0.5">
-                  <p className="break-words">
-                    Booked: <span className="font-medium text-foreground">{bookedBrand || "—"} {bookedModel || "—"}</span>
-                  </p>
-                  <p>
-                    Booked frame size: <span className="font-medium text-foreground">{bookedFrameSize || "not supplied"}</span>
-                  </p>
-                </div>
-                {!bookedFrameSize && (
-                  <div className="space-y-1">
-                    <Label className="text-xs">No size was given at booking — enter the size found on the bike</Label>
-                    <Input
-                      value={identityFrameSize}
-                      onChange={(e) => setIdentityFrameSize(e.target.value)}
-                      placeholder="e.g. 56cm or M"
-                      aria-label="Bike size"
-                      className="h-9 text-sm"
-                    />
-                  </div>
-                )}
-                <div className="flex flex-wrap gap-1.5">
-                  <Button
-                    size="sm"
-                    variant={identityResult === "match" ? "default" : "outline"}
-                    className="text-xs"
-                    onClick={() => setIdentityResult("match")}
-                  >
-                    <CheckCircle className="h-3 w-3 mr-1" />
-                    Matches booking
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant={identityResult === "mismatch" ? "destructive" : "outline"}
-                    className="text-xs"
-                    onClick={() => setIdentityResult("mismatch")}
-                  >
-                    <XCircle className="h-3 w-3 mr-1" />
-                    Doesn't match
-                  </Button>
-                </div>
-
-                {identityResult === "match" && !!bookedFrameSize && (
-                  <div className="space-y-1">
-                    <Label className="text-xs">Frame size found on the bike</Label>
-                    <Input
-                      value={identityFrameSize}
-                      onChange={(e) => setIdentityFrameSize(e.target.value)}
-                      placeholder='e.g. 56cm or M'
-                      className="h-9 text-sm"
-                    />
-                  </div>
-                )}
-
-                {identityResult === "mismatch" && (
-                  <div className="space-y-2">
-                    <div className="space-y-1">
-                      <Label className="text-xs">Actual brand</Label>
-                      <Input
-                        value={identityBrand}
-                        onChange={(e) => setIdentityBrand(e.target.value)}
-                        className="h-9 text-sm"
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <Label className="text-xs">Actual model</Label>
-                      <Input
-                        value={identityModel}
-                        onChange={(e) => setIdentityModel(e.target.value)}
-                        className="h-9 text-sm"
-                      />
-                    </div>
-                    {!!bookedFrameSize && <div className="space-y-1">
-                      <Label className="text-xs">Actual frame size</Label>
-                      <Input
-                        value={identityFrameSize}
-                        onChange={(e) => setIdentityFrameSize(e.target.value)}
-                        placeholder="e.g. 56cm or M"
-                        className="h-9 text-sm"
-                      />
-                    </div>}
-                    <div className="space-y-1">
-                      <Label className="text-xs">Note (optional)</Label>
-                      <Textarea
-                        value={identityNotes}
-                        onChange={(e) => setIdentityNotes(e.target.value)}
-                        rows={2}
-                        className="text-sm"
-                      />
-                    </div>
-                    <p className="text-[11px] text-muted-foreground">
-                      Recorded for an admin to review — the order details are left unchanged.
-                    </p>
-                  </div>
-                )}
-              </div>
-
-
-
-              {/* Bike category — required when reporting issues, filters the repair catalogue */}
-              <div className="p-3 border rounded-lg space-y-2 bg-muted/30">
-                <Label className="text-sm font-medium">Bike category</Label>
-                <BikeCategoryPicker
-                  value={checklistBikeType}
-                  onChange={setChecklistBikeType}
-                  placeholder="Choose bike category to unlock repair catalogue…"
-                />
-                <p className="text-[11px] text-muted-foreground">
-                  Required before reporting issues — filters the repair catalogue to matching labour times.
-                </p>
-              </div>
-
-              <div className="text-xs text-muted-foreground">
-                {ratedCount} of {activeInspectionItems.length} items rated
-              </div>
-
-              {activeSections.map((section) => {
-                const counts = sectionCounts(section);
-                return (
-                  <div key={section.id} className="border rounded-lg p-2 sm:p-3 space-y-3 min-w-0">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="text-sm font-semibold">{section.title}</p>
-                        <p className="text-[11px] text-muted-foreground">
-                          {counts.pass} pass · {counts.advisory} advisory · {counts.fail} fail
-                          {counts.unrated > 0 ? ` · ${counts.unrated} to rate` : ""}
-                        </p>
-                      </div>
-                      {counts.unrated > 0 && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="text-xs"
-                          onClick={() => handleSectionQuickPass(section)}
-                        >
-                          <CheckCircle className="h-3 w-3 mr-1" />
-                          Pass all
-                        </Button>
-                      )}
-                    </div>
-
-                    {section.items.map((item) => {
-                      const itemIssues = checklistIssues[item.id] || [];
-                      const result = inspectionChecklist[item.id];
-                      return (
-                        <div key={item.id} className="space-y-2 rounded-md border border-dashed p-2 min-w-0">
-                          <p className="text-sm font-medium leading-tight">{item.label}</p>
-                          <div className="flex flex-wrap gap-1.5">
-                            {(['pass', 'advisory', 'fail'] as ItemResult[]).map((option) => (
-                              <Button
-                                key={option}
-                                size="sm"
-                                variant={
-                                  result === option
-                                    ? option === 'fail'
-                                      ? 'destructive'
-                                      : 'default'
-                                    : 'outline'
-                                }
-                                className="h-9 min-w-[80px] flex-1 text-xs capitalize"
-                                onClick={() => handleChecklistItemResult(item.id, option)}
-                              >
-                                {option}
-                              </Button>
-                            ))}
-                          </div>
-                    {(result === 'advisory' || result === 'fail') && (
-                      <div className="space-y-3 min-w-0">
-
-                        <Input
-                          placeholder="Optional: Add notes..."
-                          value={inspectionComments[item.id] || ""}
-                          onChange={(e) => handleChecklistCommentChange(item.id, e.target.value)}
-                          className="text-sm"
-                        />
-                        
-                        {/* Issues for this checklist item */}
-                        {itemIssues.map((issue, idx) => (
-                          <div key={idx} className="space-y-2 p-2 sm:p-3 bg-muted/50 rounded-md border border-dashed border-destructive/30 min-w-0 overflow-hidden">
-                            <div className="flex items-center justify-between">
-                              <p className="text-xs font-medium text-destructive flex items-center gap-1">
-                                <AlertTriangle className="h-3 w-3" />
-                                Issue #{idx + 1}
-                              </p>
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                className="h-6 w-6 p-0"
-                                onClick={() => handleRemoveChecklistIssue(item.id, idx)}
-                              >
-                                <X className="h-3 w-3" />
-                              </Button>
-                            </div>
-                            <RepairPicker
-                              bikeType={checklistBikeType}
-                              value={issue.repairId}
-                              onSelect={(sel) => {
-                                patchChecklistIssue(item.id, idx, {
-                                  repairId: sel.repair_id,
-                                  labourCost: sel.labour_price_gbp.toFixed(2),
-                                  description: issue.description.trim() ? issue.description : sel.repair_name,
-                                });
-                              }}
-                            />
-                            {issue.repairId && (
-                              <p className="text-[10px] text-muted-foreground">
-                                From catalogue · labour auto-priced at current workshop rate
-                              </p>
-                            )}
-                            <Textarea
-                              placeholder="Describe the issue..."
-                              value={issue.description}
-                              onChange={(e) => handleUpdateChecklistIssue(item.id, idx, 'description', e.target.value)}
-                              className="text-sm min-h-[60px]"
-                            />
-                            <div className="grid grid-cols-2 gap-2 min-w-0">
-                              <div className="min-w-0">
-                                <Label className="text-[10px] uppercase tracking-wide text-muted-foreground">Parts (£)</Label>
-                                <Input
-                                  type="number"
-                                  step="0.01"
-                                  placeholder="0.00"
-                                  value={issue.partsCost}
-                                  onChange={(e) => handleUpdateChecklistIssue(item.id, idx, 'partsCost', e.target.value)}
-                                  className="text-sm w-full"
-                                />
-                              </div>
-                              <div className="min-w-0">
-                                <Label className="text-[10px] uppercase tracking-wide text-muted-foreground">Labour (£)</Label>
-                                <Input
-                                  type="number"
-                                  step="0.01"
-                                  placeholder="0.00"
-                                  value={issue.labourCost}
-                                  onChange={(e) => handleUpdateChecklistIssue(item.id, idx, 'labourCost', e.target.value)}
-                                  className="text-sm w-full"
-                                />
-                              </div>
-                            </div>
-
-                            {canManageInspections && (
-                              <div className="space-y-2 pt-1 border-t border-dashed border-muted-foreground/20">
-                                <p className="text-[10px] uppercase tracking-wide text-muted-foreground">
-                                  Part details (mechanic/admin only)
-                                </p>
-                                <StockPartPicker idPrefix={`chk-${item.id}-${idx}`} itemId={issue.inventoryItemId ?? null} qty={issue.inventoryQty ?? 1}
-                                  onChange={(part, qty) => patchChecklistIssue(item.id, idx, stockPartPatch(part, qty))} />
-                                <SupplierPartSearch idPrefix={`chk-${item.id}-${idx}`} value={issue.supplierPart}
-                                  onChange={(c) => patchChecklistIssue(item.id, idx, supplierPartPatch(c))} />
-                                <Input
-                                  placeholder="Part name"
-                                  value={issue.partName}
-                                  onChange={(e) => handleUpdateChecklistIssue(item.id, idx, 'partName', e.target.value)}
-                                  className="text-sm"
-                                />
-                                <Input
-                                  placeholder="Spec"
-                                  value={issue.partSpec}
-                                  onChange={(e) => handleUpdateChecklistIssue(item.id, idx, 'partSpec', e.target.value)}
-                                  className="text-sm"
-                                />
-                                <Input
-                                  placeholder="Part number"
-                                  value={issue.partNumber}
-                                  onChange={(e) => handleUpdateChecklistIssue(item.id, idx, 'partNumber', e.target.value)}
-                                  className="text-sm"
-                                />
-                                 <div className="flex items-center gap-2">
-                                   <Checkbox
-                                     id={`checklist-in-stock-${item.id}-${idx}`}
-                                     checked={issue.partsInStock}
-                                     onCheckedChange={(checked) => patchChecklistIssue(item.id, idx, { partsInStock: !!checked })}
-                                   />
-                                   <Label htmlFor={`checklist-in-stock-${item.id}-${idx}`} className="text-xs cursor-pointer">
-                                     Part already in stock (no ordering needed)
-                                   </Label>
-                                 </div>
-                               </div>
-                            )}
-                          </div>
-                        ))}
-                        
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="text-xs"
-                          onClick={() => handleAddChecklistIssue(item.id)}
-                        >
-                          <AlertTriangle className="h-3 w-3 mr-1" />
-                          Report Issue
-                        </Button>
-                      </div>
-                    )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                );
-              })}
-
-              <div className="space-y-2">
-                <Label className="text-sm font-medium">General notes</Label>
-                <Textarea
-                  placeholder="Anything else worth recording about this bike…"
-                  value={checklistGeneralNotes}
-                  onChange={(e) => setChecklistGeneralNotes(e.target.value)}
-                  className="text-sm min-h-[60px]"
-                />
-              </div>
-
-              {hasIssues && (
-                <div className="p-3 bg-muted rounded-md">
-                  <p className="text-sm font-medium text-destructive">
-                    {allChecklistIssues.length} issue{allChecklistIssues.length !== 1 ? 's' : ''} will be reported to the customer
-                  </p>
-                </div>
-              )}
-            </div>
-            <DialogFooter>
-              <Button variant="outline" onClick={() => setInspectionChecklistOpen(false)}>
-                Cancel
-              </Button>
-              <Button 
-                onClick={handleConfirmInspection}
-                disabled={!allItemsChecked || !identityAnswered || markInspectedMutation.isPending || addMultipleIssuesMutation.isPending}
-                variant={hasIssues ? "destructive" : "default"}
-              >
-                {(markInspectedMutation.isPending || addMultipleIssuesMutation.isPending) ? (
-                  <Loader2 className="h-4 w-4 animate-spin mr-1" />
-                ) : hasIssues ? (
-                  <AlertTriangle className="h-4 w-4 mr-1" />
-                ) : (
-                  <CheckCircle className="h-4 w-4 mr-1" />
-                )}
-                {hasIssues ? `Submit ${allChecklistIssues.length} Issue${allChecklistIssues.length !== 1 ? 's' : ''}` : 'Complete - No Issues'}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+        {/* Add issue from the bike page */}
+        <IssueSheet
+          open={!!recordIssue}
+          context={recordIssue?.label ?? ""}
+          value={null}
+          bikeType={recordIssue?.bikeType ?? null}
+          canPickParts={canManageInspections}
+          payerChoice={recordIssue?.postApproval ? (isAdmin ? "customer-or-receiver" : "customer-only") : undefined}
+          saving={addIssueAtPricingMutation.isPending}
+          onClose={() => setRecordIssue(null)}
+          onSave={(issue, another) => {
+            if (!recordIssue) return;
+            addIssueAtPricingMutation.mutate({
+              inspectionId: recordIssue.inspectionId, orderId: recordIssue.orderId, postApproval: recordIssue.postApproval,
+              draft: { ...issue, cost: issue.estimatedCost, payer: issue.payer ?? "customer" } as any,
+            }, { onSuccess: () => { if (!another) setRecordIssue(null); } });
+          }}
+        />
 
         <Dialog
           open={skipInvoiceDialog.open}
@@ -4639,6 +4204,7 @@ const BicycleInspections = () => {
             orderId={messageDialog.orderId}
             bikeLabel={messageDialog.bikeLabel}
             recipients={messageDialog.recipients}
+            quickReplies={messageDialog.quickReplies}
           />
         )}
         <ChangeStorageLocationDialog

@@ -78,7 +78,7 @@ export const APP_ROUTES: AppRoute[] = [
 
   // Workshop
   { key: "bicycle-inspections", path: "/bicycle-inspections", label: "Bicycle Inspections", section: "Workshop", icon: Wrench,
-    defaultRoles: ["mechanic", ...CUSTOMERS] },
+    defaultRoles: ["mechanic", ...CUSTOMERS], prefixes: ["/bicycle-inspections/"] },
   { key: "labour-times", path: "/admin/labour-times", label: "Labour Times", section: "Workshop", icon: Wrench,
     defaultRoles: ["mechanic"] },
   { key: "parts-stock", path: "/parts-stock", label: "Bike Parts Stock", section: "Workshop", icon: Boxes,

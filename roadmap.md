@@ -168,6 +168,8 @@
 - [x] Stage 1 — new list for staff: needs-attention strip, five stage cards, List/Board/Schedule, quick views, filter chips, search across statuses, tick-box bar (assign, labels, export), phone queue with bottom bar and filter sheet. Sample-data screen check on desktop and phone, 12 rule tests.
 - [x] Stage 1 — assign mechanic: saved field, staff-only mechanic list with who is clocked in, customers refused (trial as admin and customer, rolled back).
 - [ ] Stage 1 — "Save view" in the phone filter sheet not built (only the three fixed quick views).
-- [ ] Stage 2 — one page per bike + phone quick-actions sheet; next-step buttons then act directly instead of opening the record. Waits on the owner checking stage 1.
-- [ ] Stage 3 — message customer dialog.
-- [ ] Stage 4 — checklist flow + add issue sheet (needs checklist_draft column).
+- [x] Stages 2–4 (15 Dec) — bike page (/bicycle-inspections/:id) with stage bar, main button, repairs table, cleaning, notes and activity; phone quick-actions sheet; next-step buttons run directly when there is one clear target; checklist one section at a time with Save & exit; new issue form (also "Add issue" on the bike page); message customer as a conversation with quick replies. Sample-data screen check on desktop and phone, 8 rule tests.
+- [ ] Bike page — prices, approvals, parts ticks, photos and invoices still sit in the older layout under "All details and actions"; not yet redrawn into the new repairs table.
+- [ ] Message customer — "+ Photo" not built (messages are text only today); "Approval link sent" markers in the conversation not built.
+- [ ] Checklist — photos taken on an issue are not kept by Save & exit (they upload only when the inspection is submitted).
+- [ ] Stages 2–4 — signed-in screen check on real bikes (no staff session here; owner to check).

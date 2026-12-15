@@ -4173,6 +4173,34 @@ export type Database = {
           },
         ]
       }
+      inspection_checklist_drafts: {
+        Row: {
+          created_at: string
+          draft: NonNullable<Json>
+          saved_by_id: string
+          saved_by_name: string | null
+          subject_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          draft: NonNullable<Json>
+          saved_by_id?: string
+          saved_by_name?: string | null
+          subject_id: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          draft?: NonNullable<Json>
+          saved_by_id?: string
+          saved_by_name?: string | null
+          subject_id?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       inspection_comments: {
         Row: {
           author_id: string
