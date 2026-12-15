@@ -19,8 +19,10 @@ Built from the brief, the 15 screens, the journey map and the design pack, in th
 - Yard: Birmingham Depot, B10 0AD, using its saved map position.
 - Look: the designs' font and darker sage, on the driver screens only. The rest of the app keeps today's look.
 - Racks: A, B and C with 4 spaces each on every van, no floor spots. Boxes and similar items load without a rack space. Bigger bikes take more than one space.
-- Pay on delivery: creating a booking gains a pay-on-delivery tick, and ticking it asks for the phone number to call. The driver calls that number and gets a confirmed YES before handing over. We still never take money.
+- Pay on delivery: creating a booking gains a pay-on-delivery tick, and ticking it asks for the phone number to call. The driver calls that number and marks it confirmed before handing over. We still never take money.
 - Heavy e-bikes take one rack space.
+- Paid check: the driver marks it himself; no WhatsApp.
+- Accessories: the general accessories checklist is left out. The e-bike items (charger, keys, battery, display) stay.
 
 ## Phase 1: in the yard (screens 01, 02, 02b, 02c, 03)
 
@@ -44,9 +46,9 @@ Can go live while Shipday still runs the stops.
 
 ## Phase 3: at the stop (screens 07, 08, 09, 10, 11, 11b)
 
-1. Confirm paid: call the payment contact (the call is logged), send a WhatsApp YES/NO and save the reply, or "confirmed by phone". Collection, or handover on a pay-on-delivery job, stays locked until confirmed.
+1. Confirm paid: the driver calls the payment contact, then marks "Confirmed paid" himself; his name and the time are saved. No WhatsApp is sent. Collection, or handover on a pay-on-delivery job, stays locked until he has marked it.
 2. eBay: the code in large digits, and an "I've given the code" tick before Start collection.
-3. Collection: the six photos, damage marks or "No damage to note", accessories checklist, signature and name, then scan into the rack space.
+3. Collection: the six photos, damage marks or "No damage to note", signature and name, then scan into the rack space. The accessories checklist in the designs is left out.
 4. Delivery: scan first, the payment check when needed, e-bike items ticked one by one, six photos, "same condition as at collection", signature and name.
 5. Wrong bike: a wrong label blocks the handover, shows what was scanned beside what the stop needs, and is logged as a near-miss.
 6. Part-exchange: one stop, deliver the first bike, then collect the second with the "valued at £X, subject to condition" warning.
@@ -64,8 +66,6 @@ Failed or refused stops, end-of-shift summary, the driver's van walk-round and f
 
 ## To settle before the phase that needs it
 
-- Phase 3: the accessories wording (the brief suggests "Pedals bagged · Accessories bag attached · Wheels/thru-axles fitted · Lights/computer removed").
-- Phase 3: the WhatsApp YES/NO message has to be created and approved in SendZen before it can send.
 
 ## How each phase is checked
 
