@@ -3,7 +3,8 @@ import { isOutboundNi } from "@/utils/niDelivery";
 import React, { useState, useEffect } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { getPublicOrder } from "@/services/fetchOrderService";
+import { getPublicOrder, verifyPublicOrderPostcode } from "@/services/fetchOrderService";
+import LiveTracking from "@/components/tracking/LiveTracking";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import TrackingTimeline from "@/components/order-detail/TrackingTimeline";
@@ -108,6 +109,13 @@ const TrackingPage = () => {
     queryClient.setQueryData(['publicOrder', searchId], next);
   };
 
+  // A postcode checked in the live section also unlocks the photos in the full history below.
+  const handleLivePostcode = async (postcode: string) => {
+    if (!searchId) return;
+    const result = await verifyPublicOrderPostcode(searchId, postcode).catch(() => null);
+    if (result?.verified && result.order) handleOrderUpdated(result.order);
+  };
+
 
 
   return (
@@ -136,6 +144,7 @@ const TrackingPage = () => {
 
         {!isLoading && !error && order && (
           <div className="space-y-6">
+            {order.trackingNumber && <LiveTracking tracking={order.trackingNumber} onPostcodeVerified={handleLivePostcode} />}
             {/* Order Header with Scheduled Dates and Bike Details */}
             <Card>
               <CardContent className="pt-6">

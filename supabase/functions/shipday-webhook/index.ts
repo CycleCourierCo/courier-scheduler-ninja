@@ -4,7 +4,7 @@ import { initSentry, captureException } from "../_shared/sentry.ts";
 import { niDirectionOf, isFerryLeg } from "../_shared/northernIreland.ts";
 import { logInboundWebhook } from "../_shared/integrationLog.ts";
 import { fetchShipdayProof, saveShipdayProof } from "../_shared/shipdayProof.ts";
-import { onTheWayOutcome, completedOutcome, statusFlags } from "../_shared/legEvents.ts";
+import { onTheWayOutcome, completedOutcome, statusFlags, shipdayFailedIgnored } from "../_shared/legEvents.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -178,6 +178,19 @@ serve(async (req) => {
       leg: isPickup ? "pickup" : "delivery",
       ferryLeg: niFerryLeg,
     });
+
+    // A stop finished in the in-house driver app is not undone by a late Shipday "failed".
+    if (event === "ORDER_FAILED") {
+      const failedLeg = isPickup ? "pickup" : "delivery";
+      const { data: inApp } = await supabase.from("leg_events").select("id")
+        .eq("order_id", dbOrder.id).eq("leg_type", failedLeg).eq("event", "completed").limit(1).maybeSingle();
+      if (shipdayFailedIgnored(failedLeg, dbOrder as any, !!inApp)) {
+        console.log(`Ignoring Shipday failed for order ${dbOrder.id}: ${failedLeg} already finished in the driver app`);
+        return new Response(JSON.stringify({ success: true, ignored: "finished_in_driver_app" }), {
+          headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 200,
+        });
+      }
+    }
 
     // Map Shipday status to application OrderStatus based on event type
     let newStatus = dbOrder.status;

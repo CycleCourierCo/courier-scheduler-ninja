@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { ScanLine, Truck, LogOut, User, Menu, X, Shield, Home, BarChart3, FileText, Mail, Phone, Facebook, Instagram, ExternalLink, Key, Package, Package2, Calendar, CalendarClock, CalendarOff, Users, Clock, TrendingUp, Webhook, Wrench, PoundSterling, Megaphone, Upload, Warehouse, Fuel, Car, ShieldAlert, Inbox, CheckSquare, BookOpen, Store, ClipboardCheck, Lock, Boxes, KanbanSquare, Plug , MessageSquare, LineChart, Star } from "lucide-react";
+import { ScanLine, Truck, LogOut, User, Menu, X, Shield, Home, BarChart3, FileText, Mail, Phone, Facebook, Instagram, ExternalLink, Key, Package, Package2, Calendar, CalendarClock, CalendarOff, Users, Clock, TrendingUp, Webhook, Wrench, PoundSterling, Megaphone, Upload, Warehouse, Fuel, Car, ShieldAlert, Inbox, CheckSquare, BookOpen, Store, ClipboardCheck, Lock, Boxes, KanbanSquare, Plug, Smartphone, MessageSquare, LineChart, Star } from "lucide-react";
 import NoticeBanner from "./NoticeBanner";
 import OverdueInvoiceBanner from "./OverdueInvoiceBanner";
 import FuelPriceReminderBanner from "./fuel/FuelPriceReminderBanner";
@@ -126,6 +126,7 @@ const ADMIN_MENU_SECTIONS: AdminMenuSection[] = [
       { to: "/reviews", label: "Employee Reviews", icon: ClipboardCheck },
       { to: "/my-reviews", label: "My Reviews", icon: ClipboardCheck },
       { to: "/users", label: "User Management", icon: Users },
+      { to: "/driver-app-rollout", label: "Driver App Switch-over", icon: Smartphone },
       { to: "/account-approvals", label: "Account Approvals", icon: Shield },
       { to: "/holidays", label: "Holidays", icon: CalendarOff },
       { to: "/api-keys", label: "API Keys", icon: Key },

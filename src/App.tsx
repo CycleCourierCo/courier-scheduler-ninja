@@ -26,6 +26,7 @@ import TrackingPage from "./pages/TrackingPage";
 import ScanPage from "./pages/ScanPage";
 import ReportLostItem from "./pages/ReportLostItem";
 const EtaPage = lazy(() => import("./pages/EtaPage"));
+const DriverAppRollout = lazy(() => import("./pages/DriverAppRollout"));
 import NotFound from "./pages/NotFound";
 
 // Lazy: staff/admin pages, loaded only when someone opens them.
@@ -209,6 +210,11 @@ function App() {
               <Route path="/webhooks" element={
                 <ProtectedRoute adminOnly={true}>
                   <WebhookConfigPage />
+                </ProtectedRoute>
+              } />
+              <Route path="/driver-app-rollout" element={
+                <ProtectedRoute adminOnly={true}>
+                  <DriverAppRollout />
                 </ProtectedRoute>
               } />
               <Route path="/users" element={

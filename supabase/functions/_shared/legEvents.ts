@@ -126,3 +126,13 @@ export function completedUpdate(o: { leg: LegType; description: string; shipdayI
     podUrls: [], signatureUrl: null, driverName: o.driverName ?? null, source: "driver_app",
   };
 }
+
+/**
+ * A Shipday "failed" for a leg the driver already finished in the in-house app, with photos and a signature, is ignored:
+ * the job stays open in Shipday after it is finished in the app, and a slip there must not put the booking back.
+ * Staff correct a wrongly finished stop with the tracking tools instead.
+ */
+export function shipdayFailedIgnored(leg: LegType, order: LegOrder, finishedInApp: boolean): boolean {
+  if (!finishedInApp) return false;
+  return leg === "pickup" ? order.order_collected === true : order.order_delivered === true;
+}

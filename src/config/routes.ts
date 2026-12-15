@@ -5,7 +5,7 @@ import { ScanLine,
   ClipboardCheck, Warehouse, Clock, Wrench, Car, Fuel, ShieldAlert, Boxes,
   BarChart3, TrendingUp, Inbox, CheckSquare, Megaphone, Mail, BookOpen, User, Users,
   Shield, CalendarOff, Key, Webhook, Store, Lock, KanbanSquare, MapPin,
-  MessageSquare, LineChart,
+  MessageSquare, LineChart, Smartphone,
 } from "lucide-react";
 
 export type AppRouteSection =
@@ -150,6 +150,8 @@ export const APP_ROUTES: AppRoute[] = [
   { key: "my-reviews", path: "/my-reviews", label: "My Reviews", section: "Admin", icon: ClipboardCheck,
     defaultRoles: ["route_planner", "sales", "loader", "mechanic", "driver", "timeslip_admin", "cs_agent", "fleet_manager", "tech"] },
   { key: "users", path: "/users", label: "User Management", section: "Admin", icon: Users,
+    defaultRoles: [] },
+  { key: "driver-app-rollout", path: "/driver-app-rollout", label: "Driver App Switch-over", section: "Admin", icon: Smartphone,
     defaultRoles: [] },
   { key: "account-approvals", path: "/account-approvals", label: "Account Approvals", section: "Admin", icon: Shield,
     defaultRoles: [] },

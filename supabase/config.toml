@@ -203,3 +203,6 @@ verify_jwt = false
 
 [functions.workshop-message]
 verify_jwt = false
+
+[functions.tracking-live]
+verify_jwt = false
