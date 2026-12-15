@@ -1234,6 +1234,57 @@ export type Database = {
         }
         Relationships: []
       }
+      contact_attempts: {
+        Row: {
+          channel: string
+          created_at: string
+          driver_id: string | null
+          driver_name: string | null
+          duration_s: number | null
+          id: string
+          leg_type: string
+          order_id: string
+          result: string | null
+          started_at: string
+          to_role: string
+        }
+        ComputedFields: never
+        Insert: {
+          channel: string
+          created_at?: string
+          driver_id?: string | null
+          driver_name?: string | null
+          duration_s?: number | null
+          id: string
+          leg_type: string
+          order_id: string
+          result?: string | null
+          started_at: string
+          to_role: string
+        }
+        Update: {
+          channel?: string
+          created_at?: string
+          driver_id?: string | null
+          driver_name?: string | null
+          duration_s?: number | null
+          id?: string
+          leg_type?: string
+          order_id?: string
+          result?: string | null
+          started_at?: string
+          to_role?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "contact_attempts_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       contacts: {
         Row: {
           city: string | null
@@ -2983,6 +3034,167 @@ export type Database = {
             columns: ["vehicle_id"]
             isOneToOne: false
             referencedRelation: "vehicles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      failed_visit_rules: {
+        Row: {
+          active: boolean
+          calls_to: string
+          created_at: string
+          customer_message: string
+          gps: boolean
+          label: string
+          leg_type: string
+          min_calls: number
+          min_wait_s: number
+          photo: string
+          photo_label: string
+          reason_code: string
+          sort_order: number
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          calls_to?: string
+          created_at?: string
+          customer_message?: string
+          gps?: boolean
+          label: string
+          leg_type: string
+          min_calls?: number
+          min_wait_s?: number
+          photo?: string
+          photo_label?: string
+          reason_code: string
+          sort_order?: number
+        }
+        Update: {
+          active?: boolean
+          calls_to?: string
+          created_at?: string
+          customer_message?: string
+          gps?: boolean
+          label?: string
+          leg_type?: string
+          min_calls?: number
+          min_wait_s?: number
+          photo?: string
+          photo_label?: string
+          reason_code?: string
+          sort_order?: number
+        }
+        Relationships: []
+      }
+      failed_visits: {
+        Row: {
+          accuracy_m: number | null
+          arrived_at: string | null
+          captured_at: string
+          card_left: boolean
+          created_at: string
+          customer_channels: string[]
+          customer_message: string
+          customer_notified_at: string | null
+          distance_m: number | null
+          driver_id: string | null
+          driver_name: string | null
+          far_reason: string | null
+          id: string
+          lat: number | null
+          leg_type: string
+          lng: number | null
+          neighbour_tried: boolean
+          note: string | null
+          order_id: string
+          photo_paths: string[]
+          reason_code: string
+          reason_label: string
+          reason_note: string | null
+          route_date: string
+          saved_route_assignment_id: string | null
+          stop_number: number | null
+          synced_at: string
+          vehicle_id: string | null
+          wait_s: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          accuracy_m?: number | null
+          arrived_at?: string | null
+          captured_at: string
+          card_left?: boolean
+          created_at?: string
+          customer_channels?: string[]
+          customer_message?: string
+          customer_notified_at?: string | null
+          distance_m?: number | null
+          driver_id?: string | null
+          driver_name?: string | null
+          far_reason?: string | null
+          id: string
+          lat?: number | null
+          leg_type: string
+          lng?: number | null
+          neighbour_tried?: boolean
+          note?: string | null
+          order_id: string
+          photo_paths?: string[]
+          reason_code: string
+          reason_label: string
+          reason_note?: string | null
+          route_date: string
+          saved_route_assignment_id?: string | null
+          stop_number?: number | null
+          synced_at?: string
+          vehicle_id?: string | null
+          wait_s?: number | null
+        }
+        Update: {
+          accuracy_m?: number | null
+          arrived_at?: string | null
+          captured_at?: string
+          card_left?: boolean
+          created_at?: string
+          customer_channels?: string[]
+          customer_message?: string
+          customer_notified_at?: string | null
+          distance_m?: number | null
+          driver_id?: string | null
+          driver_name?: string | null
+          far_reason?: string | null
+          id?: string
+          lat?: number | null
+          leg_type?: string
+          lng?: number | null
+          neighbour_tried?: boolean
+          note?: string | null
+          order_id?: string
+          photo_paths?: string[]
+          reason_code?: string
+          reason_label?: string
+          reason_note?: string | null
+          route_date?: string
+          saved_route_assignment_id?: string | null
+          stop_number?: number | null
+          synced_at?: string
+          vehicle_id?: string | null
+          wait_s?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "failed_visits_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "failed_visits_saved_route_assignment_id_fkey"
+            columns: ["saved_route_assignment_id"]
+            isOneToOne: false
+            referencedRelation: "saved_route_assignments"
             referencedColumns: ["id"]
           },
         ]
@@ -10430,6 +10642,16 @@ export type Database = {
         Returns: Json
       }
       _driver_stop_file_ok: { Args: { _name: string }; Returns: boolean }
+      _failed_leg_status: {
+        Args: {
+          o: Omit<
+            Database["public"]["Tables"]["orders"]["Row"],
+            Database["public"]["Tables"]["orders"]["ComputedFields"]
+          >
+          p_leg: string
+        }
+        Returns: Database["public"]["Enums"]["order_status"]
+      }
       _forecast_area: { Args: { p_addr: Json }; Returns: string }
       _free_bay_slots: {
         Args: { p_locs: Json; p_order_id: string }
@@ -10804,6 +11026,7 @@ export type Database = {
           p_index?: number
           p_order_id: string
           p_reason?: string
+          p_reason_code?: string
           p_timestamp?: string
         }
         Returns: Json
@@ -10942,6 +11165,19 @@ export type Database = {
         Returns: string
       }
       equals: { Args: { geom1: unknown; geom2: unknown }; Returns: boolean }
+      fail_leg: {
+        Args: {
+          p_actor_id?: string
+          p_actor_name?: string
+          p_ask_dates?: boolean
+          p_comment?: string
+          p_event: Json
+          p_holder?: string
+          p_leg: string
+          p_order_id: string
+        }
+        Returns: Json
+      }
       fleet_bulk_log_service: { Args: { p_items: Json }; Returns: number }
       fleet_notify: {
         Args: { p_action: string; p_id: string }

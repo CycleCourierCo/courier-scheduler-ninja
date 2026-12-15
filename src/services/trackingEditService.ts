@@ -61,12 +61,14 @@ export async function markCollectionFailed(
   orderId: string,
   step: Pick<EditableStep, "index" | "timestamp"> | null,
   reason: string,
+  reasonCode?: string | null,
 ): Promise<unknown> {
   const { data, error } = await (supabase as any).rpc("cs_mark_collection_failed", {
     p_order_id: orderId,
     p_index: step?.index ?? null,
     p_timestamp: step?.timestamp ?? null,
     p_reason: reason.trim() || null,
+    p_reason_code: reasonCode || null,
   });
   if (error) throw new Error(error.message || "The collection could not be changed to failed");
   return data;

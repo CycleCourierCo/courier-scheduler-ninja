@@ -204,6 +204,20 @@ export default function LiveTracking({ tracking, onPostcodeVerified }: { trackin
         </Card>
       )}
 
+      {v.missed && (
+        <Card title={delivery ? "We missed you" : "We missed your collection"}>
+          <p className="text-base">
+            Our driver called{v.missed.date ? ` on ${v.missed.date}` : ""} at {v.missed.time}{v.missed.waited_min ? ` and waited ${v.missed.waited_min} minute${v.missed.waited_min === 1 ? "" : "s"}` : ""}.
+            {delivery ? " Your bike is safe with us." : ""} Choose new dates and we'll come back.
+          </p>
+          {v.missed.photos.length > 0 && <div className="mt-3"><Photos urls={v.missed.photos} /></div>}
+          {v.missed.photos.length === 0 && v.missed.has_photo && !v.side && (
+            <div className="mt-3"><PostcodeForm tracking={tracking} onKey={onKey} why="We took a photo at the door. Enter your postcode to see it." /></div>
+          )}
+          <a href={v.missed.rebook_path} className="mt-3 flex h-14 items-center justify-center rounded-2xl bg-primary px-3 text-base font-extrabold text-primary-foreground">Choose new dates</a>
+        </Card>
+      )}
+
       {showCondition && (
         v.condition ? v.condition.map((c) => (
           <Card key={c.stage} title={stageTitle[c.stage]}>

@@ -6,9 +6,10 @@ import type { DriverStop } from "@/lib/driverApp/stops";
 import { telUrl } from "@/lib/driverApp/stops";
 import { whatsappUrl } from "@/lib/driverApp/road";
 import { DEPOT_RECEIVER } from "@/constants/depot";
+import type { ContactRole } from "@/lib/driverApp/failedVisit";
 import { Sheet } from "./parts";
 
-function Contact({ label, name, phone, note, who = name }: { label: string; name: string; phone?: string | null; note?: string; who?: string }) {
+function Contact({ label, name, phone, note, who = name, onContact }: { label: string; name: string; phone?: string | null; note?: string; who?: string; onContact?: (channel: "call" | "whatsapp") => void }) {
   return (
     <div className="flex items-center gap-3 rounded-xl bg-muted p-3">
       <div className="min-w-0 flex-1">
@@ -18,16 +19,20 @@ function Contact({ label, name, phone, note, who = name }: { label: string; name
       </div>
       {phone && (
         <>
-          <a href={telUrl(phone)} aria-label={`Call ${who}`} className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground"><Phone className="h-6 w-6" aria-hidden /></a>
-          <a href={whatsappUrl(phone)} target="_blank" rel="noreferrer" aria-label={`WhatsApp ${who}`} className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-secondary text-primary"><MessageCircle className="h-6 w-6" aria-hidden /></a>
+          <a href={telUrl(phone)} onClick={() => onContact?.("call")} aria-label={`Call ${who}`} className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground"><Phone className="h-6 w-6" aria-hidden /></a>
+          <a href={whatsappUrl(phone)} target="_blank" rel="noreferrer" onClick={() => onContact?.("whatsapp")} aria-label={`WhatsApp ${who}`} className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-secondary text-primary"><MessageCircle className="h-6 w-6" aria-hidden /></a>
         </>
       )}
     </div>
   );
 }
 
-export function ConfirmPaidSheet({ stop, confirmedAt, onConfirm, onClose }: {
+export function ConfirmPaidSheet({ stop, confirmedAt, onConfirm, onClose, onContact, onFail }: {
   stop: DriverStop; confirmedAt: string | null; onConfirm: () => void; onClose: () => void;
+  /** A call or WhatsApp started from this sheet is logged on its own. */
+  onContact: (channel: "call" | "whatsapp", role: ContactRole) => void;
+  /** Not paid: opens the failed-visit screens. */
+  onFail: () => void;
 }) {
   const pickup = stop.type === "pickup";
   const [notPaid, setNotPaid] = useState(false);
@@ -61,8 +66,9 @@ export function ConfirmPaidSheet({ stop, confirmedAt, onConfirm, onClose }: {
 
         <section aria-label="Call the payment contact" className="space-y-2">
           <h3 className="text-xl font-extrabold">Call the payment contact</h3>
-          <Contact label="Payment contact" name={stop.paymentPhone || seller} who="the payment contact" phone={stop.paymentPhone} note={stop.paymentPhone ? "the payment number on the booking" : undefined} />
-          {other?.name && <Contact label={pickup ? "Buyer · receiver" : "Seller · sender"} name={other.name} phone={other.phone} />}
+          <Contact label="Payment contact" name={stop.paymentPhone || seller} who="the payment contact" phone={stop.paymentPhone} note={stop.paymentPhone ? "the payment number on the booking" : undefined}
+            onContact={(c) => onContact(c, "payment_contact")} />
+          {other?.name && <Contact label={pickup ? "Buyer · receiver" : "Seller · sender"} name={other.name} phone={other.phone} onContact={(c) => onContact(c, pickup ? "receiver" : "sender")} />}
         </section>
 
         {confirmedAt && (
@@ -75,8 +81,11 @@ export function ConfirmPaidSheet({ stop, confirmedAt, onConfirm, onClose }: {
         {notPaid && !confirmedAt && (
           <div className="rounded-2xl border-2 border-destructive bg-card p-4" role="alert">
             <p className="text-xl font-extrabold text-destructive">Don't {pickup ? "take" : "hand over"} the bike</p>
-            <p className="mt-1 text-base">Call the office before you leave. They'll tell you what to do next.</p>
-            <a href={telUrl(DEPOT_RECEIVER.phone)} className="mt-3 flex h-14 items-center justify-center gap-2 rounded-xl bg-destructive text-lg font-extrabold text-destructive-foreground">
+            <p className="mt-1 text-base">Report it so the office, the planner and the booking all know. Call the office if you're not sure.</p>
+            <button type="button" onClick={onFail} className="mt-3 h-14 w-full rounded-xl bg-destructive text-lg font-extrabold text-destructive-foreground">
+              Report a failed {pickup ? "collection" : "delivery"}
+            </button>
+            <a href={telUrl(DEPOT_RECEIVER.phone)} onClick={() => onContact("call", "office")} className="mt-2 flex h-14 items-center justify-center gap-2 rounded-xl bg-muted text-lg font-extrabold">
               <Phone className="h-5 w-5" aria-hidden />Call the office
             </a>
           </div>

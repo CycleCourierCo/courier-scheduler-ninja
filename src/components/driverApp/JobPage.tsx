@@ -4,10 +4,11 @@ import { ArrowDownUp, Check, ChevronLeft, Lock, MessageCircle, Navigation, Phone
 import type { DriverStop, StopParty } from "@/lib/driverApp/stops";
 import type { StopCapture } from "@/lib/driverApp/atStop";
 import { navigateUrl, telUrl } from "@/lib/driverApp/stops";
-import { bikeLine, noteBlocks, slotWindow, stopTags, wazeUrl, whatsappUrl } from "@/lib/driverApp/road";
+import { bikeLine, noteBlocks, slotWindow, stopFailed, stopTags, wazeUrl, whatsappUrl } from "@/lib/driverApp/road";
+import type { ContactRole } from "@/lib/driverApp/failedVisit";
 import { Chip } from "./parts";
 
-function Party({ label, party, sub }: { label: string; party?: StopParty; sub?: string }) {
+function Party({ label, party, sub, onContact }: { label: string; party?: StopParty; sub?: string; onContact?: (channel: "call" | "whatsapp") => void }) {
   const name = party?.name || "Not given";
   return (
     <div className="flex items-center gap-3 py-3">
@@ -18,8 +19,8 @@ function Party({ label, party, sub }: { label: string; party?: StopParty; sub?: 
       </div>
       {party?.phone && (
         <>
-          <a href={telUrl(party.phone)} aria-label={`Call ${name}`} className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground"><Phone className="h-6 w-6" aria-hidden /></a>
-          <a href={whatsappUrl(party.phone)} target="_blank" rel="noreferrer" aria-label={`WhatsApp ${name}`} className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-secondary text-primary"><MessageCircle className="h-6 w-6" aria-hidden /></a>
+          <a href={telUrl(party.phone)} onClick={() => onContact?.("call")} aria-label={`Call ${name}`} className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground"><Phone className="h-6 w-6" aria-hidden /></a>
+          <a href={whatsappUrl(party.phone)} target="_blank" rel="noreferrer" onClick={() => onContact?.("whatsapp")} aria-label={`WhatsApp ${name}`} className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-secondary text-primary"><MessageCircle className="h-6 w-6" aria-hidden /></a>
         </>
       )}
     </div>
@@ -30,14 +31,21 @@ const where = (p?: StopParty) => [p?.town, p?.postcode?.split(/\s+/)[0]].filter(
 
 const money = (v?: number | null) => (v != null && Number(v) > 0 ? `£${Number(v).toLocaleString("en-GB", { maximumFractionDigits: 2 })}` : null);
 
-export function JobPage({ stop, number, total, done, capture, startBlocked, partner, partnerDone, onBack, onNavigate, onPaid, onCodeGiven, onStart, onOpenJob }: {
+export function JobPage({ stop, number, total, done, capture, startBlocked, partner, partnerDone, failRefused, onBack, onNavigate, onPaid, onCodeGiven, onStart, onOpenJob, onContact, onFail }: {
   stop: DriverStop; number: number; total: number; done: boolean; capture?: StopCapture;
   /** Why the collection or delivery can't start yet, or null when it can. */
   startBlocked: string | null;
   /** The other booking of a part-exchange at this stop, and whether it is finished. */
   partner?: DriverStop; partnerDone?: boolean;
+  /** Why the office sent a failed-visit report back, if it did. */
+  failRefused?: string | null;
   onBack: () => void; onNavigate: () => void; onPaid: () => void; onCodeGiven: (given: boolean) => void; onStart: () => void; onOpenJob: (s: DriverStop) => void;
+  /** A call or WhatsApp started from this page is logged on its own. */
+  onContact: (channel: "call" | "whatsapp", role: ContactRole) => void;
+  /** Opens the failed-visit screens. */
+  onFail: () => void;
 }) {
+  const failed = stopFailed(stop);
   const pickup = stop.type === "pickup";
   const slot = slotWindow(stop.slotStart);
   const notes = noteBlocks(stop);
@@ -56,7 +64,7 @@ export function JobPage({ stop, number, total, done, capture, startBlocked, part
         <div className="flex items-center gap-3">
           <button type="button" onClick={onBack} aria-label="Back to stops" className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary-foreground/15"><ChevronLeft className="h-6 w-6" aria-hidden /></button>
           <p className="min-w-0 flex-1 truncate font-mono text-sm">Stop {number} of {total} · {stop.trackingNumber}</p>
-          <span className="rounded-full bg-card px-3 py-1 text-sm font-extrabold text-foreground">{done ? (stop.cancelled ? "Cancelled" : "Done") : pickup ? "Collect" : "Deliver"}</span>
+          <span className="rounded-full bg-card px-3 py-1 text-sm font-extrabold text-foreground">{failed ? "Failed visit" : done ? (stop.cancelled ? "Cancelled" : "Done") : pickup ? "Collect" : "Deliver"}</span>
         </div>
         <h2 className="mt-3 text-3xl font-extrabold leading-tight">{stop.contactName || "Customer"}</h2>
         <p className="text-base opacity-90">{stop.address}</p>
@@ -146,8 +154,10 @@ export function JobPage({ stop, number, total, done, capture, startBlocked, part
         )}
 
         <section className="divide-y divide-border rounded-2xl border bg-card px-4" aria-label="Contacts">
-          <Party label={`${sale ? "Seller" : "Sender"} · ${pickup ? "collecting from" : "sent by"}`} party={stop.sender} sub={pickup ? undefined : where(stop.sender)} />
-          <Party label={`${sale ? "Buyer" : "Receiver"} · ${pickup ? "delivering to" : "delivering here"}`} party={stop.receiver} sub={pickup ? where(stop.receiver) : undefined} />
+          <Party label={`${sale ? "Seller" : "Sender"} · ${pickup ? "collecting from" : "sent by"}`} party={stop.sender} sub={pickup ? undefined : where(stop.sender)}
+            onContact={done ? undefined : (c) => onContact(c, "sender")} />
+          <Party label={`${sale ? "Buyer" : "Receiver"} · ${pickup ? "delivering to" : "delivering here"}`} party={stop.receiver} sub={pickup ? where(stop.receiver) : undefined}
+            onContact={done ? undefined : (c) => onContact(c, "receiver")} />
         </section>
 
         <section className="rounded-2xl border bg-card p-4" aria-label="Notes">
@@ -177,7 +187,7 @@ export function JobPage({ stop, number, total, done, capture, startBlocked, part
           <button type="button" disabled={done || queued || !!startBlocked} onClick={onStart}
             className="flex h-14 items-center justify-center gap-2 rounded-xl bg-primary px-2 text-lg font-extrabold text-primary-foreground disabled:bg-muted disabled:text-muted-foreground">
             {done ? <Check className="h-5 w-5" aria-hidden /> : (queued || startBlocked) && <Lock className="h-5 w-5" aria-hidden />}
-            {done ? (stop.cancelled ? "Cancelled" : pickup ? "Collected" : "Delivered")
+            {failed ? "Failed visit reported" : done ? (stop.cancelled ? "Cancelled" : pickup ? "Collected" : "Delivered")
               : queued ? "Saved on your phone"
               : `${started ? "Continue" : "Start"} ${partner && pickup ? "part-ex collection" : pickup ? "collection" : "delivery"}`}
           </button>
@@ -185,6 +195,13 @@ export function JobPage({ stop, number, total, done, capture, startBlocked, part
         {!done && queued && <p className="text-sm text-muted-foreground">This stop is finished. It will reach the office as soon as you have signal.</p>}
         {!done && !queued && startBlocked && <p className="text-sm font-semibold text-driver-warn-foreground">{startBlocked}</p>}
         {!done && !queued && capture?.refused && <p className="text-sm font-semibold text-destructive">Not accepted: {capture.refused}</p>}
+        {failed && <p className="text-base text-muted-foreground">{pickup ? "The office and the planner have this collection back." : "Keep the bike on the van and take it back to the depot tonight."}</p>}
+        {!done && !queued && (
+          <button type="button" onClick={onFail} className="flex min-h-12 w-full items-center justify-center rounded-xl border-2 border-destructive px-3 text-base font-extrabold text-destructive">
+            {pickup ? "Can't collect? Report a problem" : "Can't deliver? Report a problem"}
+          </button>
+        )}
+        {!done && !queued && failRefused && <p className="text-sm font-semibold text-destructive">Failed visit not accepted: {failRefused}</p>}
         <a href={wazeUrl(stop)} target="_blank" rel="noreferrer" onClick={onNavigate} className="flex min-h-11 items-center text-base font-bold underline">Open in Waze</a>
       </footer>
     </div>

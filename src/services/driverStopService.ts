@@ -9,7 +9,7 @@ import { stopDamagePath, type CaptureScan, type StopCapture } from "@/lib/driver
 /** The office refused the stop for a reason the driver can put right (a missing photo, a check not done). */
 export class StopRefused extends Error {}
 
-async function put(bucket: string, path: string, blob: Blob) {
+export async function put(bucket: string, path: string, blob: Blob) {
   const { error } = await supabase.storage.from(bucket).upload(path, blob, { contentType: "image/jpeg", upsert: false });
   // The path carries the photo's own id, so a file already there is this same photo from an earlier try.
   if (error && !isExistingObjectError(error)) throw new Error("A photo didn't upload");
@@ -20,7 +20,7 @@ const photoPath = (c: StopCapture, p: { id: string; slot: string }) => {
   return driverPhotoPath(c.orderId, c.leg === "pickup" ? "collection" : "delivery", section as PhotoSection, p.id, (part as SidePart) || null);
 };
 
-async function refusal(error: unknown): Promise<string | null> {
+export async function refusal(error: unknown): Promise<string | null> {
   const res = (error as { context?: unknown } | null)?.context as Response | undefined;
   if (!res || typeof res.clone !== "function" || res.status >= 500) return null;
   try {

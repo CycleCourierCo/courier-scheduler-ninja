@@ -14,6 +14,8 @@ export interface LiveView {
   photo_count: number;
   condition: Array<{ stage: "collection" | "delivery"; photos: string[]; marks: string[] }> | null;
   notes: { value: string; editable: boolean } | null;
+  /** The last visit we couldn't complete, while it is still waiting to be rebooked. Photos only after the postcode check. */
+  missed?: { date: string | null; time: string; waited_min: number | null; photos: string[]; has_photo: boolean; rebook_path: string } | null;
 }
 
 async function call<T>(body: Record<string, unknown>): Promise<{ data: T | null; status: number }> {

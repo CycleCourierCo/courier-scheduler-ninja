@@ -29,9 +29,12 @@ export function stopTags(s: DriverStop): StopTag[] {
   return tags;
 }
 
-/** A job is finished when the booking says so (collected / delivered), was cancelled, or its proof is saved on this phone. */
+/** A job is finished when the booking says so (collected / delivered), was cancelled, was reported as a failed visit, or its proof is saved on this phone. */
 export const stopFinished = (s: DriverStop, proofSaved?: (s: DriverStop) => boolean) =>
-  s.done === true || s.cancelled === true || proofSaved?.(s) === true;
+  s.done === true || s.cancelled === true || !!s.failedAt || proofSaved?.(s) === true;
+
+/** A failed visit only counts while the booking hasn't since been finished. */
+export const stopFailed = (s: DriverStop) => !!s.failedAt && s.done !== true && s.cancelled !== true;
 
 export const groupFinished = (g: StopGroup, proofSaved?: (s: DriverStop) => boolean) => g.stops.every((s) => stopFinished(s, proofSaved));
 
@@ -59,11 +62,11 @@ export const bikeLine = (s: DriverStop) =>
 /** "Collected Kings Heath · Delivered Solihull" for the collapsed line of finished stops. */
 export function doneSummary(groups: StopGroup[]): string {
   return groups.flatMap((g) => g.stops.map((s) =>
-    `${s.cancelled ? "Cancelled" : s.type === "pickup" ? "Collected" : "Delivered"} ${partyAtStop(s)?.town?.trim() || s.contactName || ""}`.trim())).join(" · ");
+    `${s.cancelled ? "Cancelled" : stopFailed(s) ? "Failed" : s.type === "pickup" ? "Collected" : "Delivered"} ${partyAtStop(s)?.town?.trim() || s.contactName || ""}`.trim())).join(" · ");
 }
 
 /** Navigate tells the customer once: never for a finished, cancelled or already-announced job. */
-export const canMarkOnTheWay = (s: DriverStop) => !!s.orderId && !s.done && !s.cancelled && !s.onTheWayAt;
+export const canMarkOnTheWay = (s: DriverStop) => !!s.orderId && !s.done && !s.cancelled && !s.failedAt && !s.onTheWayAt;
 
 /** Notes shown as separate labelled blocks; empty ones are left out. */
 export function noteBlocks(s: DriverStop): Array<{ label: string; text: string }> {

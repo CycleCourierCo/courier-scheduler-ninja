@@ -1,3 +1,6 @@
+import { useQuery } from "@tanstack/react-query";
+import { listFailRules } from "@/services/failedVisitService";
+import { rulesFor } from "@/lib/driverApp/failedVisit";
 import React, { useRef, useState } from "react";
 import { format, isValid, parseISO } from "date-fns";
 import { AlertCircle, ImagePlus, Loader2, Pencil, RefreshCw, Trash2 } from "lucide-react";
@@ -47,6 +50,9 @@ const TrackingStepEditor: React.FC<Props> = ({ order, onUpdate }) => {
   /** The collected step being changed to failed; null step = booking marked collected with no step. */
   const [failing, setFailing] = useState<{ step: EditableStep | null } | null>(null);
   const [reason, setReason] = useState(DEFAULT_FAILED_COLLECTION_REASON);
+  const [reasonCode, setReasonCode] = useState("");
+  // The same list of reasons the drivers pick from.
+  const failReasons = useQuery({ queryKey: ["failed-visit-rules"], queryFn: listFailRules, staleTime: 30 * 60_000, enabled: !!failing });
   const [changed, setChanged] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const fileTarget = useRef<{ step: EditableStep; replace?: string } | null>(null);
@@ -58,6 +64,7 @@ const TrackingStepEditor: React.FC<Props> = ({ order, onUpdate }) => {
 
   const startFailing = (step: EditableStep | null) => {
     setReason(DEFAULT_FAILED_COLLECTION_REASON);
+    setReasonCode("");
     setFailing({ step });
   };
 
@@ -68,7 +75,7 @@ const TrackingStepEditor: React.FC<Props> = ({ order, onUpdate }) => {
     const key = target.step ? `${target.step.index}:failed` : "failed";
     setBusy(key);
     try {
-      setEvents(await markCollectionFailed(order.id, target.step, reason));
+      setEvents(await markCollectionFailed(order.id, target.step, reason, reasonCode));
       setChanged(true);
       toast.success("Changed to collection failed. The booking is waiting for new dates.");
       onUpdate();
@@ -324,7 +331,15 @@ const TrackingStepEditor: React.FC<Props> = ({ order, onUpdate }) => {
             </AlertDialogDescription>
           </AlertDialogHeader>
           <div className="space-y-2">
-            <Label htmlFor="failed-reason">Reason shown on the tracking</Label>
+            <Label htmlFor="failed-why">Why it failed (office only)</Label>
+            <select id="failed-why" value={reasonCode} onChange={(e) => setReasonCode(e.target.value)} disabled={failReasons.isPending}
+              className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm">
+              <option value="">{failReasons.isPending ? "Loading reasons…" : failReasons.isError ? "Reasons didn't load: not recorded" : "Not recorded"}</option>
+              {rulesFor(failReasons.data, { type: "pickup" }).map((r) => <option key={r.reason_code} value={r.reason_code}>{r.label}</option>)}
+            </select>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="failed-reason">Wording shown on the tracking</Label>
             <Textarea
               id="failed-reason"
               value={reason}

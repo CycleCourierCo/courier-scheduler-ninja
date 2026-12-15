@@ -15,6 +15,7 @@ import { toPublicFileUrl } from "../_shared/publicFileUrl.ts";
 import {
   slotWindow, londonHm, londonDay, londonDateLabel, legInFocus, legDone, historyOnly, stopsAway, arrivalWindow, windowInSlot,
   mapAllowed, notesEditable, photoStages, legCompletedAt, trackingSteps, legForSide, type Side, type TrackLeg,
+  missedVisit,
 } from "../_shared/trackingLive.ts";
 
 const json = (body: unknown, status = 200) =>
@@ -146,6 +147,27 @@ async function condition(db: any, orderId: string, side: Side) {
   })).filter((c) => c.photos.length || c.marks.length);
 }
 
+/** The last failed visit for a leg still waiting to be rebooked: when, how long the driver waited, and the door photo for the person at that address. */
+async function missed(db: any, order: any, leg: TrackLeg, side: Side | null, done: boolean) {
+  const { data: v } = await db.from("failed_visits").select("customer_message, photo_paths, arrived_at, captured_at, wait_s")
+    .eq("order_id", order.id).eq("leg_type", leg).order("captured_at", { ascending: false }).limit(1).maybeSingle();
+  if (!v) return null;
+  const rebooked = !!(leg === "pickup" ? order.scheduled_pickup_date : order.scheduled_delivery_date);
+  const allow = missedVisit({ leg, done, cancelled: order.status === "cancelled", rebooked, side, message: v.customer_message });
+  if (!allow.show) return null;
+  const at = v.arrived_at ?? v.captured_at;
+  let photos: string[] = [];
+  if (allow.photos && Array.isArray(v.photo_paths) && v.photo_paths.length) {
+    const signed = (await db.storage.from("failed-visit-photos").createSignedUrls(v.photo_paths, 60 * 30)).data ?? [];
+    photos = signed.filter((s: any) => s?.signedUrl).map((s: any) => toPublicFileUrl(s.signedUrl));
+  }
+  return {
+    date: londonDateLabel(at), time: londonHm(Date.parse(at)), waited_min: v.wait_s >= 60 ? Math.round(v.wait_s / 60) : null,
+    photos, has_photo: v.customer_message === "missed" && Array.isArray(v.photo_paths) && v.photo_paths.length > 0,
+    rebook_path: `/${leg === "pickup" ? "sender" : "receiver"}-availability/${order.id}`,
+  };
+}
+
 async function view(db: any, order: any, side: Side | null) {
   if (historyOnly(order)) return { found: true, history_only: true };
   const cancelled = order.status === "cancelled";
@@ -196,6 +218,7 @@ async function view(db: any, order: any, side: Side | null) {
     steps,
     map: showMap ? { stop: live.stop, position: live.position, polyline: live.polyline } : null,
     photo_count: photoCount ?? 0,
+    missed: cancelled ? null : await missed(db, order, leg, side, done),
     condition: side ? await condition(db, order.id, side) : null,
     notes: side ? { value: (side === "sender" ? order.sender_notes : order.receiver_notes) ?? "", editable: notesEditable(side, order) } : null,
   };

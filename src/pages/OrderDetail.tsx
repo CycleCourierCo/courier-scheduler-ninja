@@ -60,6 +60,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { hasRole, getRoles } from "@/lib/roles";
 import DriverPhotosSection from "@/components/orders/DriverPhotosSection";
 import StopRecordSection from "@/components/orders/StopRecordSection";
+import FailedVisitSection from "@/components/orders/FailedVisitSection";
 import { mapDbOrderToOrderType } from "@/services/orderServiceUtils";
 import { generateSingleOrderLabel } from "@/utils/labelUtils";
 import { formatTimeslotWindow } from "@/utils/timeslotUtils";
@@ -1946,7 +1947,7 @@ const OrderDetail = () => {
               </>
             )}
 
-            {(isAdminOrRoutePlanner || hasRole(userProfile, 'cs_agent')) && <div className="mt-6"><StopRecordSection orderId={order.id} /></div>}
+            {(isAdminOrRoutePlanner || hasRole(userProfile, 'cs_agent')) && <div className="mt-6 space-y-6"><FailedVisitSection orderId={order.id} /><StopRecordSection orderId={order.id} /></div>}
 
             <Separator className="my-6" />
 

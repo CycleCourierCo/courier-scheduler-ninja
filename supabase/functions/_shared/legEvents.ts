@@ -136,3 +136,17 @@ export function shipdayFailedIgnored(leg: LegType, order: LegOrder, finishedInAp
   if (!finishedInApp) return false;
   return leg === "pickup" ? order.order_collected === true : order.order_delivered === true;
 }
+
+// ---------- A failed visit ----------
+
+/** Why the in-house app may not report this leg as failed, or null when it may: a finished or cancelled leg is never failed. */
+export const failedBlocked = onTheWayBlocked;
+
+/** Timeline entry for a failed visit, in the shape Shipday's are saved in. The reason and evidence stay in failed_visits. */
+export function failedUpdate(o: { leg: LegType; description: string; shipdayId?: string | null; driverName?: string | null; at: string }) {
+  return {
+    status: "FAILED", event: "ORDER_FAILED", timestamp: o.at,
+    orderId: o.shipdayId || `inhouse-${o.leg}`, leg: o.leg, description: o.description,
+    podUrls: [], signatureUrl: null, driverName: o.driverName ?? null, source: "driver_app",
+  };
+}

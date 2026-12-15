@@ -5,6 +5,7 @@ import { niDirectionOf, isFerryLeg } from "../_shared/northernIreland.ts";
 import { logInboundWebhook } from "../_shared/integrationLog.ts";
 import { fetchShipdayProof, saveShipdayProof } from "../_shared/shipdayProof.ts";
 import { onTheWayOutcome, completedOutcome, statusFlags, shipdayFailedIgnored } from "../_shared/legEvents.ts";
+import { failedDescription } from "../_shared/failedVisit.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -286,26 +287,8 @@ serve(async (req) => {
       newStatus = outcome.status;
       statusDescription = outcome.description;
     } else if (event === "ORDER_FAILED") {
-      const pickupDates = (dbOrder as any).pickup_date;
-      const deliveryDates = (dbOrder as any).delivery_date;
-      const senderSet = Array.isArray(pickupDates) && pickupDates.length > 0;
-      const receiverSet = Array.isArray(deliveryDates) && deliveryDates.length > 0;
-      const isCollected = (dbOrder as any).order_collected === true;
-
-      const computeRevert = (includeCollected: boolean): string => {
-        if (includeCollected && isCollected) return 'collected';
-        if (senderSet && receiverSet) return 'scheduled_dates_pending';
-        if (!senderSet) return 'sender_availability_pending';
-        return 'receiver_availability_pending';
-      };
-
-      if (isPickup) {
-        newStatus = computeRevert(false);
-        statusDescription = "Collection attempt failed - rescheduling required";
-      } else {
-        newStatus = computeRevert(true);
-        statusDescription = "Delivery attempt failed - rescheduling required";
-      }
+      // The booking itself is put back further down by fail_leg, the database function the in-house driver app also uses.
+      statusDescription = failedDescription(isPickup ? "pickup" : "delivery");
     } else if (event === "ORDER_POD_UPLOAD") {
       // Check if this POD upload should be treated as completion
       const existingUpdates = (dbOrder.tracking_events?.shipday?.updates || []);
@@ -528,42 +511,22 @@ serve(async (req) => {
       isPickup, inboundFerryPickup: isInboundFerryPickup, order: dbOrder as any, nowIso: new Date().toISOString(),
     }));
 
-    // On ORDER_FAILED, clear scheduled date/timeslot and shipday id for the failed leg
-    // so the operator can re-schedule; staff then send a fresh Shipday job.
+    // A failed job is put back by fail_leg, the same database function the in-house driver app uses, so the two can
+    // never disagree: status, date, timeslot and Shipday job cleared, and a failed delivery records who still has the bike.
+    // Staff then give it a new day or add it to a route.
+    let updateError: unknown = null;
     if (event === "ORDER_FAILED") {
-      if (isPickup) {
-        updateData.scheduled_pickup_date = null;
-        updateData.pickup_timeslot = null;
-        updateData.shipday_pickup_id = null;
-        shipdayEvents.pickup_id = null;
-      } else {
-        updateData.scheduled_delivery_date = null;
-        updateData.delivery_timeslot = null;
-        updateData.shipday_delivery_id = null;
-        shipdayEvents.delivery_id = null;
-        // Failed delivery: the bike is coming back off the van, so clear the
-        // loaded flag and its timestamp so it shows as needing loading again.
-        // The driver who failed it still physically has the bike, so record
-        // them as the current holder for the loading page / loading list.
-        updateData.loaded_onto_van = false;
-        updateData.loaded_onto_van_at = null;
-        if ((dbOrder as any).order_collected === true) {
-          updateData.held_by_driver_name =
-            payload.carrier?.name || (dbOrder as any).delivery_driver_name || null;
-          updateData.held_by_driver_at = new Date().toISOString();
-        } else {
-          updateData.held_by_driver_name = null;
-          updateData.held_by_driver_at = null;
-        }
-      }
-      updateData.tracking_events = trackingEvents;
+      const failedEvent = (shipdayEvents.updates || []).at(-1) ?? null;
+      const { data: failed, error } = await supabase.rpc("fail_leg", {
+        p_order_id: dbOrder.id, p_leg: isPickup ? "pickup" : "delivery", p_event: failedEvent,
+        p_holder: payload.carrier?.name || null,
+      });
+      updateError = error;
+      if (!error && (failed as any)?.status) newStatus = (failed as any).status;
+    } else {
+      const { error } = await supabase.from("orders").update(updateData).eq("id", dbOrder.id);
+      updateError = error;
     }
-
-    // Update the order
-    const { error: updateError } = await supabase
-      .from("orders")
-      .update(updateData)
-      .eq("id", dbOrder.id);
 
     if (updateError) {
       console.error("Error updating order:", updateError);

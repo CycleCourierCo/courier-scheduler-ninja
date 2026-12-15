@@ -1,10 +1,15 @@
 // In-house driver app, on the road: stop list, route map, job page, van load and office.
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { List, Map as MapIcon, MessageCircle, Package, Phone, Radio } from "lucide-react";
 import { groupStops, normaliseStops, telUrl, type DriverStop } from "@/lib/driverApp/stops";
-import { canMarkOnTheWay, nextGroupIndex, onTheWayMessage, routeProgress, stopFinished, whatsappUrl } from "@/lib/driverApp/road";
+import { bikeLine, canMarkOnTheWay, nextGroupIndex, onTheWayMessage, routeProgress, stopFailed, stopFinished, whatsappUrl } from "@/lib/driverApp/road";
+import { distanceFromStop, FAR_METRES } from "@/lib/driverApp/failedVisit";
+import { useFailedVisits } from "@/hooks/useFailedVisits";
+import { listFailRules } from "@/services/failedVisitService";
+import { FailFlow, type FailStep } from "@/components/driverApp/FailFlow";
 import { captureProblems, captureStartProblems, onVan, partnerPending, swapPartnerAt } from "@/lib/driverApp/atStop";
 import { useStopCaptures } from "@/hooks/useStopCaptures";
 import { ConfirmPaidSheet } from "@/components/driverApp/ConfirmPaidSheet";
@@ -35,8 +40,12 @@ export default function RoadFlow({ driverId, routeName, registration, stops: raw
     for (const [k, v] of Object.entries(patch)) { if (v == null) next.delete(k); else next.set(k, v); }
     return next;
   });
-  const { pos } = useYardPosition(view === "map");
-  const stops = useMemo(() => normaliseStops(rawStops), [rawStops]);
+  const fails = useFailedVisits(driverId, onRefresh);
+  // A failed visit confirmed on the phone counts straight away, even before it has reached the office.
+  const stops = useMemo(() => normaliseStops(rawStops).map((s) => {
+    const f = fails.get(s);
+    return f?.state === "queued" && !s.failedAt ? { ...s, failedAt: f.capturedAt } : s;
+  }), [rawStops, fails.get]);
   const groups: NumberedGroup[] = useMemo(() => groupStops(stops).map((g, i) => ({ ...g, number: i + 1 })), [stops]);
   // A stop finished on the phone counts as done straight away, even before it has reached the office.
   const captures = useStopCaptures(driverId, onRefresh);
@@ -55,8 +64,25 @@ export default function RoadFlow({ driverId, routeName, registration, stops: raw
   const pendingPartner = openStop && openGroup ? partnerPending(openStop, openGroup, (x) => stopFinished(x, proofSaved)) : false;
   const startProblem = openStop ? captureStartProblems(openStop, capture, pendingPartner)[0]?.message ?? null : null;
   const problems = openStop ? captureProblems(openStop, capture, pendingPartner) : [];
-  const waiting = pending + captures.queued;
+  const waiting = pending + captures.queued + fails.queued;
   const capturing = (step === "capture" || step === "scan") && !openDone && !startProblem;
+  const failStep = (step?.startsWith("fail-") ? step.slice(5) : null) as FailStep | null;
+  const failing = !!failStep && !!openStop && !openDone && capture?.state !== "queued";
+  const failDraft = openStop ? fails.get(openStop) : undefined;
+  const rules = useQuery({ queryKey: ["failed-visit-rules"], queryFn: listFailRules, staleTime: 30 * 60_000, enabled: !!openStop });
+  // The phone's position is watched on the map and while a job is open, so arriving at the address starts the wait.
+  const { pos, error: posError } = useYardPosition(view === "map" || (!!openStop && !openDone));
+  useEffect(() => {
+    if (!openStop || openDone || !pos || failDraft?.arrivedAt) return;
+    const d = distanceFromStop(pos, openStop);
+    if (d != null && d <= FAR_METRES) fails.update(openStop, () => ({ arrivedAt: new Date().toISOString() }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pos, openStop?.orderId, openStop?.type, openDone, failDraft?.arrivedAt]);
+  const openFail = (stop: DriverStop, reason?: string) => {
+    fails.update(stop, (d) => (reason && !d.reasonCode ? { reasonCode: reason } : {}));
+    set({ step: "fail-reason" });
+  };
+  const failedDeliveries = stops.filter((s) => s.type === "delivery" && stopFailed(s));
 
   // Navigate opens the maps app straight away; telling the customer happens behind it, once per job.
   const sending = useRef(new Set<string>());
@@ -103,6 +129,17 @@ export default function RoadFlow({ driverId, routeName, registration, stops: raw
             <div className="rounded-2xl border bg-card p-4">
               <ProgressBar label="Delivered off the van" done={stops.filter((s) => s.type === "delivery" && stopFinished(s, proofSaved)).length} total={stops.filter((s) => s.type === "delivery").length} />
             </div>
+            {failedDeliveries.length > 0 && (
+              <div className="rounded-2xl border-2 border-destructive bg-card p-4" role="status">
+                <h2 className="text-xs font-extrabold uppercase tracking-wider text-destructive">Back to the depot tonight</h2>
+                <ul className="mt-2 space-y-1 text-base">
+                  {failedDeliveries.map((s) => (
+                    <li key={jobKey(s)}><span className="font-extrabold">{bikeLine(s)}</span> · <span className="font-mono">{s.trackingNumber}</span>{s.slots?.length ? ` · space ${s.slots.join(" + ")}` : ""}</li>
+                  ))}
+                </ul>
+                <p className="mt-2 text-base text-muted-foreground">Failed deliveries stay on the van. Unload them at the depot.</p>
+              </div>
+            )}
             {onVan(load).length ? <RackPlan items={onVan(load)} /> : <p className="rounded-2xl border bg-card p-4 text-base">Nothing is on the van.</p>}
           </section>
         )}
@@ -142,8 +179,9 @@ export default function RoadFlow({ driverId, routeName, registration, stops: raw
         </ul>
       </nav>
 
-      {openStop && openGroup && !capturing && (
-        <JobPage stop={openStop} number={openGroup.number} total={groups.length} done={stopFinished(openStop)} capture={capture}
+      {openStop && openGroup && !capturing && !failing && (
+        <JobPage failRefused={failDraft?.refused} onContact={(channel, role) => fails.logAttempt(openStop, channel, role)} onFail={() => openFail(openStop)}
+          stop={openStop} number={openGroup.number} total={groups.length} done={stopFinished(openStop)} capture={capture}
           startBlocked={startProblem} partner={partner} partnerDone={partner ? stopFinished(partner, proofSaved) : undefined}
           onBack={() => set({ job: null, step: null })} onNavigate={() => navigate(openGroup)}
           onPaid={() => set({ step: "paid" })}
@@ -154,6 +192,8 @@ export default function RoadFlow({ driverId, routeName, registration, stops: raw
       {openStop && step === "paid" && !openDone && (
         <ConfirmPaidSheet stop={openStop} confirmedAt={capture?.paidConfirmedAt ?? null}
           onConfirm={() => captures.update(openStop, () => ({ paidConfirmedAt: new Date().toISOString() }))}
+          onContact={(channel, role) => fails.logAttempt(openStop, channel, role)}
+          onFail={() => openFail(openStop, openStop.type === "pickup" ? "seller_not_paid" : undefined)}
           onClose={() => set({ step: null })} />
       )}
       {openStop && openGroup && capturing && (
@@ -167,6 +207,21 @@ export default function RoadFlow({ driverId, routeName, registration, stops: raw
             set({ step: null });
           }}
           onBack={() => set({ step: null })} />
+      )}
+      {openStop && openGroup && failing && failStep && (
+        <FailFlow stop={openStop} number={openGroup.number} total={groups.length} step={failStep} draft={failDraft}
+          rules={rules.data} rulesError={rules.isError} onRetryRules={() => rules.refetch()} pos={pos} posError={posError} saving={saving}
+          onStep={(s) => set({ step: `fail-${s}` })}
+          onChange={(change) => fails.update(openStop, change)}
+          onContact={(channel, role) => fails.logAttempt(openStop, channel, role)}
+          onDeliverInstead={() => { captures.update(openStop, () => ({})); set({ step: "capture" }); }}
+          onConfirm={async () => {
+            setSaving(true);
+            await fails.finish(openStop);
+            setSaving(false);
+            set({ job: null, step: null });
+          }}
+          onClose={() => set({ step: null })} />
       )}
       {openStop && openGroup && capturing && step === "scan" && (
         <StopScanSheet stop={openStop} number={openGroup.number} groups={groups} load={load} intoSlot={scanInto}

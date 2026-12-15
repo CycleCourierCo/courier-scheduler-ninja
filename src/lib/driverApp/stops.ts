@@ -15,6 +15,8 @@ export interface DriverStop {
   done?: boolean;
   cancelled?: boolean;
   onTheWayAt?: string | null;
+  /** Reported as a failed visit today (by this driver's app, or saved on this phone and waiting to send). */
+  failedAt?: string | null;
   customerOrderNumber?: string | null;
   sender?: StopParty;
   receiver?: StopParty;

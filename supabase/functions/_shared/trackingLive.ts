@@ -96,6 +96,12 @@ export function notesEditable(side: Side | null, o: TrackOrder): boolean {
 export const photoStages = (side: Side | null): Array<"collection" | "delivery"> =>
   side === "receiver" ? ["collection", "delivery"] : side === "sender" ? ["collection"] : [];
 
+/** A missed visit is shown for a leg still waiting to be rebooked; its door photo only to the person at that address. */
+export function missedVisit(c: { leg: TrackLeg; done: boolean; cancelled: boolean; rebooked: boolean; side: Side | null; message: string | null }): { show: boolean; photos: boolean } {
+  const show = !c.done && !c.cancelled && !c.rebooked && c.message !== "none" && c.message != null;
+  return { show, photos: show && c.message === "missed" && !!c.side && legForSide(c.side) === c.leg };
+}
+
 export function awayText(driver: string | null, away: number | null, onTheWay: boolean): string | null {
   const who = driver || "Your driver";
   if (onTheWay) return `${who} is on the way to you`;

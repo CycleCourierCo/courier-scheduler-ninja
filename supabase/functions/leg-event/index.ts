@@ -2,6 +2,9 @@
 // - on_the_way: Navigate marks the stop "on the way" (as Shipday's ORDER_ONTHEWAY) and sends the customer the live link once per day.
 // - completed: finishes a collection or delivery (as Shipday's ORDER_COMPLETED) once every check in _shared/stopCompletion.ts passes.
 // - scan: records a label scanned at a stop, so a wrong bike is logged even if the stop is never finished.
+// - failed: reports a collection or delivery that couldn't be done (as Shipday's ORDER_FAILED) once the evidence its reason needs
+//   (_shared/failedVisit.ts, failed_visit_rules) is there; the booking is put back by fail_leg, the customer and the office are told.
+// - contact: records a call or WhatsApp the driver started from the app.
 // Only the driver assigned to that day's started route may call it.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { z } from "npm:zod@3.23.8";
@@ -14,13 +17,19 @@ import { stopIndexOf } from "../_shared/stopEta.ts";
 import { isFerryLeg, niDirectionOf } from "../_shared/northernIreland.ts";
 import {
   onTheWayOutcome, onTheWayBlocked, onTheWayUpdate, customerForLeg, notifySkipReason, firstName, onTheWayText,
-  completedOutcome, completedBlocked, completedUpdate, statusFlags, completionEmailAction,
+  completedOutcome, completedBlocked, completedUpdate, statusFlags, completionEmailAction, failedBlocked, failedUpdate,
   type LegType, type LegContact,
 } from "../_shared/legEvents.ts";
 import { DRIVER_PHOTO_BUCKET, parseDriverPhotoPath, slotKey, MAX_PHOTOS_PER_PART } from "../_shared/driverPhotos.ts";
 import {
   stopBlocked, labelChecked, labelResult, isEbikeOrder, isStopDamagePath, MAX_EXTRA_PHOTOS, MAX_STOP_MARKS,
 } from "../_shared/stopCompletion.ts";
+
+import {
+  failBlocked, failComment, failedDescription, customerFailText, distanceFromStop, waitedSeconds, callsCounted, isFar,
+  isFailedPhotoPath, reasonNoteNeeded, FAILED_PHOTO_BUCKET, MAX_FAIL_PHOTOS, type FailRule,
+} from "../_shared/failedVisit.ts";
+import { londonHm } from "../_shared/trackingLive.ts";
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void };
 
@@ -37,7 +46,21 @@ const Mark = z.object({
   x: z.number().min(0).max(1), y: z.number().min(0).max(1), note: z.string().trim().min(1).max(500),
   photo_paths: z.array(z.string().max(200)).min(1).max(4),
 });
+const Attempt = z.object({
+  id: z.string().uuid(), channel: z.enum(["call", "whatsapp"]), to_role: z.enum(["receiver", "sender", "payment_contact", "office"]),
+  started_at: z.string().datetime(), duration_s: z.number().int().min(0).max(7200).nullable(), result: z.enum(["no_answer", "answered", "sent"]).nullable(),
+});
 const Body = z.discriminatedUnion("event", [
+  z.object({ event: z.literal("contact"), order_id: z.string().uuid(), leg: Leg, attempts: z.array(Attempt).min(1).max(30) }),
+  z.object({
+    event: z.literal("failed"), order_id: z.string().uuid(), leg: Leg, visit_id: z.string().uuid(), captured_at: z.string().datetime(),
+    reason_code: z.string().trim().min(1).max(40), reason_note: z.string().trim().max(500).nullish(),
+    photos: z.array(z.string().max(200)).max(MAX_FAIL_PHOTOS),
+    position: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180), accuracy: z.number().min(0).max(100000).nullable() }).nullable(),
+    far_reason: z.string().trim().max(300).nullish(), arrived_at: z.string().datetime().nullish(),
+    card_left: z.boolean(), neighbour_tried: z.boolean(), note: z.string().trim().max(500).nullish(),
+    attempts: z.array(Attempt).max(30),
+  }),
   z.object({ event: z.literal("on_the_way"), legs: z.array(z.object({ order_id: z.string().uuid(), leg: Leg })).min(1).max(12) }),
   z.object({ event: z.literal("scan"), order_id: z.string().uuid(), leg: Leg, scans: z.array(Scan).min(1).max(30) }),
   z.object({
@@ -54,6 +77,8 @@ const Body = z.discriminatedUnion("event", [
 ]);
 type CompletedBody = Extract<z.infer<typeof Body>, { event: "completed" }>;
 type ScanBody = Extract<z.infer<typeof Body>, { event: "scan" }>;
+type FailedBody = Extract<z.infer<typeof Body>, { event: "failed" }>;
+type ContactBody = Extract<z.infer<typeof Body>, { event: "contact" }>;
 const OFFICE = "info@cyclecourierco.com";
 const londonDay = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: "Europe/London" });
 const refuse = (message: string, status = 409) => json({ ok: false, error: message }, status);
@@ -79,6 +104,20 @@ async function recordScans(db: any, uid: string, b: ScanBody) {
   const { data: order } = await db.from("orders").select("id, tracking_number").eq("id", b.order_id).maybeSingle();
   if (!order) return refuse("That job isn't on your route today", 403);
   const { error } = await db.from("label_scans").upsert(scanRows(b.scans, order, uid), { onConflict: "id", ignoreDuplicates: true });
+  if (error) throw error;
+  return json({ ok: true });
+}
+
+const attemptRows = (attempts: z.infer<typeof Attempt>[], orderId: string, leg: LegType, uid: string, name: string | null) => attempts.map((t) => ({
+  id: t.id, order_id: orderId, leg_type: leg, driver_id: uid, driver_name: name, channel: t.channel, to_role: t.to_role,
+  started_at: t.started_at, duration_s: t.duration_s, result: t.result,
+}));
+
+/** Calls and WhatsApps started from the app are logged on their own, whether or not the stop fails. */
+async function recordContacts(db: any, uid: string, prof: any, b: ContactBody) {
+  const route = await startedRoute(db, uid, londonToday());
+  if (!route?.has(b.order_id, b.leg)) return refuse("That job isn't on your route today", 403);
+  const { error } = await db.from("contact_attempts").upsert(attemptRows(b.attempts, b.order_id, b.leg, uid, prof.name ?? null), { onConflict: "id" });
   if (error) throw error;
   return json({ ok: true });
 }
@@ -137,6 +176,8 @@ async function complete(db: any, uid: string, prof: any, b: CompletedBody) {
   if (!order) return refuse("That job isn't on your route", 403);
   const blocked = completedBlocked(b.leg, order);
   if (blocked) return json({ ok: true, status: blocked });
+  const { data: failedToday } = await db.from("leg_events").select("id").eq("order_id", order.id).eq("leg_type", b.leg).eq("event", "failed").eq("route_date", date).maybeSingle();
+  if (failedToday) return refuse("This stop was reported as failed today. Call the office before you do anything else.");
 
   // ---- Photos: the six sides, each really in storage ----
   const stage = b.leg === "pickup" ? "collection" : "delivery";
@@ -275,6 +316,162 @@ async function complete(db: any, uid: string, prof: any, b: CompletedBody) {
   return json({ ok: true, status: outcome.status });
 }
 
+// ---------- A failed visit ----------
+
+async function afterFailure(db: any, ctx: {
+  order: any; leg: LegType; rule: FailRule; visitId: string; driver: string | null; at: string; waitS: number;
+  distance: number | null; calls: number; photos: number; farReason: string | null; note: string | null; date: string;
+}) {
+  const { order, leg, rule } = ctx;
+  const what = leg === "pickup" ? "collection" : "delivery";
+  const channels: string[] = [];
+  const key = Deno.env.get("RESEND_API_KEY");
+  try {
+    const contact = customerForLeg(leg, order);
+    const { data: account } = order.user_id
+      ? await db.from("profiles").select("is_test_account").eq("id", order.user_id).maybeSingle() : { data: null };
+    const skip = notifySkipReason({ testAccount: account?.is_test_account === true, ferryLeg: isFerryLeg(order, leg === "pickup"), contact });
+    const text = customerFailText({ message: rule.customer_message, leg, firstName: firstName(contact.name), at: londonHm(Date.parse(ctx.at)), waitS: ctx.waitS });
+    if (!skip && text) {
+      const link = `${APP_URL}/${leg === "pickup" ? "sender" : "receiver"}-availability/${order.id}`;
+      if (contact.phone) {
+        const short = rule.customer_message === "missed" ? "Cycle Courier Co: sorry we missed you today. Pick a new day:" : `Cycle Courier Co: we need to rebook your ${what}. Pick a new day:`;
+        const sms = await sendSms(db, {
+          phone: contact.phone, content: fitSms(short, link), orderId: order.id, type: "failed_visit",
+          side: leg === "pickup" ? "sender" : "receiver", idempotencyKey: `${order.id}-failed_visit-${leg}-${ctx.date}`,
+        });
+        if (sms.ok) channels.push("sms");
+      }
+      if (contact.email && key) {
+        const withPhoto = rule.customer_message === "missed" && ctx.photos > 0;
+        const html = emailShell(`<p>${esc(text.replace(/ Pick a new day here:$/, ""))}</p>
+<p>${leg === "pickup" ? "Choose new dates and we'll come back for your bike." : "Your bike is safe with us. Choose new dates and we'll bring it back out."}</p>
+<p><a href="${link}" style="display:inline-block;padding:12px 20px;background:${EMAIL_BRAND.primary};color:${EMAIL_BRAND.primaryText};border-radius:6px;text-decoration:none">Choose new dates</a></p>
+${withPhoto ? `<p>A photo of our visit is on your <a href="${APP_URL}/tracking/${encodeURIComponent(order.tracking_number ?? "")}">tracking page</a>, after you enter your postcode.</p>` : ""}`);
+        const r = await new Resend(key).emails.send({
+          from: "CCC - Cycle Courier Co. <Ccc@notification.cyclecourierco.com>", reply_to: "Info@cyclecourierco.com",
+          to: [contact.email], subject: rule.customer_message === "missed" ? `Sorry we missed you - your bike ${what}` : `We need to rebook your bike ${what}`, html,
+        });
+        if (r.error) console.error("failed-visit email failed"); else channels.push("email");
+      }
+    }
+    await db.from("failed_visits").update({ customer_notified_at: channels.length ? new Date().toISOString() : null, customer_channels: channels }).eq("id", ctx.visitId);
+  } catch (e) {
+    console.error("failed-visit notify error", (e as Error)?.message);
+  }
+  // The office is told about every failed visit, and flagged when the driver was not at the address.
+  try {
+    if (!key) return;
+    const far = isFar(ctx.distance);
+    const html = emailShell(`<p><strong>${esc(ctx.driver || "A driver")}</strong> reported a failed ${what}: <strong>${esc(rule.label)}</strong>.</p>
+<p>Booking: <strong>${esc(order.tracking_number ?? "")}</strong></p>
+<ul>
+<li>${ctx.distance != null ? `${Math.round(ctx.distance)} m from the address${far ? " <strong>(more than 150 m away)</strong>" : ""}` : "Distance from the address unknown"}</li>
+${far && ctx.farReason ? `<li>Driver's reason for being away from the address: ${esc(ctx.farReason)}</li>` : ""}
+<li>${ctx.calls} call${ctx.calls === 1 ? "" : "s"} from the app, ${ctx.photos} photo${ctx.photos === 1 ? "" : "s"}, waited ${Math.round(ctx.waitS / 60)} min</li>
+${ctx.note ? `<li>Driver's note: ${esc(ctx.note)}</li>` : ""}
+<li>${channels.length ? `Customer told by ${channels.join(" and ")}` : rule.customer_message === "none" ? "Customer not messaged for this reason: please contact them" : "Customer could not be messaged"}</li>
+</ul>
+<p><a href="${APP_URL}/orders/${order.id}">Open the booking</a> to see the photos and position.</p>`);
+    const r = await new Resend(key).emails.send({
+      from: "CCC - Cycle Courier Co. <Ccc@notification.cyclecourierco.com>", reply_to: "Info@cyclecourierco.com",
+      to: [OFFICE], subject: `Failed ${what}: ${order.tracking_number ?? "bike"} · ${rule.label}${far ? " · driver not at the address" : ""}`, html,
+    });
+    if (r.error) console.error("failed-visit office email failed");
+  } catch (e) {
+    console.error("failed-visit office email error", (e as Error)?.message);
+  }
+}
+
+/** Reports a collection or delivery that couldn't be done. Safe to call again with the same visit: nothing is saved twice. */
+async function fail(db: any, uid: string, prof: any, b: FailedBody) {
+  const captured = new Date(b.captured_at);
+  const age = Date.now() - captured.getTime();
+  if (age < -10 * 60_000 || age > 48 * 3600_000) return refuse("This visit was saved too long ago to send. Call the office.");
+  const date = londonDay(captured);
+
+  const { data: same } = await db.from("leg_events").select("id").eq("event", "failed").eq("proof_id", b.visit_id).eq("driver_id", uid).maybeSingle();
+  if (same) return json({ ok: true, status: "already" });
+
+  const route = await startedRoute(db, uid, date);
+  if (!route) return refuse("You had no started route that day", 403);
+  if (!route.has(b.order_id, b.leg)) return refuse("That job isn't on your route", 403);
+  const { a, jobs } = route;
+  const { data: order } = await db.from("orders").select("*").eq("id", b.order_id).maybeSingle();
+  if (!order) return refuse("That job isn't on your route", 403);
+  const blocked = failedBlocked(b.leg, order);
+  if (blocked) return json({ ok: true, status: blocked });
+
+  const { data: rule } = await db.from("failed_visit_rules").select("*").eq("reason_code", b.reason_code).eq("leg_type", b.leg).eq("active", true).maybeSingle();
+  if (!rule) return refuse("That reason is no longer on the list. Pick another.", 400);
+  if (reasonNoteNeeded(rule.reason_code) && !b.reason_note) return refuse("Say what happened.", 400);
+
+  const paths = [...new Set(b.photos)];
+  if (paths.some((p) => !isFailedPhotoPath(p, order.id, b.visit_id))) return refuse("A photo doesn't belong to this visit. Take it again.", 400);
+  if (paths.length && !(await filesExist(db, FAILED_PHOTO_BUCKET, paths))) return refuse("A photo didn't finish uploading. Try again when you have signal.");
+
+  // Distance, wait and calls are worked out here, never taken from the phone.
+  const job = jobs.find((s) => s?.orderId === order.id && s?.type === b.leg);
+  const distance = distanceFromStop(b.position, { lat: job?.lat, lon: job?.lon });
+  const arrivedAt = b.arrived_at && Date.parse(b.arrived_at) <= captured.getTime() ? b.arrived_at : null;
+  const waitS = waitedSeconds(arrivedAt, captured.getTime());
+  const contact = customerForLeg(b.leg, order);
+  const payPhone = String((b.leg === "pickup" ? order.payment_collection_phone : order.payment_delivery_phone) ?? "").trim();
+  const canCall = rule.calls_to === "payment_contact" ? !!(payPhone || contact.phone) : !!contact.phone;
+  const problem = failBlocked(rule, {
+    leg: b.leg, photos: paths.length, hasPosition: !!b.position, distance, farReason: b.far_reason ?? "", attempts: b.attempts, waitS, canCall,
+  });
+  if (problem) return refuse(problem);
+
+  // ---- Claim: one failed report per booking leg per day ----
+  const { data: ev, error: claimError } = await db.from("leg_events").insert({
+    order_id: order.id, leg_type: b.leg, event: "failed", route_date: date, saved_route_assignment_id: a.id,
+    driver_id: uid, driver_name: prof.name ?? null, vehicle_id: a.vehicle_id ?? null, proof_id: b.visit_id, captured_at: b.captured_at,
+    reason: rule.reason_code, note: b.reason_note || null,
+  }).select("id").single();
+  if (claimError) {
+    if (claimError.code === "23505") return json({ ok: true, status: "already" });
+    throw claimError;
+  }
+
+  const calls = callsCounted(rule, b.leg, b.attempts);
+  try {
+    const must = (r: { error: unknown }) => { if (r.error) throw r.error; };
+    must(await db.from("failed_visits").upsert({
+      id: b.visit_id, order_id: order.id, leg_type: b.leg, saved_route_assignment_id: a.id, route_date: date,
+      stop_number: Number.isFinite(Number(job?.order)) ? Number(job.order) : null,
+      driver_id: uid, driver_name: prof.name ?? null, vehicle_id: a.vehicle_id ?? null,
+      reason_code: rule.reason_code, reason_label: rule.label, reason_note: b.reason_note || null, customer_message: rule.customer_message,
+      photo_paths: paths, lat: b.position?.lat ?? null, lng: b.position?.lng ?? null, accuracy_m: b.position?.accuracy ?? null,
+      distance_m: distance, far_reason: isFar(distance) ? b.far_reason || null : null, arrived_at: arrivedAt, wait_s: waitS,
+      card_left: b.card_left, neighbour_tried: b.neighbour_tried, note: b.note || null, captured_at: b.captured_at,
+    }, { onConflict: "id", ignoreDuplicates: true }));
+    if (b.attempts.length) must(await db.from("contact_attempts").upsert(attemptRows(b.attempts, order.id, b.leg, uid, prof.name ?? null), { onConflict: "id" }));
+    // The booking is put back by the same database function a failed Shipday job uses.
+    must(await db.rpc("fail_leg", {
+      p_order_id: order.id, p_leg: b.leg,
+      p_event: failedUpdate({
+        leg: b.leg, description: failedDescription(b.leg), driverName: prof.name ?? null, at: b.captured_at,
+        shipdayId: b.leg === "pickup" ? order.shipday_pickup_id : order.shipday_delivery_id,
+      }),
+      p_holder: String(prof.shipday_driver_name || prof.name || "").trim() || null,
+      p_ask_dates: rule.customer_message !== "none",
+      p_comment: failComment({ leg: b.leg, label: rule.label, note: b.reason_note ?? b.note, distance, waitS, calls, photos: paths.length, farReason: b.far_reason }),
+      p_actor_id: uid, p_actor_name: prof.name ?? null,
+    }));
+  } catch (e) {
+    await db.from("leg_events").delete().eq("id", ev.id);
+    console.error("failed visit not saved", (e as Error)?.message);
+    return json({ error: "Something went wrong" }, 500);
+  }
+
+  EdgeRuntime.waitUntil(afterFailure(db, {
+    order, leg: b.leg, rule: rule as FailRule, visitId: b.visit_id, driver: prof.name ?? null, at: arrivedAt ?? b.captured_at, waitS,
+    distance, calls, photos: paths.length, farReason: b.far_reason ?? null, note: b.note || b.reason_note || null, date,
+  }));
+  return json({ ok: true, status: "failed" });
+}
+
 interface Notice { eventId: string; orderId: string; leg: LegType; contact: LegContact; url: string; driver: string | null; date: string }
 
 async function whatsApp(phone: string, text: string) {
@@ -352,6 +549,8 @@ Deno.serve(async (req) => {
     if (!prof?.uses_inhouse_app || prof.is_active === false) return json({ error: "The new driver app isn't switched on for you" }, 403);
     if (parsed.data.event === "completed") return await complete(db, uid, prof, parsed.data);
     if (parsed.data.event === "scan") return await recordScans(db, uid, parsed.data);
+    if (parsed.data.event === "failed") return await fail(db, uid, prof, parsed.data);
+    if (parsed.data.event === "contact") return await recordContacts(db, uid, prof, parsed.data);
     const { data: a } = await db.from("saved_route_assignments").select("id, saved_route_id, vehicle_id, registration, started_at")
       .eq("driver_id", uid).eq("route_date", today).order("updated_at", { ascending: false }).limit(1).maybeSingle();
     if (!a) return json({ error: "You have no route today" }, 403);

@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Check, Phone } from "lucide-react";
 import type { DriverStop, StopGroup } from "@/lib/driverApp/stops";
 import { telUrl } from "@/lib/driverApp/stops";
-import { bikeLine, doneSummary, groupFinished, placeLine, slotWindow, stopFinished, stopTags } from "@/lib/driverApp/road";
+import { bikeLine, doneSummary, groupFinished, placeLine, slotWindow, stopFailed, stopFinished, stopTags } from "@/lib/driverApp/road";
 import { Chip } from "./parts";
 
 export interface NumberedGroup extends StopGroup { number: number }
@@ -16,7 +16,7 @@ function JobRow({ stop, done, onOpen }: { stop: DriverStop; done: boolean; onOpe
       className="block min-h-12 w-full rounded-lg py-1 text-left">
       <span className="flex flex-wrap items-center gap-1.5">
         {stopTags(stop).map((t) => <Chip key={t.key} tone={t.tone}>{t.label}</Chip>)}
-        {done && <Chip tone="ok">{stop.cancelled ? "Cancelled" : "Done"}</Chip>}
+        {done && (stopFailed(stop) ? <Chip tone="bad">Failed visit</Chip> : <Chip tone="ok">{stop.cancelled ? "Cancelled" : "Done"}</Chip>)}
         {!done && stop.onTheWayAt && <Chip tone="plain">On the way</Chip>}
       </span>
       <span className="mt-1 block text-xl font-extrabold leading-tight">{name}</span>
