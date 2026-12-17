@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Loader2, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { availableQty, gbp } from "@/lib/partsInventory";
-import { customerPrice, PRICE_PROBLEM_TEXT, priceProblem, stockLabel, tradeIncVat, type SupplierPart } from "@/lib/supplierPricing";
+import { customerPrice, highlightParts, PRICE_PROBLEM_TEXT, priceProblem, stockedFirst, stockLabel, tradeIncVat, type SupplierPart } from "@/lib/supplierPricing";
 import { PartPicture } from "@/components/parts/SupplierPartDetails";
 import { listParts, partsKey } from "@/services/partsInventoryService";
 import { issueSupplierPartsKey, listIssueSupplierParts, listSuppliers, searchSupplierParts, suppliersKey } from "@/services/supplierPriceService";
@@ -18,6 +18,13 @@ export interface SupplierChoice {
 export const supplierChoiceFrom = (p: SupplierPart, qty = 1): SupplierChoice => ({
   priceId: p.id, qty, name: p.name, code: p.product_code, supplierName: p.supplier_name, tradeIncVat: tradeIncVat(p, p), unitPrice: customerPrice(p, p), manualPriceRequired: customerPrice(p, p) == null,
 });
+
+const RESULT_LIMIT = 20;
+
+/** A result's text with the typed words in bold. */
+export function Highlight({ text, query }: { text: string; query: string }) {
+  return <>{highlightParts(text, query).map((piece, i) => (piece.hit ? <strong key={i} className="font-bold">{piece.text}</strong> : <span key={i}>{piece.text}</span>))}</>;
+}
 
 interface Props {
   idPrefix: string;
@@ -37,10 +44,10 @@ export function SupplierPartSearch({ idPrefix, issueId, value, onChange, neutral
   const saved = useQuery({ queryKey: issueSupplierPartsKey(issueId ? [issueId] : []), queryFn: () => listIssueSupplierParts([issueId as string]), enabled: !!issueId });
   const [text, setText] = useState("");
   const [query, setQuery] = useState("");
-  useEffect(() => { const t = setTimeout(() => setQuery(text.trim()), 450); return () => clearTimeout(t); }, [text]);
+  useEffect(() => { const t = setTimeout(() => setQuery(text.trim()), 250); return () => clearTimeout(t); }, [text]);
   const results = useQuery({
-    queryKey: ["parts-supplier-search", "bike", query], queryFn: ({ signal }) => searchSupplierParts({ query, limit: 8 }, signal),
-    enabled: query.length >= 2, staleTime: 60_000,
+    queryKey: ["parts-supplier-search", "bike", query], queryFn: ({ signal }) => searchSupplierParts({ query, limit: RESULT_LIMIT }, signal),
+    enabled: query.length >= 2, staleTime: 60_000, placeholderData: keepPreviousData, retry: 1,
   });
 
   const hasLists = (suppliers.data ?? []).some((s) => s.last_import_at);
@@ -50,6 +57,10 @@ export function SupplierPartSearch({ idPrefix, issueId, value, onChange, neutral
     : null;
   if (!hasLists && !chosen) return null;
   const inStock = (code: string) => (stock.data ?? []).some((i) => i.part_number && i.part_number.trim().toLowerCase() === code.toLowerCase() && availableQty(i) >= 1);
+  const found = results.data;
+  const rows = found ? stockedFirst(found.rows, inStock) : [];
+  // the list on screen still belongs to the words typed before
+  const stale = results.isPlaceholderData;
 
   return (
     <div className="rounded-md border border-dashed border-border p-2 space-y-2">
@@ -81,13 +92,15 @@ export function SupplierPartSearch({ idPrefix, issueId, value, onChange, neutral
           </div>
           <p id={`${idPrefix}-sup-status`} role="status" className="text-xs text-muted-foreground">
             {query.length < 2 ? "Type at least 2 letters. The price is set for you: halfway between trade and retail."
-              : results.isError ? "Supplier parts didn't load. Keep typing to try again."
-              : results.data ? (results.data.total === 0 ? `No supplier parts match "${query}".` : `${results.data.total.toLocaleString("en-GB")} found${results.data.total > 8 ? " — showing the first 8, add a word to narrow it" : ""}.`)
-              : "Searching…"}
+              : results.isError ? <>Search didn't load. <Button type="button" variant="link" size="sm" className="h-auto p-0 text-xs" disabled={results.isFetching} onClick={() => results.refetch()}>{results.isFetching ? "Trying again…" : "Retry"}</Button></>
+              : !found || stale ? "Searching…"
+              : found.rows.length === 0 ? `No supplier parts match "${query}". Try fewer words or the part code.`
+              : found.fuzzy ? `No exact match for "${query}". These are the closest parts.`
+              : `${found.total.toLocaleString("en-GB")} found${found.total > RESULT_LIMIT ? ` — showing the first ${RESULT_LIMIT}, add a word to narrow it` : ""}.`}
           </p>
-          {query.length >= 2 && !!results.data?.rows.length && (
-            <ul className="max-h-72 divide-y divide-border overflow-y-auto rounded-md border border-border bg-background">
-              {results.data.rows.map((p) => {
+          {query.length >= 2 && !results.isError && rows.length > 0 && (
+            <ul className={`max-h-80 divide-y divide-border overflow-y-auto rounded-md border border-border bg-background transition-opacity ${stale ? "opacity-60" : ""}`} aria-busy={stale}>
+              {rows.map((p) => {
                 const price = customerPrice(p, p), problem = priceProblem(p, p);
                 return (
                   <li key={p.id}>
@@ -95,9 +108,9 @@ export function SupplierPartSearch({ idPrefix, issueId, value, onChange, neutral
                       onClick={() => { onChange(supplierChoiceFrom(p)); setText(""); }}>
                       <PartPicture url={p.image_url} alt="" className="h-10 w-10" />
                       <span className="min-w-0">
-                      <span className="block font-medium break-words">{p.name}</span>
+                      <span className="block font-medium break-words"><Highlight text={p.name} query={query} /></span>
                       <span className="block text-xs text-muted-foreground">
-                        {p.product_code} · {p.supplier_name}{p.brand ? ` · ${p.brand}` : ""} · {price != null ? <span className="font-semibold text-foreground">{gbp(price)}</span> : PRICE_PROBLEM_TEXT[problem!]}
+                        <Highlight text={p.product_code} query={query} /> · {p.supplier_name}{p.brand ? ` · ${p.brand}` : ""} · {price != null ? <span className="font-semibold text-foreground">{gbp(price)}</span> : PRICE_PROBLEM_TEXT[problem!]}
                         {stockLabel(p.stock) && <> · {stockLabel(p.stock)!.text}</>}
                         {inStock(p.product_code) && <span className="font-semibold text-status-done"> · {neutral ? "You have this in stock" : "You have this in stock — use stock above"}</span>}
                       </span>

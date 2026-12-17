@@ -23,6 +23,8 @@ export interface SupplierPart extends SupplierPriceFigures, SupplierVat {
   category?: string | null;
   stock?: string | null;
   has_details?: boolean;
+  /** True when nothing matched exactly and this is one of the closest names instead. */
+  fuzzy?: boolean;
 }
 
 const withVat = (amount: number, alreadyIncluded: boolean, exempt: boolean) => (alreadyIncluded || exempt ? amount : amount * (1 + VAT_RATE));
@@ -335,4 +337,17 @@ export function supplierPricePatch(c: { unitPrice: number | null; qty: number; m
   if (c.unitPrice != null) return { partsCost: String(Math.round(c.unitPrice * c.qty * 100) / 100) };
   // A saved supplier link's null unit price means "don't change its hand-entered price", not "erase it".
   return c.manualPriceRequired ? { partsCost: "" } : {};
+}
+
+/** Splits a result's text into pieces, marking the ones that match a typed word, so the screen can show them in bold. */
+export function highlightParts(text: string, query: string): { text: string; hit: boolean }[] {
+  const words = [...new Set(query.toLowerCase().split(/\s+/).filter((w) => w.length >= 2))].slice(0, 8).sort((a, b) => b.length - a.length);
+  if (!text || !words.length) return text ? [{ text, hit: false }] : [];
+  const pattern = new RegExp(`(${words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`, "gi");
+  return text.split(pattern).filter(Boolean).map((piece) => ({ text: piece, hit: words.includes(piece.toLowerCase()) }));
+}
+
+/** Search results with the parts already held in stock first; the search's own order is kept within each group. */
+export function stockedFirst<T extends { product_code: string }>(rows: T[], held: (code: string) => boolean): T[] {
+  return [...rows.filter((r) => held(r.product_code)), ...rows.filter((r) => !held(r.product_code))];
 }

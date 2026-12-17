@@ -33,7 +33,7 @@ export interface SupplierSearch {
   includeDelisted?: boolean; brand?: string | null; category?: string | null; stock?: SupplierStockFilter | null; sort?: SupplierSort;
 }
 /** Pass the query's signal so a search the user has typed past is dropped instead of queueing behind the next one. */
-export async function searchSupplierParts(s: SupplierSearch, signal?: AbortSignal): Promise<{ rows: SupplierPart[]; total: number }> {
+export async function searchSupplierParts(s: SupplierSearch, signal?: AbortSignal): Promise<{ rows: SupplierPart[]; total: number; fuzzy: boolean }> {
   const call = db.rpc("parts_supplier_search", {
     p_query: s.query, p_kind: s.kind ?? "bike", p_supplier: s.supplierId ?? null, p_limit: s.limit ?? 25, p_offset: s.offset ?? 0,
     p_include_delisted: !!s.includeDelisted,
@@ -42,6 +42,8 @@ export async function searchSupplierParts(s: SupplierSearch, signal?: AbortSigna
   const data = must(await (signal ? call.abortSignal(signal) : call)) ?? [];
   return {
     total: Number(data[0]?.total_count ?? 0),
+    // nothing matched exactly: these are the closest names instead
+    fuzzy: !!data[0]?.fuzzy,
     rows: data.map((r: any) => ({ ...r, trade_price: Number(r.trade_price), srp: r.srp == null ? null : Number(r.srp) })),
   };
 }

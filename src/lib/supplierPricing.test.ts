@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { catalogueFirst, columnMapFits, customerPrice, guessColumns, isPriceOnlyFile, joinPriceFiles, priceListFields, priceOnlyMap, looksTruncated, nearest99p, parseCsv, priceProblem, readPriceList, supplierPricePatch, detailEntries, detailPictures, pictureUrl, plainText, stockLabel, withShownExtras } from "./supplierPricing";
+import { catalogueFirst, columnMapFits, customerPrice, guessColumns, isPriceOnlyFile, joinPriceFiles, priceListFields, priceOnlyMap, looksTruncated, nearest99p, parseCsv, priceProblem, readPriceList, supplierPricePatch, highlightParts, stockedFirst, detailEntries, detailPictures, pictureUrl, plainText, stockLabel, withShownExtras } from "./supplierPricing";
 
 const VAT = { trade_includes_vat: false, srp_includes_vat: true };
 const HEADERS = ["ProductCode", "Name", "CurrencyCode", "BarCode", "SRP", "BoxQuantity", "VATNotes", "QuantityBreak1", "Price1", "QuantityBreak2", "Price2", "QuantityBreak3", "Price3", "QuantityBreak4", "Price4"];
@@ -188,5 +188,21 @@ describe("every column of a supplier file is kept", () => {
     expect(stockLabel("IS")).toEqual({ text: "In stock at supplier", out: false });
     expect(stockLabel("OOS")).toEqual({ text: "Out of stock at supplier", out: true });
     expect(stockLabel("")).toBeNull();
+  });
+});
+
+describe("supplier part search results", () => {
+  it("marks every typed word in a result, whatever the capitals", () => {
+    expect(highlightParts("Shimano 105 Cassette", "cass shim")).toEqual([
+      { text: "Shim", hit: true }, { text: "ano 105 ", hit: false }, { text: "Cass", hit: true }, { text: "ette", hit: false },
+    ]);
+  });
+  it("leaves the text alone when nothing useful was typed", () => {
+    expect(highlightParts("KMC X11 Chain", "x")).toEqual([{ text: "KMC X11 Chain", hit: false }]);
+    expect(highlightParts("11-28 (road)", "(road")).toEqual([{ text: "11-28 ", hit: false }, { text: "(road", hit: true }, { text: ")", hit: false }]);
+  });
+  it("lists parts already held in stock first and keeps the search order otherwise", () => {
+    const rows = ["A", "B", "C", "D"].map((product_code) => ({ product_code }));
+    expect(stockedFirst(rows, (c) => c === "C" || c === "D").map((r) => r.product_code)).toEqual(["C", "D", "A", "B"]);
   });
 });

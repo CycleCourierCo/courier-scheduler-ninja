@@ -7436,6 +7436,7 @@ export type Database = {
           barcode: string | null
           brand: string | null
           category: string | null
+          code_key: string | null
           created_at: string
           delisted_at: string | null
           id: string
@@ -7456,6 +7457,7 @@ export type Database = {
           barcode?: string | null
           brand?: string | null
           category?: string | null
+          code_key?: never
           created_at?: string
           delisted_at?: string | null
           id?: string
@@ -7475,6 +7477,7 @@ export type Database = {
           barcode?: string | null
           brand?: string | null
           category?: string | null
+          code_key?: never
           created_at?: string
           delisted_at?: string | null
           id?: string
@@ -10780,6 +10783,42 @@ export type Database = {
         Args: { p_import: string; p_supplier: string }
         Returns: Json
       }
+      _parts_supplier_search_run: {
+        Args: {
+          p_brand: string
+          p_category: string
+          p_include_delisted: boolean
+          p_kind: string
+          p_limit: number
+          p_offset: number
+          p_query: string
+          p_sort: string
+          p_stock: string
+          p_supplier: string
+        }
+        Returns: {
+          barcode: string
+          brand: string
+          category: string
+          delisted_at: string
+          fuzzy: boolean
+          has_details: boolean
+          id: string
+          image_url: string
+          name: string
+          price_breaks: Json
+          product_code: string
+          srp: number
+          srp_includes_vat: boolean
+          stock: string
+          supplier_id: string
+          supplier_name: string
+          total_count: number
+          trade_includes_vat: boolean
+          trade_price: number
+          vat_exempt: boolean
+        }[]
+      }
       _postgis_deprecate: {
         Args: { newname: string; oldname: string; version: string }
         Returns: undefined
@@ -11792,6 +11831,7 @@ export type Database = {
           brand: string
           category: string
           delisted_at: string
+          fuzzy: boolean
           has_details: boolean
           id: string
           image_url: string

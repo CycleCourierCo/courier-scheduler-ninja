@@ -19,6 +19,7 @@ import { customerPrice, PRICE_PROBLEM_TEXT, priceProblem, stockLabel, tradeIncVa
 import { archiveSupplier, listImports, listSupplierFilters, listSuppliers, searchSupplierParts, suppliersKey, type PartsSupplier, type SupplierSort, type SupplierStockFilter } from "@/services/supplierPriceService";
 import { SupplierDialog, UploadPriceListDialog } from "@/components/parts/SupplierDialogs";
 import { PartPicture, SupplierPartDetailsDialog } from "@/components/parts/SupplierPartDetails";
+import { Highlight } from "@/components/parts/SupplierPartSearch";
 
 const KIND = "bike" as const;
 const PAGE_SIZES = [25, 50, 100] as const;
@@ -97,7 +98,9 @@ export default function SupplierPriceLists() {
     }, signal),
     enabled: suppliers.length > 0, placeholderData: keepPreviousData,
   });
-  const total = partsQ.data?.total ?? 0, pages = Math.max(1, Math.ceil(total / pageSize));
+  // nothing matched exactly: the closest names are shown instead, as one short list
+  const closest = !!partsQ.data?.fuzzy;
+  const total = closest ? partsQ.data!.rows.length : partsQ.data?.total ?? 0, pages = Math.max(1, Math.ceil(total / pageSize));
   const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const to = Math.min(total, page * pageSize);
   const historyQ = useQuery({ queryKey: ["supplier-imports", supplier?.id], queryFn: () => listImports(supplier!.id), enabled: !!supplier });
@@ -209,7 +212,7 @@ export default function SupplierPriceLists() {
                     <Button size="sm" variant={delisted ? "default" : "outline"} aria-pressed={delisted} onClick={() => setParam({ old: delisted ? null : "1", p: null })}>Include no longer listed</Button>
                     {hasFilters && <Button size="sm" variant="ghost" onClick={clearFilters}><X className="mr-1 h-3.5 w-3.5" />Clear filters</Button>}
                   </div>
-                  {partsQ.data && <p className="text-sm text-muted-foreground" role="status">{total === 0 ? "0 parts" : `Showing ${from.toLocaleString("en-GB")}–${to.toLocaleString("en-GB")} of ${total.toLocaleString("en-GB")} parts`}</p>}
+                  {partsQ.data && <p className="text-sm text-muted-foreground" role="status">{total === 0 ? "0 parts" : closest ? `No exact match for "${search}". These are the ${total} closest parts.` : `Showing ${from.toLocaleString("en-GB")}–${to.toLocaleString("en-GB")} of ${total.toLocaleString("en-GB")} parts`}</p>}
                 </div>
               </div>
 
@@ -237,7 +240,7 @@ export default function SupplierPriceLists() {
                                   <div className="flex items-start gap-3">
                                     <PartPicture url={p.image_url} alt="" className="h-12 w-12" />
                                     <div className="min-w-0">
-                                      <button type="button" className="block text-left font-medium break-words hover:underline focus-visible:underline focus-visible:outline-none" onClick={() => setViewing(p)}>{p.name}</button>
+                                      <button type="button" className="block text-left font-medium break-words hover:underline focus-visible:underline focus-visible:outline-none" onClick={() => setViewing(p)}><Highlight text={p.name} query={search} /></button>
                                       <span className="block text-xs text-muted-foreground">{[p.product_code, p.brand, p.category, p.barcode, p.vat_exempt && "No VAT", p.price_breaks?.length && `${p.price_breaks[0].qty}+ at ${gbp(p.price_breaks[0].price)}`, stock && !stock.out && stock.text].filter(Boolean).join(" · ")}</span>
                                       {p.delisted_at && <Badge variant="secondary" className="mt-1 mr-1">No longer listed</Badge>}
                                       {stock?.out && <Badge variant="outline" className="mt-1">{stock.text}</Badge>}
@@ -260,7 +263,7 @@ export default function SupplierPriceLists() {
                   </RefreshMask>
                 )}
 
-              {total > 0 && (
+              {total > 0 && !closest && (
                 <nav aria-label="Pagination" className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-2 text-sm text-muted-foreground">
                     <span>Rows per page</span>
