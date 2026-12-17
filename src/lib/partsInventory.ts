@@ -2,6 +2,8 @@
 // the database (parts_stock_* functions and the inspection_issues trigger); this file only
 // reads them, so the screen and the server can never disagree about what is left.
 
+import type { SupplierPart } from "./supplierPricing";
+
 export type PartKind = "bike" | "van";
 
 export interface PartItem {
@@ -22,6 +24,7 @@ export interface PartItem {
   is_bulk: boolean;
   capacity_litres: number | null;
   archived_at: string | null;
+  barcode?: string | null;
 }
 
 export interface PartMovement {
@@ -102,3 +105,40 @@ export function matchInvoiceLine<T extends Pick<PartItem, "id" | "name" | "part_
 export const formatQty = (v: number, bulk = false) =>
   bulk ? `${round2(v).toLocaleString("en-GB", { maximumFractionDigits: 1 })} L` : round2(v).toLocaleString("en-GB", { maximumFractionDigits: 2 });
 export const gbp = (v: number | null | undefined) => (v == null ? "—" : `£${Number(v).toFixed(2)}`);
+
+// ---------- scanning barcodes into stock ----------
+
+/** A barcode as it is compared: letters and digits only, leading zeros dropped (a 12-digit UPC and its 13-digit EAN form are the same packet). Mirrors barcode_key in the database. */
+export function barcodeKey(code: string | null | undefined): string | null {
+  const key = String(code ?? "").toUpperCase().replace(/[^0-9A-Z]+/g, "").replace(/^0+/, "");
+  return key || null;
+}
+
+export type ScanCandidate = { type: "stock"; item: PartItem } | { type: "supplier"; part: SupplierPart };
+const sameCode = (a: string | null | undefined, b: string | null | undefined) => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** The stock part a supplier product would top up: same part code, and no different barcode already on it. Mirrors parts_stock_receive. */
+export function stockMatchFor<T extends Pick<PartItem, "part_number" | "barcode" | "is_bulk" | "archived_at">>(part: Pick<SupplierPart, "product_code" | "barcode">, items: T[], scanned?: string | null): T | null {
+  const key = barcodeKey(scanned ?? part.barcode);
+  return items.find((i) => !i.archived_at && !i.is_bulk && sameCode(i.part_number, part.product_code) && (!barcodeKey(i.barcode) || !key || barcodeKey(i.barcode) === key)) ?? null;
+}
+
+/** What a scan offers: parts already in this stock room first, then supplier products that are not one of those parts. Several = the person picks; never a guess. */
+export function scanCandidates(stock: PartItem[], supplier: SupplierPart[]): ScanCandidate[] {
+  return [
+    ...stock.map((item) => ({ type: "stock" as const, item })),
+    ...supplier.filter((p) => !stock.some((i) => sameCode(i.part_number, p.product_code))).map((part) => ({ type: "supplier" as const, part })),
+  ];
+}
+
+export type ScanMode = "receive" | "count";
+export const STOCK_COUNT_REASON = "Stock count by scan";
+
+/** Receive adds to what is there; a stock count replaces it, but never below what is held for bikes awaiting repair. */
+export function scanOutcome(mode: ScanMode, current: Pick<PartItem, "quantity" | "reserved_qty"> | null, entered: number): { after: number; error: string | null } {
+  const now = n(current?.quantity), held = n(current?.reserved_qty);
+  if (!Number.isFinite(entered) || entered < 0) return { after: now, error: "Enter a number" };
+  if (mode === "receive") return entered > 0 ? { after: round2(now + entered), error: null } : { after: now, error: "Enter how many arrived" };
+  if (entered < held) return { after: now, error: `${formatQty(held)} are held for bikes awaiting repair, so the count cannot go below that` };
+  return { after: round2(entered), error: null };
+}

@@ -1,6 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { FunctionsHttpError } from "@supabase/supabase-js";
 import type { PartItem, PartKind, PartMovement } from "@/lib/partsInventory";
+import type { SupplierPart } from "@/lib/supplierPricing";
 
 const db = supabase as any;
 const must = (r: { data: any; error: any }): any => { if (r.error) throw new Error(r.error.message); return r.data; };
@@ -32,10 +33,23 @@ export interface ReceiveLine {
   item_id?: string | null; name?: string; part_number?: string | null; brand?: string | null; category?: string | null; supplier?: string | null; location?: string | null;
   qty: number; unit_cost?: number | null; sell_price?: number | null; low_stock_level?: number | null;
   is_bulk?: boolean; capacity_litres?: number | null; new_barrel?: boolean;
+  /** Scanned packet barcode: remembered on the part the first time. */
+  barcode?: string | null;
+  /** A product from a supplier price list: the server fills in its details and prices, or tops up the part already in stock. */
+  supplier_price_id?: string | null;
 }
 export interface InvoiceMeta { file_path?: string | null; supplier?: string | null; invoice_ref?: string | null; invoice_date?: string | null; total?: number | null }
-export async function receiveParts(kind: PartKind, lines: ReceiveLine[], invoice?: InvoiceMeta | null) {
+export async function receiveParts(kind: PartKind, lines: ReceiveLine[], invoice?: InvoiceMeta | null): Promise<{ lines: number; invoice_id: string | null; item_ids: string[] }> {
   return must(await db.rpc("parts_stock_receive", { p_kind: kind, p_lines: lines, p_invoice: invoice ?? null }));
+}
+/** Everything carrying this barcode in one stock room: parts already in stock, and supplier products. */
+export async function lookupBarcode(kind: PartKind, code: string, signal?: AbortSignal): Promise<{ stock: PartItem[]; supplier: SupplierPart[] }> {
+  const call = db.rpc("parts_barcode_lookup", { p_kind: kind, p_code: code });
+  const data = must(await (signal ? call.abortSignal(signal) : call)) ?? {};
+  return {
+    stock: (data.stock ?? []).map(num),
+    supplier: (data.supplier ?? []).map((r: any) => ({ ...r, trade_price: Number(r.trade_price), srp: r.srp == null ? null : Number(r.srp) })),
+  };
 }
 export async function adjustPart(itemId: string, newQty: number, reason: string) {
   return must(await db.rpc("parts_stock_adjust", { p_item: itemId, p_new_qty: newQty, p_reason: reason }));

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams, Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bell, ChevronLeft, FileUp, History, PackagePlus, Pencil, Plus, Scale, Trash2 } from "lucide-react";
+import { Bell, ChevronLeft, FileUp, History, PackagePlus, Pencil, Plus, Scale, ScanBarcode, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import Layout from "@/components/Layout";
 import { Button } from "@/components/ui/button";
@@ -19,6 +19,7 @@ import { BarrelGauge, BARREL_TONE_TEXT } from "./BarrelGauge";
 import { barrelLevel } from "@/lib/partsInventory";
 import { AdjustDialog, AlertsDialog, HistoryDialog, InvoiceDialog, PartDialog, ReceiveDialog } from "./PartsDialogs";
 import { LOW_STOCK_COUNT_KEY } from "./LowStockBadge";
+import { ScanStockSheet } from "./ScanStockSheet";
 
 const TONE_CLASS = { ok: "text-status-done", low: "text-status-waiting", critical: "text-status-failed" } as const;
 
@@ -64,7 +65,7 @@ export default function PartsInventoryPage({ kind }: { kind: PartKind }) {
   const items = q.data ?? [];
   const refresh = () => { qc.invalidateQueries({ queryKey: partsKey(kind) }); qc.invalidateQueries({ queryKey: ["parts-movements"] }); qc.invalidateQueries({ queryKey: LOW_STOCK_COUNT_KEY }); };
 
-  const [dialog, setDialog] = useState<{ type: "part" | "receive" | "adjust" | "history" | "alerts" | "invoice" | "remove"; item: PartItem | null } | null>(null);
+  const [dialog, setDialog] = useState<{ type: "part" | "receive" | "adjust" | "history" | "alerts" | "invoice" | "remove" | "scan"; item: PartItem | null } | null>(null);
   const [removing, setRemoving] = useState(false);
   const close = () => setDialog(null);
   const openFor = (type: NonNullable<typeof dialog>["type"], item: PartItem | null = null) => setDialog({ type, item });
@@ -107,7 +108,8 @@ export default function PartsInventoryPage({ kind }: { kind: PartKind }) {
           </div>
           {canManage && (
             <div className="flex flex-wrap gap-2">
-              <Button onClick={() => openFor("part")}><Plus className="mr-1 h-4 w-4" />Add part</Button>
+              <Button onClick={() => openFor("scan")}><ScanBarcode className="mr-1 h-4 w-4" />Scan stock</Button>
+              <Button variant="outline" onClick={() => openFor("part")}><Plus className="mr-1 h-4 w-4" />Add part</Button>
               <Button variant="outline" onClick={() => openFor("invoice")}><FileUp className="mr-1 h-4 w-4" />Add from invoice</Button>
               <Button variant="outline" onClick={() => openFor("alerts")}><Bell className="mr-1 h-4 w-4" />Alerts</Button>
               {kind === "bike" && <Button variant="outline" asChild><Link to="/parts-suppliers">Supplier price lists</Link></Button>}
@@ -140,7 +142,7 @@ export default function PartsInventoryPage({ kind }: { kind: PartKind }) {
                   </TableRow></TableHeader>
                   <TableBody>
                     {rows.length === 0 ? (
-                      <TableEmptyRow colSpan={cols}>{items.length === 0 ? (canManage ? "No parts in stock yet. Add a part or upload a supplier invoice to start." : "No parts in stock yet.")
+                      <TableEmptyRow colSpan={cols}>{items.length === 0 ? (canManage ? "No parts in stock yet. Scan a packet, add a part or upload a supplier invoice to start." : "No parts in stock yet.")
                         : lowOnly ? "Nothing is running low." : search ? `No parts match "${search}".` : "Only barrels are in stock — they are shown above."}</TableEmptyRow>
                     ) : rows.map((i) => {
                       const free = availableQty(i), low = isLowStock(i);
@@ -184,6 +186,7 @@ export default function PartsInventoryPage({ kind }: { kind: PartKind }) {
       <HistoryDialog item={dialog?.type === "history" ? dialog.item : null} open={dialog?.type === "history"} onOpenChange={(o) => !o && close()} />
       <AlertsDialog kind={kind} open={dialog?.type === "alerts"} onOpenChange={(o) => !o && close()} />
       <InvoiceDialog kind={kind} items={items} open={dialog?.type === "invoice"} onOpenChange={(o) => !o && close()} onSaved={refresh} />
+      {canManage && <ScanStockSheet kind={kind} items={items} open={dialog?.type === "scan"} onOpenChange={(o) => !o && close()} onSaved={refresh} />}
       <AlertDialog open={dialog?.type === "remove"} onOpenChange={(o) => !o && close()}>
         <AlertDialogContent>
           <AlertDialogHeader><AlertDialogTitle>Remove {dialog?.item?.name} from the stock list?</AlertDialogTitle>

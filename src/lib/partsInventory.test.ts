@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { availableQty, barrelLevel, barrelUsage, canManageParts, isLowStock, matchInvoiceLine, stockPartPrice, vanPartsCost } from "./partsInventory";
+import { availableQty, barrelLevel, barrelUsage, barcodeKey, canManageParts, isLowStock, matchInvoiceLine, scanCandidates, scanOutcome, stockMatchFor, stockPartPrice, vanPartsCost } from "./partsInventory";
 
 const item = (o: Record<string, unknown> = {}) => ({ quantity: 5, reserved_qty: 0, low_stock_level: null, archived_at: null, capacity_litres: null, ...o }) as any;
 
@@ -61,5 +61,44 @@ describe("parts stock rules", () => {
     expect(canManageParts(["cs_agent"], "bike")).toBe(false);
     expect(canManageParts(["mechanic"], "van")).toBe(false);
     expect(canManageParts(["fleet_manager"], "van")).toBe(true);
+  });
+
+  it("receiving adds to what is in stock", () => {
+    expect(scanOutcome("receive", { quantity: 12, reserved_qty: 0 }, 5)).toEqual({ after: 17, error: null });
+    expect(scanOutcome("receive", null, 3)).toEqual({ after: 3, error: null });
+    expect(scanOutcome("receive", { quantity: 12, reserved_qty: 0 }, 0).error).toBeTruthy();
+  });
+
+  it("a stock count replaces the total, but never goes below what is held for bikes awaiting repair", () => {
+    expect(scanOutcome("count", { quantity: 12, reserved_qty: 2 }, 9)).toEqual({ after: 9, error: null });
+    expect(scanOutcome("count", { quantity: 12, reserved_qty: 0 }, 0)).toEqual({ after: 0, error: null });
+    const below = scanOutcome("count", { quantity: 12, reserved_qty: 2 }, 1);
+    expect(below.after).toBe(12);
+    expect(below.error).toContain("held for bikes");
+  });
+
+  it("a barcode with or without leading zeros is the same packet", () => {
+    expect(barcodeKey("0710845652875")).toBe("710845652875");
+    expect(barcodeKey("710845652875")).toBe("710845652875");
+    expect(barcodeKey(" 4026495-970945 ")).toBe("4026495970945");
+    expect(barcodeKey("000")).toBeNull();
+  });
+
+  it("a barcode on several products asks the person to pick: stock parts first, and a supplier product already in stock is not offered twice", () => {
+    const stock = [{ id: "s1", part_number: "CS-105", name: "Cassette" }] as any;
+    const supplier = [{ id: "p1", product_code: "cs-105" }, { id: "p2", product_code: "CS-105-RED" }, { id: "p3", product_code: "OTHER" }] as any;
+    const found = scanCandidates(stock, supplier);
+    expect(found.map((c) => (c.type === "stock" ? c.item.id : c.part.id))).toEqual(["s1", "p2", "p3"]);
+    expect(scanCandidates([], [supplier[0]])).toHaveLength(1);
+  });
+
+  it("a supplier product tops up the stock part with the same part code, unless that part carries a different barcode", () => {
+    const items = [
+      { id: "a", part_number: "CS-105", barcode: null, is_bulk: false, archived_at: null },
+      { id: "b", part_number: "CH-11", barcode: "5014977456048", is_bulk: false, archived_at: null },
+    ] as any;
+    expect(stockMatchFor({ product_code: "cs-105", barcode: "4026495970945" }, items)?.id).toBe("a");
+    expect(stockMatchFor({ product_code: "CH-11", barcode: "05014977456048" }, items)?.id).toBe("b");
+    expect(stockMatchFor({ product_code: "CH-11", barcode: "4019238063004" }, items)).toBeNull();
   });
 });

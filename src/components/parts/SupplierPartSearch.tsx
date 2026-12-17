@@ -86,7 +86,7 @@ export function SupplierPartSearch({ idPrefix, issueId, value, onChange, neutral
         <div className="space-y-1">
           <Label htmlFor={`${idPrefix}-sup`} className="text-xs">{neutral ? "Find the part" : "Order from supplier (not in stock)"}</Label>
           <div className="relative">
-            <Input id={`${idPrefix}-sup`} className="text-sm" type="search" autoComplete="off" placeholder="Search name, code, brand, description…"
+            <Input id={`${idPrefix}-sup`} className="text-sm" type="search" autoComplete="off" placeholder="Search name, code, barcode, brand…"
               value={text} onChange={(e) => setText(e.target.value)} aria-describedby={`${idPrefix}-sup-status`} />
             {results.isFetching && <Loader2 className="absolute right-8 top-2.5 h-4 w-4 animate-spin text-muted-foreground" aria-hidden />}
           </div>

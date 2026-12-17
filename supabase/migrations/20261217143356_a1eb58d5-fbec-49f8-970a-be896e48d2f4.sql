@@ -1,0 +1,1 @@
+ALTER FUNCTION public.parts_barcode_lookup(text, text) SECURITY INVOKER;
