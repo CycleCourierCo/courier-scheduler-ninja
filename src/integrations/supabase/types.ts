@@ -7108,6 +7108,8 @@ export type Database = {
       parts_inventory_items: {
         Row: {
           archived_at: string | null
+          barcode: string | null
+          barcode_key: string | null
           brand: string | null
           capacity_litres: number | null
           category: string | null
@@ -7132,6 +7134,8 @@ export type Database = {
         ComputedFields: never
         Insert: {
           archived_at?: string | null
+          barcode?: string | null
+          barcode_key?: never
           brand?: string | null
           capacity_litres?: number | null
           category?: string | null
@@ -7155,6 +7159,8 @@ export type Database = {
         }
         Update: {
           archived_at?: string | null
+          barcode?: string | null
+          barcode_key?: never
           brand?: string | null
           capacity_litres?: number | null
           category?: string | null
@@ -7434,6 +7440,7 @@ export type Database = {
       parts_supplier_prices: {
         Row: {
           barcode: string | null
+          barcode_key: string | null
           brand: string | null
           category: string | null
           code_key: string | null
@@ -7455,6 +7462,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           barcode?: string | null
+          barcode_key?: never
           brand?: string | null
           category?: string | null
           code_key?: never
@@ -7475,6 +7483,7 @@ export type Database = {
         }
         Update: {
           barcode?: string | null
+          barcode_key?: never
           brand?: string | null
           category?: string | null
           code_key?: never
@@ -10722,6 +10731,8 @@ export type Database = {
         }
         Returns: {
           archived_at: string | null
+          barcode: string | null
+          barcode_key: string | null
           brand: string | null
           capacity_litres: number | null
           category: string | null
@@ -10751,6 +10762,16 @@ export type Database = {
         }
       }
       _parts_search_words: { Args: { p_text: string }; Returns: string }
+      _parts_supplier_customer_price: {
+        Args: {
+          p_exempt: boolean
+          p_srp: number
+          p_srp_inc: boolean
+          p_trade: number
+          p_trade_inc: boolean
+        }
+        Returns: number
+      }
       _parts_supplier_import_check: {
         Args: { p_import: string }
         Returns: {
@@ -11754,6 +11775,10 @@ export type Database = {
         Returns: number
       }
       parts_analytics_data: { Args: { p_kind?: string }; Returns: Json }
+      parts_barcode_lookup: {
+        Args: { p_code: string; p_kind: string }
+        Returns: Json
+      }
       parts_can_manage: {
         Args: { _kind: string; _uid: string }
         Returns: boolean
