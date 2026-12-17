@@ -100,14 +100,20 @@ export function ScanStockSheet({ kind, items, open, onOpenChange, onSaved }: { k
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState<{ key: number; name: string; text: string }[]>([]);
   const busy = useRef(false);
+  // the camera is usually still pointing at the packet just dealt with: don't read it straight back in
+  const recent = useRef<{ key: string | null; until: number }>({ key: null, until: 0 });
   const finePointer = typeof window !== "undefined" && window.matchMedia?.("(pointer: fine)").matches;
 
   useEffect(() => { if (open) { setStep({ at: "scan" }); setTyped(""); setLooking(null); setFailed(null); setQty(""); setDone([]); setCameraOff(false); busy.current = false; } }, [open]);
-  const back = () => { setStep({ at: "scan" }); setQty(""); setTyped(""); setFailed(null); };
+  const back = () => {
+    if (step.at !== "scan") recent.current = { key: barcodeKey(step.code), until: Date.now() + 4000 };
+    setStep({ at: "scan" }); setQty(""); setTyped(""); setFailed(null);
+  };
 
-  const lookUp = async (raw: string) => {
+  const lookUp = async (raw: string, fromCamera = false) => {
     const code = raw.trim();
     if (busy.current || !code) return;
+    if (fromCamera && recent.current.key === barcodeKey(code) && Date.now() < recent.current.until) return;
     if ((barcodeKey(code)?.length ?? 0) < 4 || code.length > 60) { toast.error("That doesn't look like a barcode. Try again or type the number."); return; }
     busy.current = true; setLooking(code); setFailed(null);
     try {
@@ -172,7 +178,7 @@ export function ScanStockSheet({ kind, items, open, onOpenChange, onSaved }: { k
               </div>
             ) : cameraOff ? (
               <p className="rounded-md bg-muted p-4 text-sm text-muted-foreground">The camera isn't available here. Type the barcode number, or use a handheld scanner.</p>
-            ) : open && <BarcodeScanView onCode={lookUp} onFail={() => setCameraOff(true)} />}
+            ) : open && <BarcodeScanView onCode={(c) => lookUp(c, true)} onFail={() => setCameraOff(true)} />}
             <form className="space-y-1" onSubmit={(e) => { e.preventDefault(); lookUp(typed); }}>
               <Label htmlFor="scan-code">Barcode number</Label>
               <div className="flex gap-2">

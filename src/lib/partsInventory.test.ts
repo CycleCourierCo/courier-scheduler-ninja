@@ -93,10 +93,10 @@ describe("parts stock rules", () => {
   });
 
   it("a supplier product tops up the stock part with the same part code, unless that part carries a different barcode", () => {
-    const items = [
+    const items: any[] = [
       { id: "a", part_number: "CS-105", barcode: null, is_bulk: false, archived_at: null },
       { id: "b", part_number: "CH-11", barcode: "5014977456048", is_bulk: false, archived_at: null },
-    ] as any;
+    ];
     expect(stockMatchFor({ product_code: "cs-105", barcode: "4026495970945" }, items)?.id).toBe("a");
     expect(stockMatchFor({ product_code: "CH-11", barcode: "05014977456048" }, items)?.id).toBe("b");
     expect(stockMatchFor({ product_code: "CH-11", barcode: "4019238063004" }, items)).toBeNull();
