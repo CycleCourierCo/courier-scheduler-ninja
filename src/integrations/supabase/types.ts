@@ -4585,6 +4585,54 @@ export type Database = {
           },
         ]
       }
+      inspection_invoice_batches: {
+        Row: {
+          created_at: string
+          id: string
+          inspection_id: string
+          invoice_id: string | null
+          invoice_number: string | null
+          issue_ids: string[]
+          payer: string
+          snapshot: NonNullable<Json>
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          inspection_id: string
+          invoice_id?: string | null
+          invoice_number?: string | null
+          issue_ids: string[]
+          payer: string
+          snapshot: NonNullable<Json>
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          inspection_id?: string
+          invoice_id?: string | null
+          invoice_number?: string | null
+          issue_ids?: string[]
+          payer?: string
+          snapshot?: NonNullable<Json>
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "inspection_invoice_batches_inspection_id_fkey"
+            columns: ["inspection_id"]
+            isOneToOne: false
+            referencedRelation: "bicycle_inspections"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       inspection_issue_photos: {
         Row: {
           created_at: string
@@ -11563,6 +11611,23 @@ export type Database = {
           _user_id: string
         }
         Returns: boolean
+      }
+      inspection_invoice_begin: {
+        Args: {
+          p_inspection_id: string
+          p_issue_ids: string[]
+          p_payer: string
+        }
+        Returns: Json
+      }
+      inspection_invoice_finish: {
+        Args: {
+          p_batch_id: string
+          p_invoice: Json
+          p_url: string
+          p_user_id: string
+        }
+        Returns: undefined
       }
       inspection_mechanics: {
         Args: Record<PropertyKey, never>
