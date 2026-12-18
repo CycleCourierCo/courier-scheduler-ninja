@@ -117,7 +117,9 @@ export interface InspectionIssue {
   resolved_at: string | null;
   resolved_by_id: string | null;
   resolved_by_name: string | null;
-  // Receiver invoice tracking
+  // Per-repair invoice tracking, including supplementary invoices.
+  billing_party?: "customer" | "receiver" | null;
+  invoice_public_url?: string | null;
   invoice_number: string | null;
   invoice_id: string | null;
   invoice_url: string | null;
