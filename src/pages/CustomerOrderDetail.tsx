@@ -4,7 +4,7 @@ import React, { useEffect, useState } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import { ArrowLeft, Calendar, Truck, Package, User, Phone, Mail, MapPin, Printer, Wrench, RotateCcw, FileText } from "lucide-react";
 import { toPublicFileUrl } from "@/lib/publicFileUrl";
-import { getGroupedBikes, getBikeTitle } from "@/utils/bikeSummary";
+import { getIndividualBikes, formatDeclaredBikeValue, getBikeTitle } from "@/utils/bikeSummary";
 import { format, isValid, parseISO } from "date-fns";
 import { getOrderById, createOrder } from "@/services/orderService";
 import { Order, CreateOrderFormData } from "@/types/order";
@@ -342,13 +342,13 @@ const CustomerOrderDetail = () => {
                     <h3 className="font-semibold">Item Details</h3>
                   </div>
                   <div className="bg-muted p-3 rounded-md">
-                    <p><span className="font-medium">Total Quantity:</span> {order.bikeQuantity || 1}</p>
+                    <p><span className="font-medium">Total Quantity:</span> {getIndividualBikes(order).length}</p>
                     
                     <div className="mt-2 space-y-1">
-                      {getGroupedBikes(order).map((group, idx) => (
+                      {getIndividualBikes(order).map((bike, idx) => (
                         <div key={idx} className="text-sm">
-                          <span className="font-medium">{group.quantity}×</span> {group.label}
-                          {group.value && <> — £{group.value}</>}
+                          <span className="font-medium">Bike {idx + 1}:</span> {bike.label}
+                          <p className="text-muted-foreground">Declared value: <span className="font-medium text-foreground tabular-nums">{formatDeclaredBikeValue(bike.value)}</span></p>
                         </div>
                       ))}
                     </div>

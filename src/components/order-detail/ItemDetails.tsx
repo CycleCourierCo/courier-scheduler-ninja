@@ -22,7 +22,7 @@ import { Switch } from "@/components/ui/switch";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import PayOnDeliveryEditor from "./PayOnDeliveryEditor";
-import { getGroupedBikes } from "@/utils/bikeSummary";
+import { getIndividualBikes, formatDeclaredBikeValue } from "@/utils/bikeSummary";
 import { hasAnyRole } from "@/lib/roles";
 import { MAX_STAFF_BIKES, bikeValueError, bikesForEdit, duplicateBike, bikesToSave, parseBikeQuantity, resizeBikes } from "@/lib/bikeEdit";
 
@@ -118,8 +118,8 @@ const ItemDetails: React.FC<ItemDetailsProps> = ({ order, onRefresh }) => {
   };
 
 
-  const quantity = order.bikeQuantity || 1;
-  const groupedBikes = getGroupedBikes(order);
+  const bikes = getIndividualBikes(order);
+  const quantity = bikes.length;
 
 
   return (
@@ -142,10 +142,10 @@ const ItemDetails: React.FC<ItemDetailsProps> = ({ order, onRefresh }) => {
         <p><span className="font-medium">Total Quantity:</span> {quantity}</p>
         
         <div className="mt-2 space-y-1">
-          {groupedBikes.map((group, idx) => (
+          {bikes.map((bike, idx) => (
             <div key={idx} className="text-sm">
-              <span className="font-medium">{group.quantity}×</span> {group.label}
-              {group.value && <> — £{group.value}</>}
+              <span className="font-medium">Bike {idx + 1}:</span> {bike.label}
+              <p className="text-muted-foreground">Declared value: <span className="font-medium text-foreground tabular-nums">{formatDeclaredBikeValue(bike.value)}</span></p>
             </div>
           ))}
         </div>

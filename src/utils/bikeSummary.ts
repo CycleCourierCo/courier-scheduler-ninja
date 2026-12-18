@@ -9,6 +9,32 @@ export interface GroupedBike {
   quantity: number;
 }
 
+/** Order details always show one row per bike, preserving snapshot order and value. */
+export function getIndividualBikes(order: Order): GroupedBike[] {
+  if (order.bikes?.length) {
+    return order.bikes.map((bike) => {
+      const brand = (bike.brand || "").trim();
+      const model = (bike.model || "").trim();
+      const type = (bike.type || "").trim();
+      const parts = [brand, model].filter(Boolean).join(" ");
+      const value = bike.value == null ? "" : String(bike.value).trim();
+      return { brand, model, type, label: type ? `${parts || "Bike"} — ${type}` : parts || "Bike", value: value || undefined, quantity: 1 };
+    });
+  }
+  const [legacy] = getGroupedBikes(order);
+  return Array.from({ length: legacy.quantity }, () => ({
+    ...legacy,
+    quantity: 1,
+    // A legacy multi-bike value cannot safely be attributed to any individual bike.
+    value: legacy.quantity === 1 && order.bikeValue != null ? String(order.bikeValue) : undefined,
+  }));
+}
+
+export function formatDeclaredBikeValue(value?: string): string {
+  if (value == null || value.trim() === "" || !Number.isFinite(Number(value))) return "Not provided";
+  return new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP", minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(Number(value));
+}
+
 /**
  * Groups bikes by unique combination of brand + model + type (which includes size).
  * Falls back to legacy single-bike fields for older orders without a bikes array.
