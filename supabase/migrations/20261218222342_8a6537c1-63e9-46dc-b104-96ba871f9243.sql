@@ -1,0 +1,1 @@
+REVOKE ALL ON TABLE public.inspection_invoice_batches FROM PUBLIC,anon,authenticated; GRANT ALL ON TABLE public.inspection_invoice_batches TO service_role;
