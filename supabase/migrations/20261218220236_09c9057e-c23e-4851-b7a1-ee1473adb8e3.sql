@@ -1,0 +1,1 @@
+CREATE POLICY inspection_invoice_batches_no_browser_access ON public.inspection_invoice_batches FOR ALL TO authenticated USING (false) WITH CHECK (false);

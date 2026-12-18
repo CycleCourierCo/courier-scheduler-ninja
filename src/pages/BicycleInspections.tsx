@@ -136,7 +136,7 @@ import InvoicePage from "@/components/inspections/record/InvoicePage";
 import InvoiceList from "@/components/inspections/record/InvoiceList";
 import CustomerInspections from "@/components/inspections/customer/CustomerInspections";
 import CustomerBike from "@/components/inspections/customer/CustomerBike";
-import { readyToInvoice, settledReason } from "@/lib/inspectionInvoice";
+import { readyToInvoice, settledReason, billableIssues, canCreateInvoice as canBillBike, customerInvoiceHistory, hasPriorInvoice } from "@/lib/inspectionInvoice";
 import { CUSTOMER_STEPS, type CustomerStep } from "@/lib/customerInspections";
 import { CardListSkeleton } from "@/components/ui/table-states";
 
@@ -1128,6 +1128,16 @@ const BicycleInspections = () => {
 
 
   // Create inspection invoice mutation
+  const createReceiverInvoiceMutation = useMutation({
+    mutationFn: (issueId: string) => createReceiverInspectionInvoice(issueId),
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["bicycle-inspections"] });
+      queryClient.invalidateQueries({ queryKey: ["invoice-payment-statuses"] });
+      toast.success(`Receiver invoice ${data.invoiceNumber} created`);
+    },
+    onError: (error: Error) => toast.error(error.message),
+  });
+
   const createInvoiceMutation = useMutation({
     mutationFn: async (vars: {
       inspectionId: string;
@@ -1169,6 +1179,7 @@ const BicycleInspections = () => {
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ["bicycle-inspections"] });
       setBillingDialogState({ open: false, inspectionId: null, suggestions: [], triedEmails: [], parties: undefined });
+      queryClient.invalidateQueries({ queryKey: ["invoice-payment-statuses"] });
       toast.success(`Invoice ${data.invoiceNumber} created successfully`);
     },
     onError: (error: any, vars) => {
@@ -1548,7 +1559,7 @@ const BicycleInspections = () => {
       if (filters.bikeType !== "all" && o.inspection?.bike_type !== filters.bikeType) return false;
 
       if (filters.billing !== "all") {
-        const invoiced = !!o.inspection?.invoice_number;
+        const invoiced = customerInvoiceHistory(o).length > 0;
         const skipped = !!o.inspection?.invoice_skipped_at;
         if (filters.billing === "invoiced" && !invoiced) return false;
         if (filters.billing === "skipped" && !skipped) return false;
@@ -1632,7 +1643,7 @@ const BicycleInspections = () => {
         if (offerable) repairsDeclined.push(i);
       }
 
-      if (terminal && !settled) inspectedAndServiced.push(i);
+      if ((terminal || readyToInvoice(i)) && !settled) inspectedAndServiced.push(i);
     }
 
     return {
@@ -1690,14 +1701,12 @@ const BicycleInspections = () => {
     const invoiceSkipped = !!inspection?.invoice_skipped_at;
     // Receiver-billed repairs are invoiced to the receiver, so exclude them
     // from the booking customer's inspection invoice totals.
-    const customerApprovedIssues = approvedIssues.filter(
-      (i: any) => i.billing_party !== "receiver"
-    );
+    const customerApprovedIssues = billableIssues(orderIssues);
     const receiverBilledTotal = approvedIssues
       .filter((i: any) => i.billing_party === "receiver")
       .reduce((sum: number, i: InspectionIssue) => sum + (Number(i.estimated_cost) || 0), 0);
     const totalForInvoice = customerApprovedIssues.reduce((sum: number, i: InspectionIssue) => sum + (Number(i.estimated_cost) || 0), 0);
-    const canCreateInvoice = isAdmin && (inspection?.status === "repaired" || inspection?.status === "ship_as_is" || inspection?.status === "inspected") && customerApprovedIssues.length > 0 && !hasInvoice && !invoiceSkipped && totalForInvoice > 0;
+    const canCreateInvoice = isAdmin && canBillBike(order);
     const isAwaitingPricing = inspection?.status === "awaiting_pricing";
     const isAwaitingParts = inspection?.status === "awaiting_parts";
     const isAwaitingRepair = inspection?.status === "awaiting_repair" || inspection?.status === "in_repair" || inspection?.status === "cleaning";
@@ -2873,6 +2882,9 @@ const BicycleInspections = () => {
                     );
                   })()}
 
+                  {issue.billing_party !== "receiver" && issue.invoice_number && (
+                    <div className="mt-3"><Badge variant="secondary">Invoice #{issue.invoice_number}</Badge></div>
+                  )}
                   {/* Receiver-funded repairs */}
                   {(issue as any).billing_party === "receiver" && (
                     <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -3470,7 +3482,7 @@ const BicycleInspections = () => {
                 ) : (
                   <FileText className="h-4 w-4 mr-1" />
                 )}
-                Create Invoice
+                {hasPriorInvoice(order) ? "Create supplementary invoice" : "Create Invoice"}
               </Button>
               <Button
                 size="sm"
@@ -3660,7 +3672,7 @@ const BicycleInspections = () => {
         onViewOrder={bike.workshop_only ? undefined : () => window.open(`/orders/${bike.id}`, "_blank", "noopener")}
         onReport={inspection?.id && inspection.status !== "pending" ? () => reportMutation.mutate(inspection.id) : undefined}
         reportBusy={reportMutation.isPending}
-        onInvoice={["inspected-serviced", "ready-to-invoice", "invoiced"].includes(status) ? () => navigate(invoicePath(bike)) : undefined}
+        onInvoice={hasPriorInvoice(bike) || ["inspected-serviced", "ready-to-invoice", "invoiced"].includes(status) ? () => navigate(invoicePath(bike)) : undefined}
         inspectaBike={{
           linked: !!inspection?.external_inspection_id,
           reportUrl: inspection?.external_report_url ? toPublicFileUrl(inspection.external_report_url) : null,
@@ -3704,8 +3716,8 @@ const BicycleInspections = () => {
   };
 
   const allBuckets = useMemo(() => bucketInspections(inspections as any[]), [inspections]);
-  const readyList = useMemo(() => allBuckets.inspectedAndServiced.filter(readyToInvoice), [allBuckets]);
-  const invoicedOnly = useMemo(() => allBuckets.invoicedList.filter((i) => !!i.inspection?.invoice_number), [allBuckets]);
+  const readyList = useMemo(() => (inspections as any[]).filter(readyToInvoice), [inspections]);
+  const invoicedOnly = useMemo(() => (inspections as any[]).filter(i => customerInvoiceHistory(i).length > 0), [inspections]);
   const renderInvoice = () => {
     if (isLoading) return <CardListSkeleton rows={3} label="Loading invoice" />;
     if (!recordBike) return renderRecord();
@@ -3716,6 +3728,8 @@ const BicycleInspections = () => {
         isAdmin={isAdmin}
         onCreate={() => createInvoiceMutation.mutate({ inspectionId: recordBike.inspection.id })}
         creating={createInvoiceMutation.isPending}
+        onCreateReceiver={(issueId) => createReceiverInvoiceMutation.mutate(issueId)}
+        creatingReceiver={createReceiverInvoiceMutation.isPending}
         onSkip={() => setSkipInvoiceDialog({ open: true, inspectionId: recordBike.inspection.id, reason: "" })}
         onClearSkip={() => clearSkipMutation.mutate(recordBike.inspection.id)}
         clearing={clearSkipMutation.isPending}

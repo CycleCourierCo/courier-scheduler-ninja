@@ -1,3 +1,4 @@
+import { customerInvoiceHistory } from "@/lib/inspectionInvoice";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft, Check, ExternalLink, FileText, Loader2, RotateCcw, X } from "lucide-react";
@@ -69,11 +70,11 @@ export default function CustomerBike(p: CustomerBikeProps) {
                 <a href={p.reportUrl} target="_blank" rel="noopener noreferrer"><FileText className="mr-2 h-4 w-4" />Inspection report</a>
               </Button>
             )}
-            {inspection?.invoice_public_url && (
-              <Button asChild variant="outline" className="min-h-11">
-                <a href={inspection.invoice_public_url} target="_blank" rel="noopener noreferrer"><ExternalLink className="mr-2 h-4 w-4" />Invoice{inspection.invoice_number ? ` #${inspection.invoice_number}` : ""}</a>
+            {customerInvoiceHistory(bike).filter(i => i.publicUrl).map(i => (
+              <Button key={i.id} asChild variant="outline" className="min-h-11">
+                <a href={i.publicUrl} target="_blank" rel="noopener noreferrer"><ExternalLink className="mr-2 h-4 w-4" />Invoice #{i.number}</a>
               </Button>
-            )}
+            ))}
           </div>
         </div>
         <ol className="grid grid-cols-5 gap-1.5" aria-label="Progress">

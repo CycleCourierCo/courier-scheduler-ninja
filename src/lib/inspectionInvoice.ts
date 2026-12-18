@@ -3,11 +3,8 @@
 // create-inspection-invoice function; billableIssues mirrors its filter so the page
 // shows exactly what will be billed.
 
-type Issue = {
-  id?: string; status?: string | null; billing_party?: string | null; issue_description?: string | null;
-  estimated_cost?: number | string | null; parts_cost?: number | string | null; labour_cost?: number | string | null;
-  invoice_number?: string | null; invoice_url?: string | null; invoice_public_url?: string | null;
-};
+import { unbilledRepairs, type BillingIssue as Issue } from "../../supabase/functions/_shared/inspectionBilling";
+export { unbilledRepairs };
 type Bike = { inspection?: any; issues?: Issue[] | null; repairs_declined_at?: string | null };
 
 const num = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
@@ -19,8 +16,9 @@ export type SettledReason = "invoiced" | "skipped" | "no_issues" | "declined" | 
 /** Why a bike needs nothing more from billing; null while an invoice is still owed. */
 export function settledReason(bike: Bike): SettledReason | null {
   const inspection = bike.inspection;
-  if (inspection?.invoice_number) return "invoiced";
   if (inspection?.invoice_skipped_at) return "skipped";
+  if (hasPriorInvoice(bike) && billableIssues(bike.issues).length > 0) return null;
+  if (inspection?.invoice_number || (bike.issues || []).some(i => i.billing_party !== "receiver" && (i.invoice_number || i.invoice_id))) return "invoiced";
   // Inspection-only jobs where the customer added a service still need invoicing.
   if (inspection?.inspection_type === "inspection_only" && inspection?.service_decision === "accepted") return null;
   if (!isFinished(inspection?.status)) return null;
@@ -40,8 +38,9 @@ export function settledReason(bike: Bike): SettledReason | null {
 }
 
 /** Approved or finished repairs with a price that the booking customer pays. */
-export const billableIssues = <T extends Issue>(issues: T[] | null | undefined): T[] =>
-  (issues || []).filter((i) => (i.status === "approved" || i.status === "repaired") && num(i.estimated_cost) > 0 && i.billing_party !== "receiver");
+export const billableIssues = <T extends Issue>(issues: T[] | null | undefined): T[] => unbilledRepairs(issues);
+
+export const hasPriorInvoice = (bike: Bike) => !!bike.inspection?.invoice_number || (bike.issues || []).some(i => !!i.invoice_number || !!i.invoice_id);
 
 /** Repairs the receiver pays for; each is invoiced to them on its own. */
 export const receiverIssues = <T extends Issue>(issues: T[] | null | undefined): T[] =>
@@ -50,7 +49,7 @@ export const receiverIssues = <T extends Issue>(issues: T[] | null | undefined):
 /** The Create invoice button: work is finished, something is billable, and no invoice or skip exists. */
 export function canCreateInvoice(bike: Bike): boolean {
   const inspection = bike.inspection;
-  return isFinished(inspection?.status) && !inspection?.invoice_number && !inspection?.invoice_skipped_at && billableIssues(bike.issues).length > 0;
+  return (isFinished(inspection?.status) || hasPriorInvoice(bike)) && !inspection?.invoice_skipped_at && billableIssues(bike.issues).length > 0;
 }
 
 /** "Ready to invoice": a finished bike that billing has not settled and that can be invoiced now. */
@@ -75,8 +74,8 @@ export type BillingState = "invoiced" | "skipped" | "ready" | "nothing" | "not_f
 
 export function billingState(bike: Bike): BillingState {
   const reason = settledReason(bike);
-  if (reason === "invoiced" || reason === "skipped") return reason;
   if (canCreateInvoice(bike)) return "ready";
+  if (reason === "invoiced" || reason === "skipped") return reason;
   return reason || isFinished(bike.inspection?.status) ? "nothing" : "not_finished";
 }
 
@@ -86,3 +85,18 @@ export const NOTHING_REASON: Record<Exclude<SettledReason, "invoiced" | "skipped
   zero_value: "The approved work comes to £0.00.",
   receiver_billed: "All approved work is billed to the receiver, not the booking customer.",
 };
+
+export interface WorkshopInvoice { id: string; number: string; url?: string; publicUrl?: string; issues: Issue[]; gross: number }
+/** Original customer invoice plus every later invoice, never just the latest one. */
+export function customerInvoiceHistory(bike: Bike): WorkshopInvoice[] {
+  const map = new Map<string, WorkshopInvoice>();
+  const insp = bike.inspection;
+  if (insp?.invoice_number) map.set(insp.invoice_id || insp.invoice_number, { id: insp.invoice_id || insp.invoice_number, number: insp.invoice_number, url: insp.invoice_url, publicUrl: insp.invoice_public_url, issues: [], gross: 0 });
+  for (const issue of bike.issues || []) {
+    if (issue.billing_party === 'receiver' || (!issue.invoice_number && !issue.invoice_id)) continue;
+    const id = issue.invoice_id || issue.invoice_number!;
+    const invoice = map.get(id) || { id, number: issue.invoice_number || id, url: issue.invoice_url, publicUrl: issue.invoice_public_url, issues: [], gross: 0 };
+    invoice.issues.push(issue); invoice.gross += num(issue.estimated_cost); map.set(id, invoice);
+  }
+  return [...map.values()];
+}

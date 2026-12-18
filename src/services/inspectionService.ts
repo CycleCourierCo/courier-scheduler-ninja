@@ -2116,13 +2116,7 @@ export const undoIssueReceiverApproval = async (issueId: string): Promise<void> 
       receiver_approved_at: null,
       receiver_approved_source: null,
       customer_response: 'Declined',
-      // Clear any invoice created for the receiver so it can be re-billed later if needed.
-      invoice_number: null,
-      invoice_id: null,
-      invoice_url: null,
-      invoiced_at: null,
-      invoiced_by_id: null,
-      invoiced_by_name: null,
+      // Keep the invoice trail. Reversing approval does not void an invoice in QuickBooks.
       updated_at: new Date().toISOString(),
     })
     .eq('id', issueId);

@@ -1,5 +1,10 @@
 # Roadmap
 
+## Supplementary inspection invoices
+- [ ] Per-repair invoice history and supplementary invoice buttons for approved extras; keep original invoices unchanged.
+- [ ] Verify billing reservations, original / extra totals, permissions and desktop / phone screens without raising real invoices.
+- [ ] A real signed-in admin invoice trial — waits on external Supabase sign-in.
+
 - [x] Driver app phase 3 (at the stop): paid check, eBay code, collection and delivery capture (six photos, damage marks, e-bike items, signature), wrong-bike scan, part-exchange steps, pay-on-delivery tick on bookings, driver's record on the order page. 96 test files pass; phone-size screen check with sample stops passed. Not yet tried by a signed-in driver.
 - [ ] Driver app phase 3 real-driver trial: one switched-on driver finishes one real collection and one real delivery — needs the user (external sign-in).
 - [x] Driver app phase 4: tracking page live section (arrival window, stops away, live map, four steps, condition photos, tips, notes for the driver), Driver App Switch-over page, shared-Shipday-number rule, Yaser moved to 354448, Shipday "failed" no longer undoes a stop finished in the app. 687 tests pass; phone-size check passed on a real test booking and with sample data.

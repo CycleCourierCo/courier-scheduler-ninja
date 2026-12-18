@@ -2,10 +2,14 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { prepareInvoiceDelivery } from "../_shared/quickbooksInvoiceDelivery.ts";
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-};
+import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
+import { z } from 'https://esm.sh/zod@3.23.8';
+import { unbilledRepairs } from '../_shared/inspectionBilling.ts';
+
+const BodySchema = z.object({
+  inspectionId: z.string().uuid().optional(), mode: z.enum(['search-customers']).optional(), search: z.string().max(200).optional(), billingEmailOverride: z.string().email().optional(), quickbooksCustomerId: z.string().regex(/^\d{1,20}$/).optional(), billFrom: z.enum(['sender','receiver','account']).optional(),
+  customerDetails: z.object({ name: z.string().max(255).optional(), email: z.string().email().optional(), phone: z.string().max(50).optional(), company: z.string().max(255).optional(), addressLine1: z.string().max(255).optional(), addressLine2: z.string().max(255).optional(), city: z.string().max(100).optional(), postcode: z.string().max(20).optional() }).optional(),
+});
 
 function escapeQuickBooksString(value: string): string {
   return value.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
@@ -54,7 +58,7 @@ async function refreshQuickBooksToken(
 
     return { access_token: tokenData.access_token, expires_at: newExpiresAt };
   } catch (error) {
-    console.error('Error refreshing QuickBooks token:', error);
+    console.error('QuickBooks token refresh failed');
     return null;
   }
 }
@@ -102,15 +106,12 @@ const handler = async (req: Request): Promise<Response> => {
     const { data: { user }, error: userError } = await supabase.auth.getUser(token);
     if (userError || !user) throw new Error('Unauthorized');
 
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('role')
-      .eq('id', user.id)
-      .single();
+    const { data: isAdmin, error: roleError } = await supabase.rpc('has_role', { _user_id: user.id, _role: 'admin' });
+    if (roleError || !isAdmin) throw new Error('Admin access required');
 
-    if (profile?.role !== 'admin') throw new Error('Admin access required');
-
-    const body = await req.json().catch(() => ({}));
+    const parsed = BodySchema.safeParse(await req.json().catch(() => ({})));
+    if (!parsed.success) return new Response(JSON.stringify({ error: 'Invalid invoice request' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    const body = parsed.data;
     const {
       inspectionId,
       mode,
@@ -198,16 +199,11 @@ const handler = async (req: Request): Promise<Response> => {
       .single();
 
     if (inspError || !inspection) throw new Error('Inspection not found');
-    if (inspection.invoice_number) throw new Error('Invoice already created for this inspection');
+
 
     // Get approved/repaired issues with costs, excluding work billed to the
     // receiver (they are invoiced directly, never the booking customer)
-    const billableIssues = (inspection.inspection_issues || []).filter(
-      (issue: any) =>
-        (issue.status === 'approved' || issue.status === 'repaired') &&
-        issue.estimated_cost &&
-        issue.billing_party !== 'receiver'
-    );
+    const billableIssues = unbilledRepairs<any>(inspection.inspection_issues);
 
     if (billableIssues.length === 0) {
       throw new Error('No approved customer-billed issues with costs to invoice');
@@ -570,7 +566,21 @@ const handler = async (req: Request): Promise<Response> => {
       ? (inspection.reference || 'Workshop repair')
       : (order.tracking_number || order.id);
     const bikeDesc = `${bikeRef} - ${order.bike_brand || ''} ${order.bike_model || ''}`.trim();
-    const lineItems = billableIssues.map((issue: any) => {
+    // Get sales terms (Net 7)
+    let salesTermId: string | null = null;
+    const termsResponse = await fetch(
+      `https://quickbooks.api.intuit.com/v3/company/${tokenData.company_id}/query?query=${encodeURIComponent("SELECT * FROM Term WHERE Active=true")}`,
+      { headers: { 'Authorization': `Bearer ${tokenData.access_token}`, 'Accept': 'application/json' } }
+    );
+    if (termsResponse.ok) {
+      const terms = (await termsResponse.json()).QueryResponse?.Term || [];
+      const net7 = terms.find((t: any) => t.Name?.toLowerCase().includes('net 7') || t.DueDays === 7);
+      if (net7) salesTermId = net7.Id;
+    }
+
+    const { data: batch, error: claimError } = await supabase.rpc('inspection_invoice_begin', { p_inspection_id: inspectionId, p_payer: 'customer', p_issue_ids: billableIssues.map((i: any) => i.id) });
+    if (claimError || !batch) throw new Error(claimError?.message || 'Could not reserve these repairs for invoicing');
+    const lineItems = batch.issues.map((issue: any) => {
       // estimated_cost is VAT-inclusive, so divide by 1.2 to get net price
       const netPrice = Number((Number(issue.estimated_cost) / 1.2).toFixed(2));
       return {
@@ -586,31 +596,17 @@ const handler = async (req: Request): Promise<Response> => {
       };
     });
 
-    // Get sales terms (Net 7)
-    let salesTermId: string | null = null;
-    const termsResponse = await fetch(
-      `https://quickbooks.api.intuit.com/v3/company/${tokenData.company_id}/query?query=${encodeURIComponent("SELECT * FROM Term WHERE Active=true")}`,
-      { headers: { 'Authorization': `Bearer ${tokenData.access_token}`, 'Accept': 'application/json' } }
-    );
-    if (termsResponse.ok) {
-      const terms = (await termsResponse.json()).QueryResponse?.Term || [];
-      const net7 = terms.find((t: any) => t.Name?.toLowerCase().includes('net 7') || t.DueDays === 7);
-      if (net7) salesTermId = net7.Id;
-    }
-
     // Create invoice
     const quickbooksInvoice = {
       Line: lineItems,
       CustomerRef: { value: qbCustomerId },
       ...(billingEmail && { BillEmail: { Address: billingEmail } }),
-      TxnDate: inspection.inspected_at
-        ? new Date(inspection.inspected_at).toISOString().split('T')[0]
-        : new Date().toISOString().split('T')[0],
+      TxnDate: new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()),
       ...(salesTermId && { SalesTermRef: { value: salesTermId } })
     };
 
     const invoiceResponse = await fetch(
-      `https://quickbooks.api.intuit.com/v3/company/${tokenData.company_id}/invoice`,
+      `https://quickbooks.api.intuit.com/v3/company/${tokenData.company_id}/invoice?requestid=${batch.id}`,
       {
         method: 'POST',
         headers: {
@@ -620,11 +616,12 @@ const handler = async (req: Request): Promise<Response> => {
         },
         body: JSON.stringify(quickbooksInvoice)
       }
-    );
+    ).catch(() => { throw new Error('The invoice result is uncertain. Check QuickBooks before trying again; this repair is reserved to prevent duplicate billing.'); });
 
     if (!invoiceResponse.ok) {
       const errorText = await invoiceResponse.text();
-      console.error('QuickBooks API error:', errorText);
+      console.error('QuickBooks rejected workshop invoice');
+      if (invoiceResponse.status >= 400 && invoiceResponse.status < 500) await supabase.from('inspection_invoice_batches').update({ status: 'rejected', updated_at: new Date().toISOString() }).eq('id', batch.id);
       let detail = '';
       try {
         const parsed = JSON.parse(errorText);
@@ -633,7 +630,7 @@ const handler = async (req: Request): Promise<Response> => {
       } catch {
         detail = errorText.slice(0, 200);
       }
-      throw new Error(`QuickBooks rejected the invoice${detail ? `: ${detail}` : ''}`);
+      throw new Error('QuickBooks rejected the invoice. Check the customer and Bike Repair product in QuickBooks.');
     }
 
 
@@ -643,31 +640,16 @@ const handler = async (req: Request): Promise<Response> => {
     const invoiceNumber = qbInvoice?.DocNumber;
     const invoiceUrl = `https://qbo.intuit.com/app/invoice?txnId=${invoiceId}`;
 
-    // Customer-facing delivery: public share link + QuickBooks' own branded invoice email.
-    const delivery = await prepareInvoiceDelivery(
-      tokenData.access_token,
-      tokenData.company_id,
-      invoiceId,
-      billingEmail,
-      { fetchPdf: false }
-    );
-
-    console.log('QuickBooks invoice created:', invoiceNumber);
-
-    // Update bicycle_inspections with invoice data
-    const { error: updateError } = await supabase
-      .from('bicycle_inspections')
-      .update({
-        invoice_number: invoiceNumber,
-        invoice_id: invoiceId,
-        invoice_url: invoiceUrl,
-        invoice_public_url: delivery.publicUrl,
-      })
-      .eq('id', inspectionId);
-
-    if (updateError) {
-      console.error('Error updating inspection with invoice data:', updateError);
-    }
+    const { error: saveError } = await supabase.rpc('inspection_invoice_finish', { p_batch_id: batch.id, p_invoice: qbInvoice, p_url: invoiceUrl, p_user_id: user.id });
+    if (saveError) throw new Error('QuickBooks created the invoice but saving its link failed. Check QuickBooks before trying again.');
+    // Save the financial result before the email/share-link step so a delivery failure cannot cause rebilling.
+    let publicUrl: string | null = null;
+    try {
+      const delivery = await prepareInvoiceDelivery(tokenData.access_token, tokenData.company_id, invoiceId, billingEmail, { fetchPdf: false });
+      publicUrl = delivery.publicUrl;
+      await supabase.from('inspection_issues').update({ invoice_public_url: publicUrl }).in('id', batch.issues.map((i: any) => i.id));
+      await supabase.from('bicycle_inspections').update({ invoice_public_url: publicUrl }).eq('id', inspectionId).eq('invoice_id', invoiceId);
+    } catch (_e) { console.error('Workshop invoice delivery failed; invoice remains saved'); }
 
     const totalAmount = lineItems.reduce((sum: number, item: any) => sum + item.Amount, 0);
 
@@ -684,7 +666,7 @@ const handler = async (req: Request): Promise<Response> => {
     });
 
   } catch (error: any) {
-    console.error('Error creating inspection invoice:', error);
+    console.error('Workshop invoice creation failed');
     return new Response(
       JSON.stringify({ error: error.message || 'Failed to create inspection invoice' }),
       { status: 500, headers: { 'Content-Type': 'application/json', ...corsHeaders } }

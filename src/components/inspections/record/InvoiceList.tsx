@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { bikeName } from "@/lib/inspectionStages";
-import { invoiceLines } from "@/lib/inspectionInvoice";
+import { invoiceLines, customerInvoiceHistory } from "@/lib/inspectionInvoice";
 import { useInvoicePaymentStatuses } from "@/hooks/useInvoicePaymentStatuses";
 
 const gbp = (n: number) => `£${n.toFixed(2)}`;
@@ -38,12 +38,16 @@ export default function InvoiceList(p: InvoiceListProps) {
   const rows = useMemo(() => {
     const q = p.search.trim().toLowerCase();
     return source
-      .filter((b) => !q || [bikeName(b), b.tracking_number, b.booking_customer_name, b.customer_order_number, b.inspection?.invoice_number, b.inspection?.reference, b.inspection?.customer_name]
+      .filter((b) => !q || [bikeName(b), b.tracking_number, b.booking_customer_name, b.customer_order_number, ...customerInvoiceHistory(b).map(i => i.number), b.inspection?.invoice_number, b.inspection?.reference, b.inspection?.customer_name]
         .some((v) => String(v ?? "").toLowerCase().includes(q)))
-      .map((bike) => ({ bike, ...invoiceLines(bike.issues) }));
-  }, [source, p.search]);
+      .map((bike) => {
+        const pending = invoiceLines(bike.issues);
+        const history = customerInvoiceHistory(bike);
+        return { bike, ...pending, ...(p.tab === 'invoiced' ? { gross: history.reduce((sum, i) => sum + i.gross, 0), net: history.reduce((sum, i) => sum + i.issues.reduce((s, issue) => s + Number((Number(issue.estimated_cost) / 1.2).toFixed(2)), 0), 0), lines: history.flatMap(i => i.issues) } : {}) };
+      });
+  }, [source, p.search, p.tab]);
   const visible = rows.slice(0, p.shown);
-  const payments = useInvoicePaymentStatuses(p.tab === "invoiced" ? visible.map((r) => r.bike.inspection?.invoice_id) : []);
+  const payments = useInvoicePaymentStatuses(p.tab === "invoiced" ? visible.flatMap(r => customerInvoiceHistory(r.bike).map(i => i.id)) : []);
   const total = (key: "net" | "gross") => rows.reduce((s, r) => s + r[key], 0);
   const cols = "md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_5rem_7rem_7rem_9rem]";
 
@@ -90,7 +94,7 @@ export default function InvoiceList(p: InvoiceListProps) {
                   <div className="col-span-2 min-w-0 md:col-span-1">
                     <p className="break-words font-semibold">{bikeName(bike)}</p>
                     <p className="break-words text-sm text-muted-foreground">
-                      {[bike.workshop_only ? insp?.reference || "Walk-in" : `#${bike.tracking_number}`, insp?.invoice_number && `Invoice #${insp.invoice_number}`].filter(Boolean).join(" · ")}
+                      {[bike.workshop_only ? insp?.reference || "Walk-in" : `#${bike.tracking_number}`, ...customerInvoiceHistory(bike).map(i => `Invoice #${i.number}`)].filter(Boolean).join(" · ")}
                     </p>
                   </div>
                   <p className="col-span-2 min-w-0 break-words md:col-span-1">{bike.workshop_only ? insp?.customer_name || "Walk-in customer" : bike.booking_customer_name || "—"}</p>

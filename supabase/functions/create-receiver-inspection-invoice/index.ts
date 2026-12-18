@@ -2,6 +2,8 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors';
 import { Resend } from "https://esm.sh/resend@2.0.0";
+import { z } from 'https://esm.sh/zod@3.23.8';
+import { unbilledRepairs } from '../_shared/inspectionBilling.ts';
 import { prepareInvoiceDelivery, buildInvoiceCtaHtml, buildInvoiceCtaText } from "../_shared/quickbooksInvoiceDelivery.ts";
 import { trackResend } from "../_shared/integrationLog.ts";
 import { sendRepairTemplate } from "../_shared/repairWhatsApp.ts";
@@ -106,7 +108,9 @@ async function qbPost(token: { access_token: string; company_id: string }, entit
   );
   if (!res.ok) {
     const text = await res.text();
-    throw new Error(`QuickBooks ${entity} failed: ${text.slice(0, 400)}`);
+    const error: any = new Error('QuickBooks rejected this request. Check the customer and Bike Repair product in QuickBooks.');
+    error.status = res.status;
+    throw error;
   }
   return await res.json();
 }
@@ -241,7 +245,9 @@ const handler = async (req: Request): Promise<Response> => {
     }
 
 
-    const body = await req.json().catch(() => ({}));
+    const parsed = z.object({ issueId: z.string().uuid().optional(), inspectionId: z.string().uuid().optional() }).safeParse(await req.json().catch(() => ({})));
+    if (!parsed.success) return new Response(JSON.stringify({ error: 'Invalid invoice request' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    const body = parsed.data;
     const { issueId, inspectionId } = body as { issueId?: string; inspectionId?: string };
     if (!issueId && !inspectionId) throw new Error('issueId or inspectionId is required');
 
@@ -256,6 +262,7 @@ const handler = async (req: Request): Promise<Response> => {
         .eq('id', issueId)
         .single();
       if (issueError || !issue) throw new Error('Issue not found');
+      if (inspectionId && inspectionId !== issue.inspection_id) throw new Error('Repair does not belong to this inspection');
       seedIssue = issue;
       resolvedInspectionId = resolvedInspectionId || issue.inspection_id;
 
@@ -284,9 +291,7 @@ const handler = async (req: Request): Promise<Response> => {
       .order('created_at', { ascending: true });
     if (issuesError) throw new Error('Could not load repairs for this bike');
 
-    const issues = (allIssues || []).filter((i: any) =>
-      (i.status === 'approved' || i.receiver_approved_at) && Number(i.estimated_cost || 0) > 0
-    );
+    const issues = unbilledRepairs<any>(allIssues, 'receiver');
 
     if (issues.length === 0) {
       if (seedIssue && seedIssue.billing_party !== 'receiver') {
@@ -394,7 +399,9 @@ const handler = async (req: Request): Promise<Response> => {
     }
 
     const bikeDesc = `${order.tracking_number || order.id} - ${order.bike_brand || ''} ${order.bike_model || ''}`.trim();
-    const lineItems = issues.map((it: any) => {
+    const { data: batch, error: claimError } = await supabase.rpc('inspection_invoice_begin', { p_inspection_id: resolvedInspectionId, p_payer: 'receiver', p_issue_ids: issues.map((i: any) => i.id) });
+    if (claimError || !batch) throw new Error(claimError?.message || 'Could not reserve these repairs for invoicing');
+    const lineItems = batch.issues.map((it: any) => {
       const netPrice = Number((Number(it.estimated_cost || 0) / 1.2).toFixed(2));
       return {
         Amount: netPrice,
@@ -417,13 +424,21 @@ const handler = async (req: Request): Promise<Response> => {
       ...(salesTermId && { SalesTermRef: { value: salesTermId } })
     };
 
-    const invoiceResponse = await qbPost(tokenData, 'invoice', invoiceBody);
+    let invoiceResponse: any;
+    try { invoiceResponse = await qbPost(tokenData, `invoice?requestid=${batch.id}`, invoiceBody); }
+    catch (error: any) {
+      if (error.status >= 400 && error.status < 500) await supabase.from('inspection_invoice_batches').update({ status: 'rejected', updated_at: new Date().toISOString() }).eq('id', batch.id);
+      throw new Error(error.status ? error.message : 'The invoice result is uncertain. Check QuickBooks before trying again; these repairs remain reserved.');
+    }
     const qbInvoice = invoiceResponse.Invoice;
     const invoiceId = qbInvoice?.Id;
     const invoiceNumber = qbInvoice?.DocNumber;
     const invoiceUrl = `https://qbo.intuit.com/app/invoice?txnId=${invoiceId}`;
     const totalAmount = issues.reduce((sum: number, it: any) => sum + Number(it.estimated_cost || 0), 0);
     const now = new Date().toISOString();
+
+    const { error: saveError } = await supabase.rpc('inspection_invoice_finish', { p_batch_id: batch.id, p_invoice: qbInvoice, p_url: invoiceUrl, p_user_id: user.id });
+    if (saveError) throw new Error('QuickBooks created the invoice but saving its link failed. Check QuickBooks before trying again.');
 
     // Public share link + PDF so the receiver never hits a QuickBooks login wall.
     const delivery = await prepareInvoiceDelivery(
@@ -434,39 +449,8 @@ const handler = async (req: Request): Promise<Response> => {
       { fetchPdf: true }
     );
 
-    // Every repair on this bike shares the one invoice.
-    const { error: updateError } = await supabase
-      .from('inspection_issues')
-      .update({
-        invoice_number: invoiceNumber,
-        invoice_id: invoiceId,
-        invoice_url: invoiceUrl,
-        invoice_public_url: delivery.publicUrl,
-        invoiced_at: now,
-        invoiced_by_id: user.id,
-        invoiced_by_name: user.user_metadata?.name || user.email || 'Staff',
-      })
-      .in('id', issues.map((it: any) => it.id));
-
-    if (updateError) {
-      console.error('Error updating issues with invoice data:', updateError);
-    }
-
-    // Record the invoice as owed straight away, so delivery dates are held until the
-    // payment check sees it paid — even if it is paid before the next check runs.
-    const { error: statusError } = await supabase.from('quickbooks_invoice_status').upsert({
-      quickbooks_invoice_id: String(invoiceId),
-      doc_number: invoiceNumber ?? null,
-      customer_name: receiver.name || receiver.email,
-      qb_customer_id: qbCustomerId,
-      txn_date: qbInvoice?.TxnDate ?? null,
-      due_date: qbInvoice?.DueDate ?? null,
-      total_amount: Number(qbInvoice?.TotalAmt ?? totalAmount),
-      balance: Number(qbInvoice?.Balance ?? qbInvoice?.TotalAmt ?? totalAmount),
-      deleted: false,
-      checked_at: now,
-    }, { onConflict: 'quickbooks_invoice_id', ignoreDuplicates: true });
-    if (statusError) console.error('Could not record repair invoice payment state');
+    // The invoice has already been saved atomically; only attach the public copy here.
+    await supabase.from('inspection_issues').update({ invoice_public_url: delivery.publicUrl }).in('id', batch.issues.map((i: any) => i.id));
 
     // Send email to receiver
     const resendApiKey = Deno.env.get('RESEND_API_KEY');
@@ -534,7 +518,7 @@ const handler = async (req: Request): Promise<Response> => {
 
 
   } catch (error: any) {
-    console.error('Error creating receiver inspection invoice:', error);
+    console.error('Receiver invoice creation failed');
     const detail = error?.message || 'Failed to create receiver inspection invoice';
     return new Response(JSON.stringify({ error: detail }), {
       status: 500,

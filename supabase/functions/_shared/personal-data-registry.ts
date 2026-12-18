@@ -8,6 +8,7 @@ export interface PersonalDataEntry {
 }
 
 export const PERSONAL_DATA_REGISTRY: PersonalDataEntry[] = [
+  { table: "inspection_invoice_batches", find: "inspection_id → bicycle_inspections.order_id → orders.user_id / sender / receiver; snapshot contains repair descriptions and prices, no contact details", erasure: "retain", reason: "Accounting and duplicate-billing evidence, retained for 6 years after the financial year; no automatic deletion on account erasure." },
   { table: "payroll_runs", find: "totals[].user_id / totals[].name (staff paid that week)", erasure: "retain", reason: "Weekly pay totals; kept 6 years as pay records." },
   { table: "payroll_vendor_links", find: "user_id", erasure: "delete", reason: "Only links a staff member to their QuickBooks supplier record." },
   { table: "timeslips", find: "driver_id / trained_driver_id; job_locations and route_links copied from training_source_timeslip_id can identify customers via addresses and coordinates", erasure: "anonymise", reason: "Clear training links and identifying job locations/map links when no longer needed; retain the trainer's financial pay record under existing pay retention." },
