@@ -1,6 +1,6 @@
 import { emailShell, emailUI } from "./emailLayout.ts";
 import {
-  fillVars, hasCustomBody, safeUrl, TemplateBlocks, TemplateRow, TemplateVars,
+  fillVars, hasCustomBody, safeUrl, isSendAllowed, cleanAddresses, TemplateBlocks, TemplateRow, TemplateVars,
 } from "./emailTemplateCore.ts";
 
 export * from "./emailTemplateCore.ts";

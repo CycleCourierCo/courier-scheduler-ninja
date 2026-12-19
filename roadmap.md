@@ -1,9 +1,10 @@
 # Roadmap
 
 ## Supplementary inspection invoices
-- [ ] Per-repair invoice history and supplementary invoice buttons for approved extras; keep original invoices unchanged.
-- [ ] Verify billing reservations, original / extra totals, permissions and desktop / phone screens without raising real invoices.
+- [x] Per-repair invoice history and supplementary invoice buttons for approved extras; original invoices unchanged.
+- [x] Billing reservations, original / extra totals and permissions verified in a rollback-only trial; 29 rule tests and desktop / phone screens passed with mocked data, no real invoices raised.
 - [ ] A real signed-in admin invoice trial — waits on external Supabase sign-in.
+- [ ] Fresh-database migration replay: the generated rollback-only trial migration depends on the current production battery-holder fixture; managed migration history cannot be edited here. Current connected database trial passed.
 
 - [x] Driver app phase 3 (at the stop): paid check, eBay code, collection and delivery capture (six photos, damage marks, e-bike items, signature), wrong-bike scan, part-exchange steps, pay-on-delivery tick on bookings, driver's record on the order page. 96 test files pass; phone-size screen check with sample stops passed. Not yet tried by a signed-in driver.
 - [ ] Driver app phase 3 real-driver trial: one switched-on driver finishes one real collection and one real delivery — needs the user (external sign-in).
