@@ -55,7 +55,7 @@ async function refreshQuickBooksToken(
 
     return { access_token: tokenData.access_token, expires_at: newExpiresAt };
   } catch (error) {
-    console.error('Error refreshing QuickBooks token:', error);
+    console.error('QuickBooks token refresh failed');
     return null;
   }
 }
@@ -110,6 +110,7 @@ async function qbPost(token: { access_token: string; company_id: string }, entit
     const text = await res.text();
     const error: any = new Error('QuickBooks rejected this request. Check the customer and Bike Repair product in QuickBooks.');
     error.status = res.status;
+    try { error.faultCode = String(JSON.parse(text)?.Fault?.Error?.[0]?.code || ''); } catch (_e) { /* No structured fault. */ }
     throw error;
   }
   return await res.json();
@@ -376,7 +377,7 @@ const handler = async (req: Request): Promise<Response> => {
           qbCustomerId = createResp.Customer?.Id;
           if (qbCustomerId) break;
         } catch (err: any) {
-          if (attempt === 0 && err.message?.includes('Duplicate Name')) {
+          if (attempt === 0 && err.faultCode === '6240') {
             displayName = `${baseDisplayName} (${receiver.email})`;
             continue;
           }
@@ -472,7 +473,7 @@ const handler = async (req: Request): Promise<Response> => {
         });
         console.log('Receiver invoice email sent to:', receiver.email);
       } catch (emailErr) {
-        console.error('Failed to send receiver invoice email:', emailErr);
+        console.error('Receiver invoice email failed');
         // Don't fail the whole request because the invoice was created.
       }
     } else {

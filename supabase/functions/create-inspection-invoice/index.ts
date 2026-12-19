@@ -481,7 +481,7 @@ const handler = async (req: Request): Promise<Response> => {
           const created = (await res.json())?.Customer;
           return created?.Id ? { id: created.Id as string, email } : null;
         }
-        console.error('Failed to create QuickBooks customer:', (await res.text()).slice(0, 200));
+        console.error('QuickBooks customer creation failed');
         return null;
       };
 
